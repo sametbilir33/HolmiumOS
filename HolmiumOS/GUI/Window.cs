@@ -1,14 +1,36 @@
-﻿
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
+using HolmiumOS.GUI.Apps;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI
 {
     public class Window
     {
+        private enum SnapTarget
+        {
+            None,
+            LeftHalf,
+            RightHalf,
+            TopLeft,
+            TopRight,
+            BottomLeft,
+            BottomRight,
+            Maximize
+        }
+
+        private enum ResizeCorner
+        {
+            None,
+            TopLeft,
+            TopRight,
+            BottomLeft,
+            BottomRight
+        }
+
         public AppBase App { get; set; }
         public string Title { get; set; }
         public int X { get; set; }
@@ -16,35 +38,89 @@ namespace HolmiumOS.GUI
         public int Width { get; private set; }
         public int Height { get; private set; }
 
-        public bool Active { get; set; }
+        public bool IsMaximized { get; private set; } = false;
+        public bool IsSnapped { get; private set; } = false;
+        public bool Resizing { get; private set; } = false;
+
+        private ResizeCorner _resizeCorner = ResizeCorner.None;
+        private int _resizeStartMouseX;
+        private int _resizeStartMouseY;
+        private int _resizeStartX;
+        private int _resizeStartY;
+        private int _resizeStartW;
+        private int _resizeStartH;
+
+        private int _minWidth;
+        private int _minHeight;
+
+        private int _restoreX;
+        private int _restoreY;
+        private int _restoreWidth;
+        private int _restoreHeight;
+        private bool _hasRestoreBounds = false;
+
+        private SnapTarget _activeSnap = SnapTarget.None;
+        private Rectangle _snapPreviewRect = Rectangle.Empty;
+
+        private Canvas? _snapPreviewCache;
+        private int _lastSnapW = -1;
+        private int _lastSnapH = -1;
+
+        private bool _active;
+        public bool Active
+        {
+            get => _active;
+            set
+            {
+                if (_active != value)
+                {
+                    _active = value;
+                    _cacheDirty = true;
+                }
+            }
+        }
+
         public bool Dragging { get; set; }
         public bool IsMinimized { get; set; } = false;
 
         public List<Control> Controls { get; set; } = new List<Control>();
 
         public const int TitleBarHeight = 40;
+        private const int AboveTaskbarGap = 8;
+        private static int TaskbarReserveHeight => Taskbar.Height + AboveTaskbarGap;
+        private const int SnapThreshold = 24;
+        private const int ResizeCornerSize = 12;
 
         private const int PaddingX = 20;
         private const int PaddingY = 25;
 
         private const int ButtonSize = 26;
-        private const int ButtonGap = 4;
+        private const int ButtonGap = 6;
         private const int ButtonTop = 7;
-        private const int WindowRadius = 9;
+
+        private const float Win11Radius = 8f;
+        private const float ButtonRadius = 6f;
+        private const int ShadowPadX = 6;
+        private const int ShadowPadTop = 4;
+        private const int ShadowPadBottom = 8;
 
         private int dragX, dragY;
         private int dragOffsetX, dragOffsetY;
 
-        private static readonly Color WindowColor = Color.FromArgb(255, 255, 255);
-        private static readonly Color TitleBarColor = Color.FromArgb(246, 245, 244);
-        private static readonly Color BorderColor = Color.FromArgb(190, 189, 188);
-        private static readonly Color ActiveBorderColor = Color.FromArgb(53, 132, 228);
-        private static readonly Color TextColor = Color.FromArgb(36, 36, 36);
-        private static readonly Color MutedTextColor = Color.FromArgb(110, 110, 110);
-        private static readonly Color HoverColor = Color.FromArgb(235, 235, 234);
-        private static readonly Color CloseHoverColor = Color.FromArgb(192, 40, 40);
-        private static readonly Color CloseHoverTextColor = Color.FromArgb(255, 255, 255);
-        private static readonly Color ShadowColor = Color.FromArgb(65, 0, 0, 0);
+        private Canvas? _frameCache;
+        private bool _cacheDirty = true;
+
+        private static readonly Color WindowColor = Color.FromArgb(35, 35, 39);
+        private static readonly Color TitleBarColor = Color.FromArgb(44, 44, 49);
+        private static readonly Color BorderColor = Color.FromArgb(85, 85, 94);
+        private static readonly Color ActiveBorderColor = Color.FromArgb(96, 205, 255);
+        private static readonly Color TextColor = Color.FromArgb(246, 245, 244);
+        private static readonly Color MutedTextColor = Color.FromArgb(175, 175, 182);
+        private static readonly Color ButtonColor = Color.FromArgb(52, 52, 58);
+        private static readonly Color SeparatorColor = Color.FromArgb(68, 68, 76);
+        private static readonly Color ShadowColor = Color.FromArgb(120, 0, 0, 0);
+        private static readonly Color SnapFillColor = Color.FromArgb(115, 53, 132, 228);
+        private static readonly Color SnapBorderColor = Color.FromArgb(96, 205, 255);
 
         public Window(AppBase app, string title, int x, int y)
         {
@@ -55,10 +131,13 @@ namespace HolmiumOS.GUI
 
             Font font = FontManager.UiFont;
             int titleWidth = MeasureText(Title, font);
-            int minWidth = titleWidth + 90;
+            int minWidth = titleWidth + 126;
 
             Width = minWidth;
-            Height = TitleBarHeight;
+            Height = TitleBarHeight + 60;
+            _minWidth = Width;
+            _minHeight = Height;
+            _cacheDirty = true;
         }
 
         private static int MeasureText(string text, Font font)
@@ -85,104 +164,321 @@ namespace HolmiumOS.GUI
                 canvas.DrawString(text ?? "", font, color, x, y);
         }
 
-        // Yuvarlak köşenin yatay içeri çekilme miktarını hesaplar.
-        private static int GetCornerInset(int row, int height, int radius)
+        private static Color BlendAlpha(Color src, float coverage)
         {
-            if (radius <= 1) return 0;
-
-            int cornerY = -1;
-
-            if (row < radius)
-                cornerY = radius - 1 - row;
-            else if (row >= height - radius)
-                cornerY = row - (height - radius);
-
-            if (cornerY < 0) return 0;
-
-            int r = radius - 1;
-            int x = (int)System.Math.Sqrt(r * r - cornerY * cornerY);
-
-            return r - x;
+            float clamped = Math.Clamp(coverage, 0f, 1f);
+            int alpha = (int)(src.A * clamped);
+            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
+            return Color.FromArgb(alpha, src.R, src.G, src.B);
         }
 
-        // Dört köşesi yuvarlatılmış dolu dikdörtgen.
-        private static void DrawRoundedRect(Canvas canvas, Color color, int x, int y, int width, int height, int radius)
+        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
         {
-            if (width <= 0 || height <= 0) return;
+            if (canvas == null || width <= 0 || height <= 0) return;
 
-            radius = System.Math.Max(0, System.Math.Min(radius, System.Math.Min(width, height) / 2));
-
-            if (radius == 0)
+            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
+            if (radius <= 0.5f)
             {
                 canvas.DrawFilledRectangle(color, x, y, width, height);
                 return;
             }
 
-            for (int row = 0; row < height; row++)
+            int rCeil = (int)Math.Ceiling(radius);
+
+            int midX = x + rCeil;
+            int midW = width - rCeil * 2;
+            if (midW > 0)
+                canvas.DrawFilledRectangle(color, midX, y, midW, height);
+
+            int midY = y + rCeil;
+            int midH = height - rCeil * 2;
+            if (midH > 0)
             {
-                int inset = GetCornerInset(row, height, radius);
-                canvas.DrawLine(color, x + inset, y + row, x + width - inset - 1, y + row);
+                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
+                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
             }
+
+            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
+            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
         }
 
-        // Yuvarlatılmış dikdörtgenin kenarlığı.
-        private static void DrawRoundedOutline(Canvas canvas, Color color, int x, int y, int width, int height, int radius)
+        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
         {
-            if (width <= 0 || height <= 0) return;
+            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
 
-            radius = System.Math.Max(0, System.Math.Min(radius, System.Math.Min(width, height) / 2));
-
-            if (radius == 0)
+            for (int py = minY; py <= maxY; py++)
             {
-                canvas.DrawRectangle(color, x, y, width, height);
-                return;
-            }
-
-            for (int row = 0; row < height; row++)
-            {
-                int inset = GetCornerInset(row, height, radius);
-
-                canvas.DrawPoint(color, x + inset, y + row);
-                canvas.DrawPoint(color, x + width - inset - 1, y + row);
-            }
-
-            canvas.DrawLine(color, x + radius - 1, y, x + width - radius, y);
-            canvas.DrawLine(color, x + radius - 1, y + height - 1, x + width - radius, y + height - 1);
-        }
-
-        // Yalnızca üst köşeleri yuvarlatılmış başlık çubuğu.
-        private static void DrawTopRoundedRect(Canvas canvas, Color color, int x, int y, int width, int height, int radius)
-        {
-            if (width <= 0 || height <= 0) return;
-
-            radius = System.Math.Max(0, System.Math.Min(radius, System.Math.Min(width, height)));
-
-            if (radius == 0)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
-            }
-
-            for (int row = 0; row < height; row++)
-            {
-                int inset = 0;
-
-                if (row < radius)
+                for (int px = minX; px <= maxX; px++)
                 {
-                    int dy = radius - 1 - row;
-                    int r = radius - 1;
-                    inset = r - (int)System.Math.Sqrt(r * r - dy * dy);
-                }
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
 
-                canvas.DrawLine(color, x + inset, y + row, x + width - inset - 1, y + row);
+                    if (dx <= 0f || dy <= 0f) continue;
+
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    float coverage = Math.Clamp(radius - dist + 0.5f, 0f, 1f);
+
+                    Color pt = BlendAlpha(color, coverage);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
             }
+        }
+
+        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius, float thickness = 1f)
+        {
+            if (canvas == null || width <= 0 || height <= 0) return;
+
+            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, height) / 2f));
+            float innerR = Math.Max(0f, radius - thickness);
+            int rCeil = (int)Math.Ceiling(radius);
+
+            if (width - rCeil * 2 > 0)
+            {
+                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
+                canvas.DrawLine(color, x + rCeil, y + height - 1, x + width - rCeil - 1, y + height - 1);
+            }
+
+            if (height - rCeil * 2 > 0)
+            {
+                canvas.DrawLine(color, x, y + rCeil, x, y + height - rCeil - 1);
+                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + height - rCeil - 1);
+            }
+
+            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
+            DrawCornerRingAA(canvas, color, x + radius, y + height - radius, radius, innerR, -1, 1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + height - radius, radius, innerR, 1, 1);
+        }
+
+        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= -1f || dy <= -1f) continue;
+
+                    float posDx = Math.Max(0f, dx);
+                    float posDy = Math.Max(0f, dy);
+                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
+
+                    float outerCov = Math.Clamp(outerR - dist + 0.5f, 0f, 1f);
+                    float innerCov = innerR > 0f ? Math.Clamp(dist - innerR + 0.5f, 0f, 1f) : 1f;
+                    float cov = Math.Min(outerCov, innerCov);
+
+                    Color pt = BlendAlpha(color, cov);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void FillTopRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
+        {
+            if (canvas == null || width <= 0 || height <= 0) return;
+
+            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height)));
+            if (radius <= 0.5f)
+            {
+                canvas.DrawFilledRectangle(color, x, y, width, height);
+                return;
+            }
+
+            int rCeil = (int)Math.Ceiling(radius);
+
+            if (width - rCeil * 2 > 0)
+                canvas.DrawFilledRectangle(color, x + rCeil, y, width - rCeil * 2, height);
+
+            if (height - rCeil > 0)
+            {
+                canvas.DrawFilledRectangle(color, x, y + rCeil, rCeil, height - rCeil);
+                canvas.DrawFilledRectangle(color, x + width - rCeil, y + rCeil, rCeil, height - rCeil);
+            }
+
+            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
+        }
+
+        private int GetCloseButtonX(int winLeft) => winLeft + Width - ButtonSize - 7;
+        private int GetMaxButtonX(int winLeft) => GetCloseButtonX(winLeft) - ButtonSize - ButtonGap;
+        private int GetMinButtonX(int winLeft) => GetMaxButtonX(winLeft) - ButtonSize - ButtonGap;
+
+        private void RebuildCache()
+        {
+            int cacheW = Width + ShadowPadX * 2;
+            int cacheH = Height + ShadowPadTop + ShadowPadBottom;
+
+            if (_frameCache == null || _frameCache.Width != cacheW || _frameCache.Height != cacheH)
+                _frameCache = new Canvas((int)cacheW, (int)cacheH);
+
+            _frameCache.Clear(Color.Transparent);
+
+            int winX = ShadowPadX;
+            int winY = ShadowPadTop;
+
+            FillRoundedRectAA(_frameCache, Color.FromArgb(45, 0, 0, 0), winX - 2, winY + 1, Width + 4, Height + 4, Win11Radius + 2f);
+            FillRoundedRectAA(_frameCache, ShadowColor, winX, winY + 2, Width, Height, Win11Radius);
+
+            FillRoundedRectAA(_frameCache, WindowColor, winX, winY, Width, Height, Win11Radius);
+
+            int titleH = Math.Min(TitleBarHeight, Height);
+            FillTopRoundedRectAA(_frameCache, TitleBarColor, winX + 1, winY + 1, Width - 2, titleH - 1, Math.Max(1f, Win11Radius - 1f));
+
+            if (Height > TitleBarHeight)
+                _frameCache.DrawLine(SeparatorColor, winX + 1, winY + TitleBarHeight, winX + Width - 2, winY + TitleBarHeight);
+
+            Font font = FontManager.UiFont;
+            int fontHeight = GetFontHeight(font);
+            int titleTextY = winY + (TitleBarHeight - fontHeight) / 2;
+            DrawText(_frameCache, Title ?? "", font, TextColor, winX + 14, titleTextY);
+
+            int closeX = GetCloseButtonX(winX);
+            int maxX = GetMaxButtonX(winX);
+            int minX = GetMinButtonX(winX);
+            int buttonY = winY + ButtonTop;
+
+            FillRoundedRectAA(_frameCache, ButtonColor, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+            DrawRoundedOutlineAA(_frameCache, BorderColor, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+            _frameCache.DrawLine(MutedTextColor, minX + 7, buttonY + 17, minX + ButtonSize - 7, buttonY + 17);
+            _frameCache.DrawLine(MutedTextColor, minX + 7, buttonY + 18, minX + ButtonSize - 7, buttonY + 18);
+
+            FillRoundedRectAA(_frameCache, ButtonColor, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+            DrawRoundedOutlineAA(_frameCache, BorderColor, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+
+            if (!IsMaximized)
+            {
+                DrawRoundedOutlineAA(_frameCache, MutedTextColor, maxX + 7, buttonY + 7, ButtonSize - 14, ButtonSize - 14, 1.5f, 1f);
+            }
+            else
+            {
+                DrawRoundedOutlineAA(_frameCache, MutedTextColor, maxX + 9, buttonY + 9, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+                FillRoundedRectAA(_frameCache, ButtonColor, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f);
+                DrawRoundedOutlineAA(_frameCache, MutedTextColor, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+            }
+
+            FillRoundedRectAA(_frameCache, ButtonColor, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+            DrawRoundedOutlineAA(_frameCache, BorderColor, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+            _frameCache.DrawLine(MutedTextColor, closeX + 8, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 8);
+            _frameCache.DrawLine(MutedTextColor, closeX + 9, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 9);
+            _frameCache.DrawLine(MutedTextColor, closeX + ButtonSize - 8, buttonY + 8, closeX + 8, buttonY + ButtonSize - 8);
+            _frameCache.DrawLine(MutedTextColor, closeX + ButtonSize - 9, buttonY + 8, closeX + 8, buttonY + ButtonSize - 9);
+
+            Color borderColor = Active ? ActiveBorderColor : BorderColor;
+            DrawRoundedOutlineAA(_frameCache, borderColor, winX, winY, Width, Height, Win11Radius, 1f);
+
+            _cacheDirty = false;
+        }
+
+        private void DrawSnapPreview(Canvas canvas, Rectangle rect)
+        {
+            if (rect.Width <= 0 || rect.Height <= 0)
+                return;
+
+            if (_snapPreviewCache == null || _lastSnapW != rect.Width || _lastSnapH != rect.Height)
+            {
+                _snapPreviewCache = new Canvas(rect.Width, rect.Height);
+                _snapPreviewCache.Clear(Color.Transparent);
+                FillRoundedRectAA(_snapPreviewCache, SnapFillColor, 0, 0, rect.Width, rect.Height, Win11Radius);
+                DrawRoundedOutlineAA(_snapPreviewCache, SnapBorderColor, 0, 0, rect.Width, rect.Height, Win11Radius, 2f);
+                _lastSnapW = rect.Width;
+                _lastSnapH = rect.Height;
+            }
+
+            canvas.DrawCanvas(_snapPreviewCache, rect.X, rect.Y);
+        }
+
+        private void SaveRestoreBounds()
+        {
+            if (!_hasRestoreBounds && !IsMaximized && !IsSnapped)
+            {
+                _restoreX = X;
+                _restoreY = Y;
+                _restoreWidth = Width;
+                _restoreHeight = Height;
+                _hasRestoreBounds = true;
+            }
+        }
+
+        private void ApplyBounds(int newX, int newY, int newWidth, int newHeight)
+        {
+            int minW = Math.Max(140, _minWidth);
+            int minH = Math.Max(TitleBarHeight + 40, _minHeight);
+
+            X = newX;
+            Y = newY;
+            Width = Math.Max(minW, newWidth);
+            Height = Math.Max(minH, newHeight);
+            _cacheDirty = true;
+            Init.MarkSceneDirty();
+        }
+
+        public void Maximize(Canvas? canvas = null)
+        {
+            if (IsMaximized)
+                return;
+
+            SaveRestoreBounds();
+
+            int screenW = canvas?.Width ?? Init.canvas?.Width ?? 1024;
+            int screenH = canvas?.Height ?? Init.canvas?.Height ?? 768;
+            int workH = Math.Max(TitleBarHeight + 60, screenH - TaskbarReserveHeight);
+
+            IsMaximized = true;
+            IsSnapped = false;
+            ApplyBounds(0, 0, screenW, workH);
+        }
+
+        public void RestoreBounds()
+        {
+            if (!IsMaximized && !IsSnapped)
+                return;
+
+            IsMaximized = false;
+            IsSnapped = false;
+
+            if (_hasRestoreBounds)
+            {
+                ApplyBounds(_restoreX, _restoreY, _restoreWidth, _restoreHeight);
+                _hasRestoreBounds = false;
+            }
+            else
+            {
+                UpdateSize();
+                _cacheDirty = true;
+                Init.MarkSceneDirty();
+            }
+        }
+
+        public void ToggleMaximize(Canvas? canvas = null)
+        {
+            if (IsMaximized || IsSnapped)
+                RestoreBounds();
+            else
+                Maximize(canvas);
         }
 
         public void UpdateSize()
         {
+            if (IsMaximized || IsSnapped || Resizing)
+                return;
+
             Font font = FontManager.UiFont;
             int titleWidth = MeasureText(Title ?? "", font);
-            int minWidth = titleWidth + 90;
+            int minWidth = titleWidth + 126;
 
             int maxWidth = 0;
             int maxHeight = 0;
@@ -205,9 +501,18 @@ namespace HolmiumOS.GUI
             }
 
             int calculatedWidth = maxWidth + PaddingX;
+            int newWidth = calculatedWidth < minWidth ? minWidth : calculatedWidth;
+            int newHeight = TitleBarHeight + maxHeight + PaddingY;
 
-            Width = calculatedWidth < minWidth ? minWidth : calculatedWidth;
-            Height = TitleBarHeight + maxHeight + PaddingY;
+            _minWidth = newWidth;
+            _minHeight = newHeight;
+
+            if (newWidth != Width || newHeight != Height)
+            {
+                Width = newWidth;
+                Height = newHeight;
+                _cacheDirty = true;
+            }
         }
 
         public void AddControl(Control control)
@@ -218,72 +523,31 @@ namespace HolmiumOS.GUI
             UpdateSize();
         }
 
-        private void DrawWindowButtons(Canvas canvas)
-        {
-            int closeX = X + Width - ButtonSize - 7;
-            int minX = closeX - ButtonSize - ButtonGap;
-            int buttonY = Y + ButtonTop;
-
-            DrawRoundedRect(canvas, HoverColor, minX, buttonY, ButtonSize, ButtonSize, 6);
-            DrawRoundedRect(canvas, HoverColor, closeX, buttonY, ButtonSize, ButtonSize, 6);
-
-            Color iconColor = MutedTextColor;
-
-            // Küçültme simgesi.
-            canvas.DrawLine(iconColor, minX + 7, buttonY + 17, minX + ButtonSize - 7, buttonY + 17);
-            canvas.DrawLine(iconColor, minX + 7, buttonY + 18, minX + ButtonSize - 7, buttonY + 18);
-
-            // Kapatma simgesi.
-            canvas.DrawLine(iconColor, closeX + 8, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 8);
-            canvas.DrawLine(iconColor, closeX + 9, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 9);
-            canvas.DrawLine(iconColor, closeX + ButtonSize - 8, buttonY + 8, closeX + 8, buttonY + ButtonSize - 8);
-            canvas.DrawLine(iconColor, closeX + ButtonSize - 9, buttonY + 8, closeX + 8, buttonY + ButtonSize - 9);
-        }
-
         public void Draw(Canvas canvas)
         {
-            if (IsMinimized) return;
+            if (canvas == null || IsMinimized) return;
 
             if (Dragging)
             {
-                Color dragBorderColor = ActiveBorderColor;
+                if (_activeSnap != SnapTarget.None &&
+                    _snapPreviewRect.Width > 0 &&
+                    _snapPreviewRect.Height > 0)
+                {
+                    DrawSnapPreview(canvas, _snapPreviewRect);
+                }
 
-                canvas.DrawLine(dragBorderColor, dragX, dragY, dragX + Width - 1, dragY);
-                canvas.DrawLine(dragBorderColor, dragX, dragY + Height - 1, dragX + Width - 1, dragY + Height - 1);
-                canvas.DrawLine(dragBorderColor, dragX, dragY, dragX, dragY + Height - 1);
-                canvas.DrawLine(dragBorderColor, dragX + Width - 1, dragY, dragX + Width - 1, dragY + Height - 1);
-                canvas.DrawLine(dragBorderColor, dragX, dragY + TitleBarHeight, dragX + Width - 1, dragY + TitleBarHeight);
-
+                DrawRoundedOutlineAA(canvas, ActiveBorderColor, dragX, dragY, Width, Height, Win11Radius, 1f);
                 return;
             }
 
-            // Pencere gölgesi.
-            DrawRoundedRect(canvas, ShadowColor, X + 2, Y + 3, Width, Height, WindowRadius);
+            if (_cacheDirty || _frameCache == null)
+                RebuildCache();
 
-            // Pencere gövdesi.
-            DrawRoundedRect(canvas, WindowColor, X, Y, Width, Height, WindowRadius);
-
-            // Kenarlık.
-            Color borderColor = Active ? ActiveBorderColor : BorderColor;
-            DrawRoundedOutline(canvas, borderColor, X, Y, Width, Height, WindowRadius);
-
-            // Başlık çubuğu.
-            DrawTopRoundedRect(canvas, TitleBarColor, X + 1, Y + 1, Width - 2, TitleBarHeight, WindowRadius);
-
-            // Başlık çubuğunun alt çizgisi.
-            canvas.DrawLine(BorderColor, X + 1, Y + TitleBarHeight, X + Width - 2, Y + TitleBarHeight);
-
-            Font font = FontManager.UiFont;
-            int fontHeight = GetFontHeight(font);
-
-            int titleTextY = Y + (TitleBarHeight - fontHeight) / 2;
-            DrawText(canvas, Title ?? "", font, TextColor, X + 14, titleTextY);
-
-            DrawWindowButtons(canvas);
+            if (_frameCache != null)
+                canvas.DrawCanvas(_frameCache, X - ShadowPadX, Y - ShadowPadTop);
 
             int count = Controls.Count;
 
-            // Kontrolleri çiz.
             for (int i = 0; i < count; i++)
             {
                 var c = Controls[i];
@@ -302,7 +566,6 @@ namespace HolmiumOS.GUI
                 c.Y = originalY;
             }
 
-            // Açık ComboBox listelerini en üstte çiz.
             for (int i = 0; i < count; i++)
             {
                 if (Controls[i] is ComboBox cb && cb.IsDropped)
@@ -327,44 +590,250 @@ namespace HolmiumOS.GUI
         public bool TitleContains(int mx, int my) =>
             !IsMinimized && mx >= X && mx <= X + Width && my >= Y && my <= Y + TitleBarHeight;
 
-        public bool CloseContains(int mx, int my) =>
-            !IsMinimized &&
-            mx >= X + Width - ButtonSize - 7 &&
-            mx <= X + Width - 7 &&
-            my >= Y + ButtonTop &&
-            my <= Y + ButtonTop + ButtonSize;
+        public bool CloseContains(int mx, int my)
+        {
+            int closeX = GetCloseButtonX(X);
+            return !IsMinimized &&
+                   mx >= closeX &&
+                   mx <= closeX + ButtonSize &&
+                   my >= Y + ButtonTop &&
+                   my <= Y + ButtonTop + ButtonSize;
+        }
 
-        public bool MinimizeContains(int mx, int my) =>
-            !IsMinimized &&
-            mx >= X + Width - ButtonSize - ButtonGap - ButtonSize - 7 &&
-            mx <= X + Width - ButtonSize - ButtonGap - 7 &&
-            my >= Y + ButtonTop &&
-            my <= Y + ButtonTop + ButtonSize;
+        public bool MaximizeContains(int mx, int my)
+        {
+            int maxX = GetMaxButtonX(X);
+            return !IsMinimized &&
+                   mx >= maxX &&
+                   mx <= maxX + ButtonSize &&
+                   my >= Y + ButtonTop &&
+                   my <= Y + ButtonTop + ButtonSize;
+        }
+
+        public bool MinimizeContains(int mx, int my)
+        {
+            int minX = GetMinButtonX(X);
+            return !IsMinimized &&
+                   mx >= minX &&
+                   mx <= minX + ButtonSize &&
+                   my >= Y + ButtonTop &&
+                   my <= Y + ButtonTop + ButtonSize;
+        }
+
+        private ResizeCorner GetResizeCornerAt(int mx, int my)
+        {
+            if (IsMinimized || IsMaximized)
+                return ResizeCorner.None;
+
+            bool inLeft = mx >= X - 2 && mx <= X + ResizeCornerSize;
+            bool inRight = mx >= X + Width - ResizeCornerSize && mx <= X + Width + 2;
+            bool inTop = my >= Y - 2 && my <= Y + ResizeCornerSize;
+            bool inBottom = my >= Y + Height - ResizeCornerSize && my <= Y + Height + 2;
+
+            if (inTop && inLeft) return ResizeCorner.TopLeft;
+            if (inTop && inRight) return ResizeCorner.TopRight;
+            if (inBottom && inLeft) return ResizeCorner.BottomLeft;
+            if (inBottom && inRight) return ResizeCorner.BottomRight;
+
+            return ResizeCorner.None;
+        }
+
+        public bool ResizeContains(int mx, int my) => GetResizeCornerAt(mx, my) != ResizeCorner.None;
+
+        public void StartResize(int mx, int my)
+        {
+            ResizeCorner corner = GetResizeCornerAt(mx, my);
+            if (corner == ResizeCorner.None)
+                return;
+
+            IsSnapped = false;
+            Resizing = true;
+            _resizeCorner = corner;
+            _resizeStartMouseX = mx;
+            _resizeStartMouseY = my;
+            _resizeStartX = X;
+            _resizeStartY = Y;
+            _resizeStartW = Width;
+            _resizeStartH = Height;
+            Init.MarkSceneDirty();
+        }
+
+        public void Resize(int mx, int my, Canvas canvas)
+        {
+            if (!Resizing || _resizeCorner == ResizeCorner.None)
+                return;
+
+            int dx = mx - _resizeStartMouseX;
+            int dy = my - _resizeStartMouseY;
+
+            int minW = Math.Max(140, _minWidth);
+            int minH = Math.Max(TitleBarHeight + 40, _minHeight);
+            int workH = Math.Max(TitleBarHeight + 60, canvas.Height - TaskbarReserveHeight);
+
+            int newX = _resizeStartX;
+            int newY = _resizeStartY;
+            int newW = _resizeStartW;
+            int newH = _resizeStartH;
+
+            switch (_resizeCorner)
+            {
+                case ResizeCorner.TopLeft:
+                    newW = Math.Max(minW, _resizeStartW - dx);
+                    newX = _resizeStartX + (_resizeStartW - newW);
+
+                    newH = Math.Max(minH, _resizeStartH - dy);
+                    newY = _resizeStartY + (_resizeStartH - newH);
+                    break;
+
+                case ResizeCorner.TopRight:
+                    newW = Math.Max(minW, _resizeStartW + dx);
+
+                    newH = Math.Max(minH, _resizeStartH - dy);
+                    newY = _resizeStartY + (_resizeStartH - newH);
+                    break;
+
+                case ResizeCorner.BottomLeft:
+                    newW = Math.Max(minW, _resizeStartW - dx);
+                    newX = _resizeStartX + (_resizeStartW - newW);
+
+                    newH = Math.Max(minH, _resizeStartH + dy);
+                    break;
+
+                case ResizeCorner.BottomRight:
+                    newW = Math.Max(minW, _resizeStartW + dx);
+                    newH = Math.Max(minH, _resizeStartH + dy);
+                    break;
+            }
+
+            if (newX < 0)
+            {
+                newW = Math.Max(minW, newW + newX);
+                newX = 0;
+            }
+
+            if (newY < 0)
+            {
+                newH = Math.Max(minH, newH + newY);
+                newY = 0;
+            }
+
+            if (newX + newW > canvas.Width)
+                newW = Math.Max(minW, canvas.Width - newX);
+
+            if (newY + newH > workH)
+                newH = Math.Max(minH, workH - newY);
+
+            if (newX != X || newY != Y || newW != Width || newH != Height)
+            {
+                X = newX;
+                Y = newY;
+                Width = newW;
+                Height = newH;
+                _cacheDirty = true;
+                Init.MarkSceneDirty();
+            }
+        }
+
+        public void StopResize()
+        {
+            if (!Resizing)
+                return;
+
+            Resizing = false;
+            _resizeCorner = ResizeCorner.None;
+            _cacheDirty = true;
+            Init.MarkSceneDirty();
+        }
+
+        private SnapTarget DetectSnapTarget(int mx, int my, int screenWidth, int workHeight)
+        {
+            bool nearLeft = mx <= SnapThreshold;
+            bool nearRight = mx >= screenWidth - SnapThreshold;
+            bool nearTop = my <= SnapThreshold;
+            bool nearBottom = my >= workHeight - SnapThreshold;
+
+            if (nearTop && nearLeft) return SnapTarget.TopLeft;
+            if (nearTop && nearRight) return SnapTarget.TopRight;
+            if (nearBottom && nearLeft) return SnapTarget.BottomLeft;
+            if (nearBottom && nearRight) return SnapTarget.BottomRight;
+            if (nearTop) return SnapTarget.Maximize;
+            if (nearLeft) return SnapTarget.LeftHalf;
+            if (nearRight) return SnapTarget.RightHalf;
+
+            return SnapTarget.None;
+        }
+
+        private Rectangle GetSnapRectangle(SnapTarget target, int screenWidth, int workHeight)
+        {
+            int halfW = screenWidth / 2;
+            int halfH = workHeight / 2;
+
+            return target switch
+            {
+                SnapTarget.LeftHalf => new Rectangle(0, 0, halfW, workHeight),
+                SnapTarget.RightHalf => new Rectangle(halfW, 0, screenWidth - halfW, workHeight),
+                SnapTarget.TopLeft => new Rectangle(0, 0, halfW, halfH),
+                SnapTarget.TopRight => new Rectangle(halfW, 0, screenWidth - halfW, halfH),
+                SnapTarget.BottomLeft => new Rectangle(0, halfH, halfW, workHeight - halfH),
+                SnapTarget.BottomRight => new Rectangle(halfW, halfH, screenWidth - halfW, workHeight - halfH),
+                SnapTarget.Maximize => new Rectangle(0, 0, screenWidth, workHeight),
+                _ => Rectangle.Empty
+            };
+        }
 
         public void StartDrag(int mx, int my)
         {
+            if ((IsMaximized || IsSnapped) && _hasRestoreBounds)
+            {
+                float ratioX = Width > 0 ? (float)(mx - X) / Width : 0.5f;
+                int newW = _restoreWidth;
+                int newH = _restoreHeight;
+                int newX = Math.Max(0, mx - (int)(newW * ratioX));
+                int newY = Math.Max(0, my - TitleBarHeight / 2);
+
+                IsMaximized = false;
+                IsSnapped = false;
+                Width = newW;
+                Height = newH;
+                X = newX;
+                Y = newY;
+                _hasRestoreBounds = false;
+                _cacheDirty = true;
+            }
+
             Dragging = true;
+            _activeSnap = SnapTarget.None;
+            _snapPreviewRect = Rectangle.Empty;
             dragOffsetX = mx - X;
             dragOffsetY = my - Y;
             dragX = X;
             dragY = Y;
+            Init.MarkSceneDirty();
         }
 
         public void Drag(int mx, int my, Canvas canvas)
         {
             if (!Dragging) return;
 
+            int screenWidth = canvas.Width;
+            int screenHeight = canvas.Height;
+            int workHeight = Math.Max(TitleBarHeight + 60, screenHeight - TaskbarReserveHeight);
+
             int targetX = mx - dragOffsetX;
             int targetY = my - dragOffsetY;
 
-            int screenWidth = canvas.Width;
-            int screenHeight = canvas.Height;
-
-            targetX = System.Math.Max(0, System.Math.Min(targetX, System.Math.Max(0, screenWidth - Width)));
-            targetY = System.Math.Max(0, System.Math.Min(targetY, System.Math.Max(0, screenHeight - Height)));
+            targetX = Math.Max(0, Math.Min(targetX, Math.Max(0, screenWidth - Width)));
+            targetY = Math.Max(0, Math.Min(targetY, Math.Max(0, workHeight - Height)));
 
             dragX = targetX;
             dragY = targetY;
+
+            _activeSnap = DetectSnapTarget(mx, my, screenWidth, workHeight);
+            _snapPreviewRect = _activeSnap != SnapTarget.None
+                ? GetSnapRectangle(_activeSnap, screenWidth, workHeight)
+                : Rectangle.Empty;
+
+            Init.MarkSceneDirty();
         }
 
         public void StopDrag()
@@ -372,13 +841,30 @@ namespace HolmiumOS.GUI
             if (!Dragging) return;
 
             Dragging = false;
-            X = dragX;
-            Y = dragY;
+
+            if (_activeSnap != SnapTarget.None &&
+                _snapPreviewRect.Width > 0 &&
+                _snapPreviewRect.Height > 0)
+            {
+                SaveRestoreBounds();
+                IsMaximized = _activeSnap == SnapTarget.Maximize;
+                IsSnapped = _activeSnap != SnapTarget.Maximize;
+                ApplyBounds(_snapPreviewRect.X, _snapPreviewRect.Y, _snapPreviewRect.Width, _snapPreviewRect.Height);
+            }
+            else
+            {
+                X = dragX;
+                Y = dragY;
+                _cacheDirty = true;
+                Init.MarkSceneDirty();
+            }
+
+            _activeSnap = SnapTarget.None;
+            _snapPreviewRect = Rectangle.Empty;
         }
 
         public void CheckControlsClick(int mx, int my)
         {
-            // Açık ComboBox listesinin dışına tıklanırsa listeyi kapat.
             for (int i = 0; i < Controls.Count; i++)
             {
                 if (Controls[i] is ComboBox cb && cb.IsDropped)
@@ -392,7 +878,6 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            // Önceki odakları kaldır.
             for (int i = 0; i < Controls.Count; i++)
             {
                 if (Controls[i] != null)
@@ -401,7 +886,6 @@ namespace HolmiumOS.GUI
 
             int count = Controls.Count;
 
-            // ComboBox listesindeki seçimleri kontrol et.
             for (int i = 0; i < count; i++)
             {
                 if (Controls[i] is ComboBox comboBox && comboBox.IsDropped)
@@ -419,7 +903,6 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            // Kontrolleri üstten alta değil, çizim sırasının tersinde kontrol et.
             for (int i = count - 1; i >= 0; i--)
             {
                 var c = Controls[i];

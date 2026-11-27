@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace HolmiumOS.Shell
@@ -7,53 +8,65 @@ namespace HolmiumOS.Shell
     {
         private static string currentDirectory = "/";
 
-        public static ShellContext ActiveContext { get; set; }
-
-        public static string CurrentDirectory
-        {
-            get
-            {
-                if (ActiveContext != null)
-                    return ActiveContext.CurrentDirectory;
-
-                return currentDirectory;
-            }
-            set
-            {
-                if (ActiveContext != null)
-                {
-                    ActiveContext.CurrentDirectory = value;
-                    return;
-                }
-
-                currentDirectory = string.IsNullOrWhiteSpace(value) ? "/" : NormalizePath(value);
-            }
-        }
-
         private static readonly Random deviceRandom = new Random();
 
         private const string DevNull = "/dev/null";
         private const string DevZero = "/dev/zero";
         private const string DevRandom = "/dev/random";
 
+        private static readonly List<Action> subscribers = new List<Action>();
+        private static bool changePending = false;
+
+        public static string CurrentDirectory
+        {
+            get => currentDirectory;
+            set => currentDirectory = string.IsNullOrWhiteSpace(value) ? "/" : NormalizePath(value);
+        }
+
+        public static void Subscribe(Action callback)
+        {
+            if (callback != null && !subscribers.Contains(callback))
+                subscribers.Add(callback);
+        }
+
+        public static void Unsubscribe(Action callback)
+        {
+            subscribers.Remove(callback);
+        }
+
+        // Dosya sisteminde değişiklik olduğunu bildirir (dağıtım Dispatch ile yapılır)
+        public static void NotifyChanged()
+        {
+            changePending = true;
+        }
+
+        // Ana döngüde / Draw içinde her karede bir kez çağrılır
+        public static void Dispatch()
+        {
+            if (!changePending)
+                return;
+
+            changePending = false;
+
+            Action[] snapshot = subscribers.ToArray();
+
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                try { snapshot[i](); }
+                catch { }
+            }
+        }
+
         public static string ResolvePath(string path)
         {
-            if (string.IsNullOrWhiteSpace(path))
-                return CurrentDirectory;
+            if (string.IsNullOrWhiteSpace(path)) return CurrentDirectory;
 
             path = path.Trim();
 
-            if (path == "~")
-                return NormalizePath(UserManager.HomeDirectory);
-
-            if (path.StartsWith("~/", StringComparison.Ordinal))
-                return CombinePath(UserManager.HomeDirectory, path.Substring(2));
-
-            if (path == ".")
-                return NormalizePath(CurrentDirectory);
-
-            if (path == "..")
-                return GetParentDirectory(CurrentDirectory);
+            if (path == "~") return NormalizePath(UserManager.HomeDirectory);
+            if (path.StartsWith("~/", StringComparison.Ordinal)) return CombinePath(UserManager.HomeDirectory, path.Substring(2));
+            if (path == ".") return NormalizePath(CurrentDirectory);
+            if (path == "..") return GetParentDirectory(CurrentDirectory);
 
             if (path.StartsWith("../", StringComparison.Ordinal))
             {
@@ -65,44 +78,32 @@ namespace HolmiumOS.Shell
                     path = path.Substring(3);
                 }
 
-                if (path == "..")
-                    return GetParentDirectory(resolved);
-
-                if (path.Length == 0)
-                    return resolved;
+                if (path == "..") return GetParentDirectory(resolved);
+                if (path.Length == 0) return resolved;
 
                 return CombinePath(resolved, path);
             }
 
-            if (path.StartsWith("/", StringComparison.Ordinal))
-                return NormalizePath(path);
+            if (path.StartsWith("/", StringComparison.Ordinal)) return NormalizePath(path);
 
             return CombinePath(CurrentDirectory, path);
         }
 
         private static string CombinePath(string basePath, string relativePath)
         {
-            if (string.IsNullOrEmpty(relativePath))
-                return NormalizePath(basePath);
-
-            if (relativePath.StartsWith("/", StringComparison.Ordinal))
-                return NormalizePath(relativePath);
-
-            if (string.IsNullOrEmpty(basePath) || basePath == "/")
-                return NormalizePath("/" + relativePath);
+            if (string.IsNullOrEmpty(relativePath)) return NormalizePath(basePath);
+            if (relativePath.StartsWith("/", StringComparison.Ordinal)) return NormalizePath(relativePath);
+            if (string.IsNullOrEmpty(basePath) || basePath == "/") return NormalizePath("/" + relativePath);
 
             return NormalizePath(basePath.TrimEnd('/') + "/" + relativePath);
         }
 
         private static string NormalizePath(string path)
         {
-            if (string.IsNullOrWhiteSpace(path))
-                return "/";
+            if (string.IsNullOrWhiteSpace(path)) return "/";
 
             string[] parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-
-            if (parts.Length == 0)
-                return "/";
+            if (parts.Length == 0) return "/";
 
             string[] normalized = new string[parts.Length];
             int count = 0;
@@ -111,30 +112,24 @@ namespace HolmiumOS.Shell
             {
                 string part = parts[i];
 
-                if (part == ".")
-                    continue;
+                if (part == ".") continue;
 
                 if (part == "..")
                 {
-                    if (count > 0)
-                        count--;
-
+                    if (count > 0) count--;
                     continue;
                 }
 
                 normalized[count++] = part;
             }
 
-            if (count == 0)
-                return "/";
+            if (count == 0) return "/";
 
             string result = "/";
 
             for (int i = 0; i < count; i++)
             {
-                if (i > 0)
-                    result += "/";
-
+                if (i > 0) result += "/";
                 result += normalized[i];
             }
 
@@ -144,14 +139,10 @@ namespace HolmiumOS.Shell
         private static string GetParentDirectory(string path)
         {
             string normalized = NormalizePath(path);
-
-            if (normalized == "/")
-                return "/";
+            if (normalized == "/") return "/";
 
             int index = normalized.LastIndexOf('/');
-
-            if (index <= 0)
-                return "/";
+            if (index <= 0) return "/";
 
             return normalized.Substring(0, index);
         }
@@ -165,18 +156,13 @@ namespace HolmiumOS.Shell
 
         public static bool DirectoryExists(string path)
         {
-            string virtualPath = ResolvePath(path);
-            return Directory.Exists(virtualPath);
+            return Directory.Exists(ResolvePath(path));
         }
 
         public static bool FileExists(string path)
         {
             string virtualPath = ResolvePath(path);
-
-            if (IsDeviceFile(virtualPath))
-                return true;
-
-            return File.Exists(virtualPath);
+            return IsDeviceFile(virtualPath) || File.Exists(virtualPath);
         }
 
         public static bool ChangeDirectory(string path)
@@ -186,8 +172,7 @@ namespace HolmiumOS.Shell
             if (!PermissionManager.CanEnter(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
-            if (!Directory.Exists(virtualPath))
-                return false;
+            if (!Directory.Exists(virtualPath)) return false;
 
             CurrentDirectory = virtualPath;
             return true;
@@ -204,6 +189,7 @@ namespace HolmiumOS.Shell
                 throw new IOException("Ayni adda dosya veya klasor zaten var.");
 
             Directory.CreateDirectory(virtualPath);
+            NotifyChanged();
         }
 
         public static void DeleteDirectory(string path, bool recursive = true)
@@ -217,6 +203,7 @@ namespace HolmiumOS.Shell
                 throw new DirectoryNotFoundException();
 
             Directory.Delete(virtualPath, recursive);
+            NotifyChanged();
         }
 
         public static void CreateFile(string path)
@@ -233,6 +220,7 @@ namespace HolmiumOS.Shell
                 throw new IOException("Dosya zaten var.");
 
             File.Create(virtualPath).Dispose();
+            NotifyChanged();
         }
 
         public static void DeleteFile(string path)
@@ -249,17 +237,15 @@ namespace HolmiumOS.Shell
                 throw new FileNotFoundException();
 
             File.Delete(virtualPath);
+            NotifyChanged();
         }
 
         public static string ReadFile(string path)
         {
             string virtualPath = ResolvePath(path);
 
-            if (virtualPath.Equals(DevNull, StringComparison.OrdinalIgnoreCase))
-                return string.Empty;
-
-            if (virtualPath.Equals(DevZero, StringComparison.OrdinalIgnoreCase))
-                return new string('0', 64);
+            if (virtualPath.Equals(DevNull, StringComparison.OrdinalIgnoreCase)) return string.Empty;
+            if (virtualPath.Equals(DevZero, StringComparison.OrdinalIgnoreCase)) return new string('0', 64);
 
             if (virtualPath.Equals(DevRandom, StringComparison.OrdinalIgnoreCase))
             {
@@ -297,13 +283,18 @@ namespace HolmiumOS.Shell
         {
             string virtualPath = ResolvePath(path);
 
-            if (IsDeviceFile(virtualPath))
-                return;
+            if (IsDeviceFile(virtualPath)) return;
 
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
+            bool existed = File.Exists(virtualPath);
+
             File.WriteAllText(virtualPath, content);
+
+            // Sadece yeni dosya oluştuysa bildir (içerik değişimi listeleri etkilemez)
+            if (!existed)
+                NotifyChanged();
         }
 
         public static void WriteBytes(string path, byte[] data)
@@ -313,20 +304,29 @@ namespace HolmiumOS.Shell
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
+            bool existed = File.Exists(virtualPath);
+
             File.WriteAllBytes(virtualPath, data);
+
+            if (!existed)
+                NotifyChanged();
         }
 
         public static void AppendFile(string path, string content)
         {
             string virtualPath = ResolvePath(path);
 
-            if (IsDeviceFile(virtualPath))
-                return;
+            if (IsDeviceFile(virtualPath)) return;
 
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
+            bool existed = File.Exists(virtualPath);
+
             File.AppendAllText(virtualPath, content);
+
+            if (!existed)
+                NotifyChanged();
         }
 
         public static void CopyFile(string source, string destination, bool overwrite = true)
@@ -341,6 +341,7 @@ namespace HolmiumOS.Shell
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
             File.Copy(sourceVirtual, destinationVirtual, overwrite);
+            NotifyChanged();
         }
 
         public static void MoveFile(string source, string destination)
@@ -356,6 +357,7 @@ namespace HolmiumOS.Shell
 
             File.Copy(sourceVirtual, destinationVirtual, true);
             File.Delete(sourceVirtual);
+            NotifyChanged();
         }
 
         public static string[] GetFiles(string path = null)
@@ -376,23 +378,6 @@ namespace HolmiumOS.Shell
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
             return Directory.GetDirectories(virtualPath);
-        }
-
-        public static string GetDisplayPath()
-        {
-            string path = NormalizePath(CurrentDirectory);
-            string home = NormalizePath(UserManager.HomeDirectory);
-
-            if (path.Equals(home, StringComparison.OrdinalIgnoreCase))
-                return "~";
-
-            if (path.StartsWith(home + "/", StringComparison.OrdinalIgnoreCase))
-                return "~" + path.Substring(home.Length);
-
-            if (path == "/")
-                return "/";
-
-            return path;
         }
     }
 }

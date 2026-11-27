@@ -1,4 +1,4 @@
-﻿
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
@@ -11,33 +11,232 @@ namespace HolmiumOS.GUI
     {
         private static readonly List<Notification> notifications = new List<Notification>();
 
-        private const int Width = 320;
-        private const int Height = 104;
-        private const int Padding = 12;
-        private const int HeaderHeight = 30;
-        private const int MessagePadding = 12;
+        private static bool wasLeftPressed = false;
 
-        private static bool lastPressed = false;
+        private const int NotificationWidth = 320;
+        private const int NotificationHeight = 76;
+        private const int MarginRight = 16;
+        private const int MarginTop = 16;
+        private const int SpacingY = 10;
+        private const int MaxVisible = 4;
 
-        private static readonly Color BackgroundColor = Color.FromArgb(255, 255, 255);
-        private static readonly Color BorderColor = Color.FromArgb(215, 213, 209);
-        private static readonly Color ShadowColor = Color.FromArgb(45, 0, 0, 0);
-        private static readonly Color TitleColor = Color.FromArgb(36, 36, 36);
-        private static readonly Color MessageColor = Color.FromArgb(75, 75, 75);
-        private static readonly Color CloseColor = Color.FromArgb(125, 125, 125);
-        private static readonly Color CloseHoverColor = Color.FromArgb(210, 70, 70);
+        private const float CornerRadius = 10f;
+        private const float AccentBarRadius = 2f;
 
-        public static void Send(string title, string message, NotificationType type = NotificationType.Info, int durationSeconds = 5)
+        private const int ShadowPadX = 4;
+        private const int ShadowPadTop = 2;
+        private const int ShadowPadBottom = 6;
+
+        private static readonly Color BackgroundColor = Color.FromArgb(35, 35, 39);
+        private static readonly Color BorderColor = Color.FromArgb(85, 85, 94);
+        private static readonly Color ShadowColor = Color.FromArgb(100, 0, 0, 0);
+        private static readonly Color TitleColor = Color.FromArgb(246, 245, 244);
+        private static readonly Color MessageColor = Color.FromArgb(190, 190, 198);
+
+        private static readonly Color SuccessColor = Color.FromArgb(55, 190, 110);
+        private static readonly Color WarningColor = Color.FromArgb(240, 180, 50);
+        private static readonly Color ErrorColor = Color.FromArgb(230, 75, 75);
+        private static readonly Color InfoColor = Color.FromArgb(53, 132, 228);
+
+        private static Canvas? _successCardCache;
+        private static Canvas? _warningCardCache;
+        private static Canvas? _errorCardCache;
+        private static Canvas? _infoCardCache;
+
+        private static int GetScreenWidth(Canvas? canvas = null)
         {
-            notifications.Add(new Notification(title, message, type, durationSeconds));
+            if (canvas != null)
+                return (int)canvas.Mode.Width;
+
+            if (Init.canvas != null)
+                return (int)Init.canvas.Mode.Width;
+
+            return 0;
+        }
+
+        private static int GetNotificationX(int screenWidth)
+        {
+            return Math.Max(MarginRight, screenWidth - NotificationWidth - MarginRight);
+        }
+
+        private static float Clamp01(float value)
+        {
+            if (value < 0f) return 0f;
+            if (value > 1f) return 1f;
+            return value;
+        }
+
+        private static Color BlendAlpha(Color src, float coverage)
+        {
+            float clamped = Clamp01(coverage);
+            int alpha = (int)(src.A * clamped);
+            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
+            return Color.FromArgb(alpha, src.R, src.G, src.B);
+        }
+
+        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= 0f || dy <= 0f) continue;
+
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    float coverage = Clamp01(radius - dist + 0.5f);
+
+                    Color pt = BlendAlpha(color, coverage);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= -1f || dy <= -1f) continue;
+
+                    float posDx = Math.Max(0f, dx);
+                    float posDy = Math.Max(0f, dy);
+                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
+
+                    float outerCov = Clamp01(outerR - dist + 0.5f);
+                    float innerCov = innerR > 0f ? Clamp01(dist - innerR + 0.5f) : 1f;
+                    float cov = Math.Min(outerCov, innerCov);
+
+                    Color pt = BlendAlpha(color, cov);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
+        {
+            if (canvas == null || width <= 0 || height <= 0) return;
+
+            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
+            if (radius <= 0.5f)
+            {
+                canvas.DrawFilledRectangle(color, x, y, width, height);
+                return;
+            }
+
+            int rCeil = (int)Math.Ceiling(radius);
+
+            int midX = x + rCeil;
+            int midW = width - rCeil * 2;
+            if (midW > 0)
+                canvas.DrawFilledRectangle(color, midX, y, midW, height);
+
+            int midY = y + rCeil;
+            int midH = height - rCeil * 2;
+            if (midH > 0)
+            {
+                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
+                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
+            }
+
+            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
+            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
+        }
+
+        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius, float thickness = 1f)
+        {
+            if (canvas == null || width <= 0 || height <= 0) return;
+
+            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, height) / 2f));
+            float innerR = Math.Max(0f, radius - thickness);
+            int rCeil = (int)Math.Ceiling(radius);
+
+            if (width - rCeil * 2 > 0)
+            {
+                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
+                canvas.DrawLine(color, x + rCeil, y + height - 1, x + width - rCeil - 1, y + height - 1);
+            }
+
+            if (height - rCeil * 2 > 0)
+            {
+                canvas.DrawLine(color, x, y + rCeil, x, y + height - rCeil - 1);
+                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + height - rCeil - 1);
+            }
+
+            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
+            DrawCornerRingAA(canvas, color, x + radius, y + height - radius, radius, innerR, -1, 1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + height - radius, radius, innerR, 1, 1);
+        }
+
+        private static Canvas BuildCardCache(Color accent)
+        {
+            int cacheW = NotificationWidth + ShadowPadX * 2;
+            int cacheH = NotificationHeight + ShadowPadTop + ShadowPadBottom;
+
+            Canvas card = new Canvas(cacheW, cacheH);
+            card.Clear(Color.Transparent);
+
+            int nx = ShadowPadX;
+            int ny = ShadowPadTop;
+
+            FillRoundedRectAA(card, ShadowColor, nx, ny + 3, NotificationWidth, NotificationHeight, CornerRadius);
+            FillRoundedRectAA(card, BackgroundColor, nx, ny, NotificationWidth, NotificationHeight, CornerRadius);
+            FillRoundedRectAA(card, accent, nx + 8, ny + 14, 4, NotificationHeight - 28, AccentBarRadius);
+            DrawRoundedOutlineAA(card, BorderColor, nx, ny, NotificationWidth, NotificationHeight, CornerRadius, 1f);
+
+            return card;
+        }
+
+        private static void EnsureCaches()
+        {
+            _successCardCache ??= BuildCardCache(SuccessColor);
+            _warningCardCache ??= BuildCardCache(WarningColor);
+            _errorCardCache ??= BuildCardCache(ErrorColor);
+            _infoCardCache ??= BuildCardCache(InfoColor);
+        }
+
+        private static Canvas? GetCardCache(NotificationType type)
+        {
+            switch (type)
+            {
+                case NotificationType.Success:
+                    return _successCardCache;
+                case NotificationType.Warning:
+                    return _warningCardCache;
+                case NotificationType.Error:
+                    return _errorCardCache;
+                default:
+                    return _infoCardCache;
+            }
         }
 
         private static int MeasureText(Font font, string text)
         {
             if (font is TrueTypeFont trueTypeFont)
-                return trueTypeFont.MeasureString(text, FontManager.UiFontSize);
+                return trueTypeFont.MeasureString(text ?? "", FontManager.UiFontSize);
 
-            return font.MeasureString(text);
+            return font.MeasureString(text ?? "");
         }
 
         private static int GetFontHeight(Font font)
@@ -51,61 +250,9 @@ namespace HolmiumOS.GUI
         private static void DrawText(Canvas canvas, string text, Font font, Color color, int x, int y)
         {
             if (font is TrueTypeFont trueTypeFont)
-                canvas.DrawString(text, trueTypeFont, FontManager.UiFontSize, color, x, y);
+                canvas.DrawString(text ?? "", trueTypeFont, FontManager.UiFontSize, color, x, y);
             else
-                canvas.DrawString(text, font, color, x, y);
-        }
-
-        private static void FillRoundedRect(Canvas canvas, int x, int y, int width, int height, int radius, Color color)
-        {
-            if (width <= 0 || height <= 0)
-                return;
-
-            radius = System.Math.Min(radius, System.Math.Min(width / 2, height / 2));
-
-            if (radius <= 0)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
-            }
-
-            canvas.DrawFilledRectangle(color, x + radius, y, width - radius * 2, height);
-            canvas.DrawFilledRectangle(color, x, y + radius, width, height - radius * 2);
-            canvas.DrawFilledCircle(color, x + radius, y + radius, radius);
-            canvas.DrawFilledCircle(color, x + width - radius - 1, y + radius, radius);
-            canvas.DrawFilledCircle(color, x + radius, y + height - radius - 1, radius);
-            canvas.DrawFilledCircle(color, x + width - radius - 1, y + height - radius - 1, radius);
-        }
-
-        private static void DrawRoundedOutline(Canvas canvas, int x, int y, int width, int height, int radius, Color color)
-        {
-            if (width <= 0 || height <= 0)
-                return;
-
-            radius = System.Math.Min(radius, System.Math.Min(width / 2, height / 2));
-
-            canvas.DrawLine(color, x + radius, y, x + width - radius - 1, y);
-            canvas.DrawLine(color, x + radius, y + height - 1, x + width - radius - 1, y + height - 1);
-            canvas.DrawLine(color, x, y + radius, x, y + height - radius - 1);
-            canvas.DrawLine(color, x + width - 1, y + radius, x + width - 1, y + height - radius - 1);
-        }
-
-        private static Color GetTypeColor(NotificationType type)
-        {
-            switch (type)
-            {
-                case NotificationType.Success:
-                    return Color.FromArgb(38, 162, 105);
-
-                case NotificationType.Warning:
-                    return Color.FromArgb(229, 165, 10);
-
-                case NotificationType.Error:
-                    return Color.FromArgb(224, 27, 36);
-
-                default:
-                    return Color.FromArgb(53, 132, 228);
-            }
+                canvas.DrawString(text ?? "", font, color, x, y);
         }
 
         private static string FitText(string text, Font font, int maxWidth)
@@ -118,125 +265,60 @@ namespace HolmiumOS.GUI
 
             string result = text;
 
-            while (result.Length > 1 && MeasureText(font, result + "...") > maxWidth)
+            while (result.Length > 0 && MeasureText(font, result + "...") > maxWidth)
                 result = result.Substring(0, result.Length - 1);
 
             return result + "...";
         }
 
-        private static string[] WrapMessage(string message, Font font, int maxWidth)
+        public static void Add(string title, string message, NotificationType type = NotificationType.Info, int durationSeconds = 5)
         {
-            string[] lines = new string[2];
+            notifications.Add(new Notification(title, message, type, durationSeconds));
+        }
 
-            if (string.IsNullOrEmpty(message))
-                return lines;
+        public static void Add(Notification notification)
+        {
+            if (notification != null)
+                notifications.Add(notification);
+        }
 
-            message = message.Replace('\n', ' ').Trim();
+        public static bool Contains(int mx, int my, Canvas? canvas = null)
+        {
+            int screenWidth = GetScreenWidth(canvas);
+            if (screenWidth <= 0)
+                return false;
 
-            if (MeasureText(font, message) <= maxWidth)
+            int x = GetNotificationX(screenWidth);
+            int visibleCount = Math.Min(notifications.Count, MaxVisible);
+
+            for (int i = 0; i < visibleCount; i++)
             {
-                lines[0] = message;
-                return lines;
+                int y = MarginTop + i * (NotificationHeight + SpacingY);
+
+                if (mx >= x && mx < x + NotificationWidth && my >= y && my < y + NotificationHeight)
+                    return true;
             }
 
-            int splitIndex = 0;
-
-            while (splitIndex < message.Length && MeasureText(font, message.Substring(0, splitIndex + 1)) <= maxWidth)
-                splitIndex++;
-
-            if (splitIndex == 0)
-                splitIndex = 1;
-
-            int spaceIndex = message.LastIndexOf(' ', splitIndex - 1);
-
-            if (spaceIndex > 0)
-                splitIndex = spaceIndex;
-
-            lines[0] = message.Substring(0, splitIndex).Trim();
-            string remaining = message.Substring(splitIndex).Trim();
-
-            if (remaining.Length > 0)
-                lines[1] = FitText(remaining, font, maxWidth);
-
-            return lines;
+            return false;
         }
 
-        private static void DrawCloseIcon(Canvas canvas, int x, int y, Color color)
+        public static void UpdateMouse(Canvas? canvas = null)
         {
-            canvas.DrawLine(color, x, y, x + 8, y + 8);
-            canvas.DrawLine(color, x + 8, y, x, y + 8);
-        }
+            bool leftPressed = MouseManager.LeftButton;
+            int screenWidth = GetScreenWidth(canvas);
 
-        public static void Draw(Canvas canvas)
-        {
-            if (notifications.Count == 0)
-                return;
-
-            Font font = FontManager.UiFont;
-            int fontHeight = GetFontHeight(font);
-            int screenWidth = (int)canvas.Mode.Width;
-            int screenHeight = (int)canvas.Mode.Height;
-            int startY = screenHeight - Taskbar.Height - Padding;
-            int maxTextWidth = Width - MessagePadding * 2;
-
-            for (int i = 0; i < notifications.Count; i++)
-            {
-                Notification notif = notifications[i];
-                notif.UpdateTimer();
-
-                if (notif.IsExpired)
-                {
-                    notifications.RemoveAt(i);
-                    i--;
-                    continue;
-                }
-
-                int x = screenWidth - Width - Padding;
-                int y = startY - (i + 1) * (Height + Padding);
-
-                FillRoundedRect(canvas, x + 2, y + 3, Width, Height, 9, ShadowColor);
-                FillRoundedRect(canvas, x, y, Width, Height, 9, BackgroundColor);
-                DrawRoundedOutline(canvas, x, y, Width, Height, 9, BorderColor);
-
-                Color typeColor = GetTypeColor(notif.Type);
-                FillRoundedRect(canvas, x + 1, y + 12, 4, Height - 24, 2, typeColor);
-
-                string title = FitText(notif.Title ?? "", font, Width - 65);
-                int titleY = y + (HeaderHeight - fontHeight) / 2 + 2;
-
-                DrawText(canvas, title, font, TitleColor, x + MessagePadding, titleY);
-
-                DrawCloseIcon(canvas, x + Width - 23, y + 11, CloseColor);
-
-                string[] lines = WrapMessage(notif.Message ?? "", font, maxTextWidth);
-                int messageStartY = y + HeaderHeight + 7;
-
-                if (!string.IsNullOrEmpty(lines[0]))
-                    DrawText(canvas, lines[0], font, MessageColor, x + MessagePadding, messageStartY);
-
-                if (!string.IsNullOrEmpty(lines[1]))
-                    DrawText(canvas, lines[1], font, MessageColor, x + MessagePadding, messageStartY + fontHeight + 3);
-            }
-        }
-
-        public static void UpdateMouse(Canvas canvas)
-        {
-            bool isPressed = MouseManager.LeftButton;
-
-            if (isPressed && !lastPressed && notifications.Count > 0)
+            if (leftPressed && !wasLeftPressed && notifications.Count > 0 && screenWidth > 0)
             {
                 int mx = (int)MouseManager.X;
                 int my = (int)MouseManager.Y;
-                int screenWidth = (int)canvas.Mode.Width;
-                int screenHeight = (int)canvas.Mode.Height;
-                int startY = screenHeight - Taskbar.Height - Padding;
+                int x = GetNotificationX(screenWidth);
+                int visibleCount = Math.Min(notifications.Count, MaxVisible);
 
-                for (int i = 0; i < notifications.Count; i++)
+                for (int i = 0; i < visibleCount; i++)
                 {
-                    int x = screenWidth - Width - Padding;
-                    int y = startY - (i + 1) * (Height + Padding);
+                    int y = MarginTop + i * (NotificationHeight + SpacingY);
 
-                    if (mx >= x && mx <= x + Width && my >= y && my <= y + Height)
+                    if (mx >= x && mx < x + NotificationWidth && my >= y && my < y + NotificationHeight)
                     {
                         notifications.RemoveAt(i);
                         break;
@@ -244,7 +326,59 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            lastPressed = isPressed;
+            wasLeftPressed = leftPressed;
+        }
+
+        public static void Update()
+        {
+            for (int i = notifications.Count - 1; i >= 0; i--)
+            {
+                notifications[i].UpdateTimer();
+
+                if (notifications[i].IsExpired)
+                    notifications.RemoveAt(i);
+            }
+        }
+
+        public static void Draw(Canvas canvas)
+        {
+            if (canvas == null || notifications.Count == 0)
+                return;
+
+            EnsureCaches();
+
+            int screenWidth = GetScreenWidth(canvas);
+            int x = GetNotificationX(screenWidth);
+
+            Font font = FontManager.UiFont;
+            int fontHeight = GetFontHeight(font);
+            int maxTextWidth = NotificationWidth - 36;
+
+            int visibleCount = Math.Min(notifications.Count, MaxVisible);
+
+            for (int i = 0; i < visibleCount; i++)
+            {
+                Notification item = notifications[i];
+                int y = MarginTop + i * (NotificationHeight + SpacingY);
+
+                Canvas? cardCache = GetCardCache(item.Type);
+                if (cardCache != null)
+                    canvas.DrawCanvas(cardCache, x - ShadowPadX, y - ShadowPadTop);
+
+                string title = FitText(item.Title, font, maxTextWidth);
+                string message = FitText(item.Message, font, maxTextWidth);
+
+                int titleY = y + 16;
+                int messageY = titleY + fontHeight + 6;
+
+                DrawText(canvas, title, font, TitleColor, x + 22, titleY);
+                DrawText(canvas, message, font, MessageColor, x + 22, messageY);
+            }
+        }
+
+        public static void Clear()
+        {
+            notifications.Clear();
         }
     }
 }

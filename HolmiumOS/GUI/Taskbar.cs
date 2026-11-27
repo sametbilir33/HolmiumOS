@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -15,33 +14,70 @@ namespace HolmiumOS.GUI
         private static bool startHover;
         private static bool clockHover;
 
-        private const int height = 48;
-        private const int bottomMargin = 0;
+        private const int height = 56;
+        private const int bottomMargin = 12;
+        private const int panelMargin = 16;
         private const int dockPadding = 8;
 
-        private const int startWidth = 76;
-        private const int buttonWidth = 180;
-        private const int buttonHeight = 36;
+        private const int startWidth = 88;
+        private const int buttonWidth = 160;
+        private const int buttonHeight = 40;
         private const int buttonSpacing = 6;
 
-        private const int clockBoxWidth = 84;
+        private const int clockBoxWidth = 76;
+        private const float panelRadius = 14f;
+        private const float buttonRadius = 9f;
 
-        private static readonly Color PanelColor = Color.FromArgb(246, 245, 244);
-        private static readonly Color PanelBorder = Color.FromArgb(205, 204, 203);
-        private static readonly Color ButtonColor = Color.FromArgb(246, 245, 244);
-        private static readonly Color ButtonHoverColor = Color.FromArgb(235, 235, 234);
-        private static readonly Color ButtonPressedColor = Color.FromArgb(222, 221, 220);
-        private static readonly Color ButtonBorder = Color.FromArgb(205, 204, 203);
-        private static readonly Color ActiveColor = Color.FromArgb(220, 235, 250);
-        private static readonly Color ActiveBorder = Color.FromArgb(53, 132, 228);
-        private static readonly Color TextColor = Color.FromArgb(36, 36, 36);
+        private const int ShadowPadX = 4;
+        private const int ShadowPadTop = 2;
+        private const int ShadowPadBottom = 6;
+
+        private static readonly Color ShadowColor = Color.FromArgb(100, 0, 0, 0);
+        private static readonly Color PanelBorder = Color.FromArgb(85, 85, 94);
+        private static readonly Color PanelColor = Color.FromArgb(35, 35, 39);
+        private static readonly Color ButtonColor = Color.FromArgb(45, 45, 50);
+        private static readonly Color ButtonHoverColor = Color.FromArgb(60, 60, 67);
+        private static readonly Color ButtonPressedColor = Color.FromArgb(27, 27, 31);
+        private static readonly Color ButtonBorder = Color.FromArgb(75, 75, 82);
+        private static readonly Color ActiveColor = Color.FromArgb(48, 65, 86);
+        private static readonly Color ActiveBorder = Color.FromArgb(96, 205, 255);
+        private static readonly Color TextColor = Color.FromArgb(246, 245, 244);
+        private static readonly Color SecondaryTextColor = Color.FromArgb(190, 190, 196);
         private static readonly Color AccentColor = Color.FromArgb(53, 132, 228);
+
+        private static Canvas? _panelCache;
+        private static int _lastPanelWidth = -1;
+
+        private static Canvas? _startCache;
+        private static bool _lastStartHover;
+        private static bool _lastMenuOpen;
+
+        private static Canvas? _clockCache;
+        private static bool _lastClockHover;
+
+        private static Canvas? _appBtnNormalCache;
+        private static Canvas? _appBtnActiveCache;
 
         public static int Height => height + bottomMargin;
 
         public static int StartX(Canvas canvas)
         {
-            return dockPadding;
+            return panelMargin + dockPadding;
+        }
+
+        private static int GetPanelX(int screenWidth)
+        {
+            return panelMargin;
+        }
+
+        private static int GetPanelWidth(int screenWidth)
+        {
+            return Math.Max(1, screenWidth - panelMargin * 2);
+        }
+
+        private static int GetPanelY(int screenHeight)
+        {
+            return screenHeight - height - bottomMargin;
         }
 
         private static int MeasureText(string text, Font font)
@@ -84,78 +120,193 @@ namespace HolmiumOS.GUI
             return result + "...";
         }
 
-        private static int GetCornerInset(int row, int rectHeight, int radius)
+        private static float Clamp01(float value)
         {
-            if (radius <= 1) return 0;
-
-            int cornerY = -1;
-
-            if (row < radius)
-                cornerY = radius - 1 - row;
-            else if (row >= rectHeight - radius)
-                cornerY = row - (rectHeight - radius);
-
-            if (cornerY < 0) return 0;
-
-            int r = radius - 1;
-            int x = (int)Math.Sqrt(r * r - cornerY * cornerY);
-
-            return r - x;
+            if (value < 0f) return 0f;
+            if (value > 1f) return 1f;
+            return value;
         }
 
-        private static void DrawRoundedRect(Canvas canvas, Color color, int x, int y, int width, int rectHeight, int radius)
+        private static Color BlendAlpha(Color src, float coverage)
         {
-            if (width <= 0 || rectHeight <= 0) return;
+            float clamped = Clamp01(coverage);
+            int alpha = (int)(src.A * clamped);
+            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
+            return Color.FromArgb(alpha, src.R, src.G, src.B);
+        }
 
-            radius = Math.Max(0, Math.Min(radius, Math.Min(width, rectHeight) / 2));
+        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
 
-            if (radius == 0)
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= 0f || dy <= 0f) continue;
+
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    float coverage = Clamp01(radius - dist + 0.5f);
+
+                    Color pt = BlendAlpha(color, coverage);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= -1f || dy <= -1f) continue;
+
+                    float posDx = Math.Max(0f, dx);
+                    float posDy = Math.Max(0f, dy);
+                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
+
+                    float outerCov = Clamp01(outerR - dist + 0.5f);
+                    float innerCov = innerR > 0f ? Clamp01(dist - innerR + 0.5f) : 1f;
+                    float cov = Math.Min(outerCov, innerCov);
+
+                    Color pt = BlendAlpha(color, cov);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int rectHeight, float radius)
+        {
+            if (canvas == null || width <= 0 || rectHeight <= 0) return;
+
+            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, rectHeight) / 2f));
+            if (radius <= 0.5f)
             {
                 canvas.DrawFilledRectangle(color, x, y, width, rectHeight);
                 return;
             }
 
-            for (int row = 0; row < rectHeight; row++)
+            int rCeil = (int)Math.Ceiling(radius);
+
+            int midX = x + rCeil;
+            int midW = width - rCeil * 2;
+            if (midW > 0)
+                canvas.DrawFilledRectangle(color, midX, y, midW, rectHeight);
+
+            int midY = y + rCeil;
+            int midH = rectHeight - rCeil * 2;
+            if (midH > 0)
             {
-                int inset = GetCornerInset(row, rectHeight, radius);
-                canvas.DrawLine(color, x + inset, y + row, x + width - inset - 1, y + row);
+                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
+                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
             }
+
+            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
+            DrawCornerFillAA(canvas, color, x + radius, y + rectHeight - radius, radius, -1, 1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + rectHeight - radius, radius, 1, 1);
         }
 
-        private static void DrawRoundedOutline(Canvas canvas, Color color, int x, int y, int width, int rectHeight, int radius)
+        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int rectHeight, float radius, float thickness = 1f)
         {
-            if (width <= 0 || rectHeight <= 0) return;
+            if (canvas == null || width <= 0 || rectHeight <= 0) return;
 
-            radius = Math.Max(0, Math.Min(radius, Math.Min(width, rectHeight) / 2));
+            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, rectHeight) / 2f));
+            float innerR = Math.Max(0f, radius - thickness);
+            int rCeil = (int)Math.Ceiling(radius);
 
-            if (radius == 0)
+            if (width - rCeil * 2 > 0)
             {
-                canvas.DrawRectangle(color, x, y, width, rectHeight);
-                return;
+                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
+                canvas.DrawLine(color, x + rCeil, y + rectHeight - 1, x + width - rCeil - 1, y + rectHeight - 1);
             }
 
-            for (int row = 0; row < rectHeight; row++)
+            if (rectHeight - rCeil * 2 > 0)
             {
-                int inset = GetCornerInset(row, rectHeight, radius);
-
-                canvas.DrawPoint(color, x + inset, y + row);
-                canvas.DrawPoint(color, x + width - inset - 1, y + row);
+                canvas.DrawLine(color, x, y + rCeil, x, y + rectHeight - rCeil - 1);
+                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + rectHeight - rCeil - 1);
             }
 
-            canvas.DrawLine(color, x + radius - 1, y, x + width - radius, y);
-            canvas.DrawLine(color, x + radius - 1, y + rectHeight - 1, x + width - radius, y + rectHeight - 1);
+            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
+            DrawCornerRingAA(canvas, color, x + radius, y + rectHeight - radius, radius, innerR, -1, 1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + rectHeight - radius, radius, innerR, 1, 1);
         }
 
-        private static void DrawButton(Canvas canvas, int x, int y, int width, int buttonHeight, bool hovered, bool pressed, bool active)
+        private static void RebuildPanelCache(int panelWidth)
         {
+            int cacheW = panelWidth + ShadowPadX * 2;
+            int cacheH = height + ShadowPadTop + ShadowPadBottom;
+
+            if (_panelCache == null || _panelCache.Width != cacheW || _panelCache.Height != cacheH)
+                _panelCache = new Canvas(cacheW, cacheH);
+
+            _panelCache.Clear(Color.Transparent);
+
+            int px = ShadowPadX;
+            int py = ShadowPadTop;
+
+            FillRoundedRectAA(_panelCache, ShadowColor, px, py + 3, panelWidth, height, panelRadius);
+            FillRoundedRectAA(_panelCache, PanelColor, px, py, panelWidth, height, panelRadius);
+            DrawRoundedOutlineAA(_panelCache, PanelBorder, px, py, panelWidth, height, panelRadius, 1f);
+
+            int separatorX = px + dockPadding + startWidth + 10;
+            _panelCache.DrawLine(PanelBorder, separatorX, py + 12, separatorX, py + height - 12);
+
+            _lastPanelWidth = panelWidth;
+        }
+
+        private static Canvas BuildButtonBoxCache(int w, int h, bool hovered, bool pressed, bool active)
+        {
+            Canvas box = new Canvas(w, h);
+            box.Clear(Color.Transparent);
+
             Color fill = active ? ActiveColor : pressed ? ButtonPressedColor : hovered ? ButtonHoverColor : ButtonColor;
             Color border = active ? ActiveBorder : ButtonBorder;
 
-            DrawRoundedRect(canvas, fill, x, y, width, buttonHeight, 8);
-            DrawRoundedOutline(canvas, border, x, y, width, buttonHeight, 8);
+            FillRoundedRectAA(box, fill, 0, 0, w, h, buttonRadius);
+            DrawRoundedOutlineAA(box, border, 0, 0, w, h, buttonRadius, 1f);
 
-            if (active)
-                DrawRoundedRect(canvas, ActiveBorder, x + 8, y + buttonHeight - 4, width - 16, 3, 1);
+            if (active && w > 20 && h > 6)
+                FillRoundedRectAA(box, AccentColor, 10, h - 4, w - 20, 2, 1f);
+
+            return box;
+        }
+
+        private static void EnsureButtonCaches()
+        {
+            if (_startCache == null || _lastStartHover != startHover || _lastMenuOpen != MenuOpen)
+            {
+                _startCache = BuildButtonBoxCache(startWidth, buttonHeight, startHover, MenuOpen, MenuOpen);
+                _lastStartHover = startHover;
+                _lastMenuOpen = MenuOpen;
+            }
+
+            if (_clockCache == null || _lastClockHover != clockHover)
+            {
+                _clockCache = BuildButtonBoxCache(clockBoxWidth, buttonHeight, clockHover, false, false);
+                _lastClockHover = clockHover;
+            }
+
+            _appBtnNormalCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, false, false);
+            _appBtnActiveCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, true, true);
         }
 
         public static void Draw(Canvas canvas)
@@ -166,26 +317,33 @@ namespace HolmiumOS.GUI
             int fontHeight = GetFontHeight(font);
             int screenWidth = (int)canvas.Mode.Width;
             int screenHeight = (int)canvas.Mode.Height;
-            int taskbarY = screenHeight - height - bottomMargin;
 
-            canvas.DrawFilledRectangle(PanelColor, 0, taskbarY, screenWidth, height);
-            canvas.DrawLine(PanelBorder, 0, taskbarY, screenWidth - 1, taskbarY);
+            int panelX = GetPanelX(screenWidth);
+            int panelY = GetPanelY(screenHeight);
+            int panelWidth = GetPanelWidth(screenWidth);
 
-            int startY = taskbarY + (height - buttonHeight) / 2;
+            if (_panelCache == null || _lastPanelWidth != panelWidth)
+                RebuildPanelCache(panelWidth);
 
-            DrawButton(canvas, dockPadding, startY, startWidth, buttonHeight, startHover, MenuOpen, MenuOpen);
+            EnsureButtonCaches();
 
-            int startTextWidth = MeasureText("Uygulamalar", font);
-            string startText = startWidth >= startTextWidth + 12 ? "Uygulamalar" : "Menu";
-            startTextWidth = MeasureText(startText, font);
+            if (_panelCache != null)
+                canvas.DrawCanvas(_panelCache, panelX - ShadowPadX, panelY - ShadowPadTop);
 
-            DrawText(canvas, startText, font, TextColor, dockPadding + (startWidth - startTextWidth) / 2, startY + (buttonHeight - fontHeight) / 2);
+            int startY = panelY + (height - buttonHeight) / 2;
+            int startX = panelX + dockPadding;
 
-            int separatorX = dockPadding + startWidth + 10;
-            int clockX = screenWidth - clockBoxWidth - dockPadding;
+            if (_startCache != null)
+                canvas.DrawCanvas(_startCache, startX, startY);
+
+            string startText = startWidth >= MeasureText("Uygulamalar", font) + 12 ? "Uygulamalar" : "Menu";
+            int startTextWidth = MeasureText(startText, font);
+
+            DrawText(canvas, startText, font, TextColor, startX + (startWidth - startTextWidth) / 2, startY + (buttonHeight - fontHeight) / 2);
+
+            int separatorX = startX + startWidth + 10;
+            int clockX = panelX + panelWidth - clockBoxWidth - dockPadding;
             int clockY = startY;
-
-            canvas.DrawLine(PanelBorder, separatorX, taskbarY + 10, separatorX, taskbarY + height - 10);
 
             int currentButtonX = separatorX + 10;
             int maxButtonAllowedX = clockX - 10;
@@ -203,22 +361,22 @@ namespace HolmiumOS.GUI
                 var win = app.Window;
                 bool active = WindowManager.activeWindow == win && !win.IsMinimized;
 
-                DrawButton(canvas, currentButtonX, startY, buttonWidth, buttonHeight, false, active, active);
+                Canvas? btnCache = active ? _appBtnActiveCache : _appBtnNormalCache;
+                if (btnCache != null)
+                    canvas.DrawCanvas(btnCache, currentButtonX, startY);
 
                 string title = FitTitle(win.Title, font, buttonWidth - 20);
                 int titleWidth = MeasureText(title, font);
                 int titleX = currentButtonX + (buttonWidth - titleWidth) / 2;
                 int titleY = startY + (buttonHeight - fontHeight) / 2;
 
-                DrawText(canvas, title, font, TextColor, titleX, titleY);
+                DrawText(canvas, title, font, active ? TextColor : SecondaryTextColor, titleX, titleY);
 
                 currentButtonX += buttonWidth + buttonSpacing;
             }
 
-            Color clockFill = clockHover ? ButtonHoverColor : ButtonColor;
-
-            DrawRoundedRect(canvas, clockFill, clockX, clockY, clockBoxWidth, buttonHeight, 8);
-            DrawRoundedOutline(canvas, ButtonBorder, clockX, clockY, clockBoxWidth, buttonHeight, 8);
+            if (_clockCache != null)
+                canvas.DrawCanvas(_clockCache, clockX, clockY);
 
             DateTime now = DateTime.Now;
             string timeString = $"{now.Hour:D2}:{now.Minute:D2}";
@@ -237,9 +395,13 @@ namespace HolmiumOS.GUI
             if (canvas == null) return false;
 
             int screenWidth = (int)canvas.Mode.Width;
-            int taskbarY = (int)canvas.Mode.Height - Height;
-            int clockX = screenWidth - clockBoxWidth - dockPadding;
-            int clockY = taskbarY + (height - buttonHeight) / 2;
+            int screenHeight = (int)canvas.Mode.Height;
+            int panelX = GetPanelX(screenWidth);
+            int panelY = GetPanelY(screenHeight);
+            int panelWidth = GetPanelWidth(screenWidth);
+
+            int clockX = panelX + panelWidth - clockBoxWidth - dockPadding;
+            int clockY = panelY + (height - buttonHeight) / 2;
 
             return mx >= clockX && mx < clockX + clockBoxWidth && my >= clockY && my < clockY + buttonHeight;
         }
@@ -250,13 +412,20 @@ namespace HolmiumOS.GUI
 
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
-            int screenWidth = (int)canvas.Mode.Width;
-            int taskbarY = (int)canvas.Mode.Height - height - bottomMargin;
-            int separatorX = dockPadding + startWidth + 10;
-            int clockX = screenWidth - clockBoxWidth - dockPadding;
-            int buttonY = taskbarY + (height - buttonHeight) / 2;
 
-            startHover = mx >= dockPadding && mx < dockPadding + startWidth && my >= buttonY && my < buttonY + buttonHeight;
+            int screenWidth = (int)canvas.Mode.Width;
+            int screenHeight = (int)canvas.Mode.Height;
+
+            int panelX = GetPanelX(screenWidth);
+            int panelY = GetPanelY(screenHeight);
+            int panelWidth = GetPanelWidth(screenWidth);
+
+            int startX = panelX + dockPadding;
+            int separatorX = startX + startWidth + 10;
+            int clockX = panelX + panelWidth - clockBoxWidth - dockPadding;
+            int buttonY = panelY + (height - buttonHeight) / 2;
+
+            startHover = mx >= startX && mx < startX + startWidth && my >= buttonY && my < buttonY + buttonHeight;
             clockHover = mx >= clockX && mx < clockX + clockBoxWidth && my >= buttonY && my < buttonY + buttonHeight;
 
             if (MenuOpen)

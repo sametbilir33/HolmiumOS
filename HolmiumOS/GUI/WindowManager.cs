@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
+using HolmiumOS.GUI.Apps;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI
@@ -10,12 +11,14 @@ namespace HolmiumOS.GUI
     {
         private static List<Window> windows = new List<Window>();
         public static Window? activeWindow;
-        private static bool wasPressed = false;
+        private static bool wasLeftPressed = false;
+        private static bool wasRightPressed = false;
 
         public static void Add(Window window)
         {
             windows.Add(window);
             Focus(window);
+            Init.MarkSceneDirty();
         }
 
         public static void Remove(Window window)
@@ -27,6 +30,7 @@ namespace HolmiumOS.GUI
 
             windows.Remove(window);
             AppManager.Close(window.App);
+            Init.MarkSceneDirty();
         }
 
         public static void Minimize(Window window)
@@ -49,6 +53,8 @@ namespace HolmiumOS.GUI
                     }
                 }
             }
+
+            Init.MarkSceneDirty();
         }
 
         public static void Restore(Window window)
@@ -58,6 +64,7 @@ namespace HolmiumOS.GUI
 
             window.IsMinimized = false;
             Focus(window);
+            Init.MarkSceneDirty();
         }
 
         public static void Draw(Canvas canvas)
@@ -97,6 +104,8 @@ namespace HolmiumOS.GUI
                 windows.Remove(window);
                 windows.Add(window);
             }
+
+            Init.MarkSceneDirty();
         }
 
         public static void ClearFocus()
@@ -105,6 +114,7 @@ namespace HolmiumOS.GUI
             {
                 activeWindow.Active = false;
                 activeWindow = null;
+                Init.MarkSceneDirty();
             }
         }
 
@@ -119,14 +129,41 @@ namespace HolmiumOS.GUI
 
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
-            bool isPressed = MouseManager.LeftButton;
+            bool isLeftPressed = MouseManager.LeftButton;
+            bool isRightPressed = MouseManager.RightButton;
 
-            if (isPressed && !wasPressed)
+            // 1. Sağ tık (sol tuştan bağımsız)
+            if (isRightPressed && !wasRightPressed)
+            {
+                for (int i = windows.Count - 1; i >= 0; i--)
+                {
+                    if (i >= windows.Count)
+                        break;
+
+                    Window window = windows[i];
+                    if (window == null || window.IsMinimized)
+                        continue;
+
+                    if (window.Contains(mx, my))
+                    {
+                        Focus(window);
+
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
+                        return;
+                    }
+                }
+            }
+
+            // 2. Sol tık basıldığı an
+            if (isLeftPressed && !wasLeftPressed)
             {
                 if (Taskbar.ContainsClock(mx, my, canvas))
                 {
                     AppManager.Run<Apps.CalendarClock>(50, 50);
-                    wasPressed = isPressed;
+                    Init.MarkSceneDirty();
+                    wasLeftPressed = isLeftPressed;
+                    wasRightPressed = isRightPressed;
                     return;
                 }
 
@@ -143,14 +180,36 @@ namespace HolmiumOS.GUI
                     if (window.CloseContains(mx, my))
                     {
                         Remove(window);
-                        wasPressed = isPressed;
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
+                        return;
+                    }
+
+                    if (window.MaximizeContains(mx, my))
+                    {
+                        window.ToggleMaximize(canvas);
+                        Focus(window);
+                        Init.MarkSceneDirty();
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
                         return;
                     }
 
                     if (window.MinimizeContains(mx, my))
                     {
                         Minimize(window);
-                        wasPressed = isPressed;
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
+                        return;
+                    }
+
+                    if (window.ResizeContains(mx, my))
+                    {
+                        Focus(window);
+                        window.StartResize(mx, my);
+                        Init.MarkSceneDirty();
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
                         return;
                     }
 
@@ -164,10 +223,13 @@ namespace HolmiumOS.GUI
                         }
                         else
                         {
+
                             window.CheckControlsClick(mx, my);
                         }
 
-                        wasPressed = isPressed;
+                        Init.MarkSceneDirty();
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
                         return;
                     }
                 }
@@ -175,7 +237,8 @@ namespace HolmiumOS.GUI
                 ClearFocus();
             }
 
-            if (isPressed)
+            // 3. Sol tuş basılı tutulurken (Resize / Drag)
+            if (isLeftPressed)
             {
                 int count = windows.Count;
 
@@ -184,9 +247,19 @@ namespace HolmiumOS.GUI
                     if (i >= windows.Count)
                         break;
 
-                    if (windows[i] != null && windows[i].Dragging)
+                    Window window = windows[i];
+                    if (window == null)
+                        continue;
+
+                    if (window.Resizing)
                     {
-                        windows[i].Drag(mx, my, canvas);
+                        window.Resize(mx, my, canvas);
+                        Init.MarkSceneDirty();
+                    }
+                    else if (window.Dragging)
+                    {
+                        window.Drag(mx, my, canvas);
+                        Init.MarkSceneDirty();
                     }
                 }
             }
@@ -199,22 +272,31 @@ namespace HolmiumOS.GUI
                     if (i >= windows.Count)
                         break;
 
-                    if (windows[i] != null)
+                    Window window = windows[i];
+                    if (window == null)
+                        continue;
+
+                    if (window.Resizing)
                     {
-                        windows[i].StopDrag();
+                        window.StopResize();
+                        Init.MarkSceneDirty();
+                    }
+                    else if (window.Dragging)
+                    {
+                        window.StopDrag();
+                        Init.MarkSceneDirty();
                     }
                 }
             }
 
-            wasPressed = isPressed;
+            wasLeftPressed = isLeftPressed;
+            wasRightPressed = isRightPressed;
         }
-
 
         private static void UpdateControlCursor()
         {
             CursorManager.Reset();
 
-            // Önce bütün kontrollerin durumlarını sıfırla.
             for (int w = 0; w < windows.Count; w++)
             {
                 for (int c = 0; c < windows[w].Controls.Count; c++)
@@ -270,8 +352,16 @@ namespace HolmiumOS.GUI
 
         public static void HandleKeyboard()
         {
-            if (!KeyboardManager.TryReadKey(out KeyEvent keyEvent))
+            if (!KeyboardManager.TryReadKey(out KeyEvent? keyEvent) || keyEvent == null)
                 return;
+
+            Init.MarkSceneDirty();
+
+            if (Taskbar.MenuOpen)
+            {
+                TaskbarMenu.KeyPressed(keyEvent);
+                return;
+            }
 
             if (activeWindow == null || activeWindow.IsMinimized)
                 return;

@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Shell;
 
@@ -18,6 +17,7 @@ namespace HolmiumOS.GUI.Apps
 
         private string? currentFile;
         private string? initialFilePath;
+        private string lastSavedText = "";
 
         public Notepad() : base("Not Defteri")
         {
@@ -60,6 +60,19 @@ namespace HolmiumOS.GUI.Apps
 
             if (!string.IsNullOrEmpty(initialFilePath))
                 OpenFileDirectly(initialFilePath);
+
+            UpdateWindowTitle();
+            Init.MarkSceneDirty();
+        }
+
+        private void UpdateWindowTitle()
+        {
+            if (Window == null)
+                return;
+
+            string name = string.IsNullOrEmpty(currentFile) ? "Adsiz" : ExtractName(currentFile);
+            string dirtyMarker = (txtEditor != null && txtEditor.Text != lastSavedText) ? "*" : "";
+            Window.Title = $"Not Defteri - {name}{dirtyMarker}";
         }
 
         private void NewClick()
@@ -68,8 +81,11 @@ namespace HolmiumOS.GUI.Apps
                 return;
 
             txtEditor.Text = "";
+            lastSavedText = "";
             currentFile = null;
+            UpdateWindowTitle();
             SetStatus("Yeni belge olusturuldu.");
+            Init.MarkSceneDirty();
         }
 
         private void OpenClick()
@@ -78,6 +94,7 @@ namespace HolmiumOS.GUI.Apps
 
             MessageBox msg = new MessageBox("Dosya Ac", "Acilacak dosya yolunu girin:", true, defaultPath, OnOpenConfirm, OnCancel);
             AppManager.Run(msg);
+            Init.MarkSceneDirty();
         }
 
         private void OnOpenConfirm(string path)
@@ -94,17 +111,23 @@ namespace HolmiumOS.GUI.Apps
                 if (!FileSystemManager.FileExists(resolvedPath))
                 {
                     SetStatus("Dosya bulunamadi!");
+                    Init.MarkSceneDirty();
                     return;
                 }
 
-                txtEditor.Text = FileSystemManager.ReadFile(resolvedPath);
+                string content = FileSystemManager.ReadFile(resolvedPath) ?? "";
+                txtEditor.Text = content;
+                lastSavedText = content;
                 currentFile = resolvedPath;
 
+                UpdateWindowTitle();
                 SetStatus("Acildi: " + ExtractName(currentFile));
+                Init.MarkSceneDirty();
             }
             catch
             {
                 SetStatus("Dosya acilirken hata olustu!");
+                Init.MarkSceneDirty();
             }
         }
 
@@ -122,14 +145,19 @@ namespace HolmiumOS.GUI.Apps
             try
             {
                 currentFile = NormalizePath(FileSystemManager.ResolvePath(currentFile));
-                FileSystemManager.WriteFile(currentFile, txtEditor.Text);
+                string content = txtEditor.Text ?? "";
+                FileSystemManager.WriteFile(currentFile, content);
+                lastSavedText = content;
 
-                DesktopManager.RefreshIcons();
+                FileSystemManager.NotifyChanged();
+                UpdateWindowTitle();
                 SetStatus("Kaydedildi.");
+                Init.MarkSceneDirty();
             }
             catch
             {
                 SetStatus("Kaydetme hatasi!");
+                Init.MarkSceneDirty();
             }
         }
 
@@ -139,6 +167,7 @@ namespace HolmiumOS.GUI.Apps
 
             MessageBox msg = new MessageBox("Farkli Kaydet", "Dosya yolunu girin:", true, defaultPath, OnSaveAsConfirm, OnCancel);
             AppManager.Run(msg);
+            Init.MarkSceneDirty();
         }
 
         private void OnSaveAsConfirm(string path)
@@ -151,21 +180,27 @@ namespace HolmiumOS.GUI.Apps
             try
             {
                 currentFile = NormalizePath(FileSystemManager.ResolvePath(path));
-                FileSystemManager.WriteFile(currentFile, txtEditor.Text);
+                string content = txtEditor.Text ?? "";
+                FileSystemManager.WriteFile(currentFile, content);
+                lastSavedText = content;
 
                 DesktopManager.RefreshIcons();
+                UpdateWindowTitle();
                 SetStatus("Kaydedildi: " + ExtractName(currentFile));
+                Init.MarkSceneDirty();
             }
             catch
             {
                 currentFile = null;
                 SetStatus("Kaydetme hatasi!");
+                Init.MarkSceneDirty();
             }
         }
 
         private void OnCancel()
         {
             SetStatus("Islem iptal edildi.");
+            Init.MarkSceneDirty();
         }
 
         private void SetStatus(string msg)
@@ -183,20 +218,25 @@ namespace HolmiumOS.GUI.Apps
                 if (!FileSystemManager.FileExists(resolvedPath))
                 {
                     SetStatus("Dosya bulunamadi: " + path);
+                    Init.MarkSceneDirty();
                     return;
                 }
 
-                string content = FileSystemManager.ReadFile(resolvedPath);
+                string content = FileSystemManager.ReadFile(resolvedPath) ?? "";
 
                 if (txtEditor != null)
-                    txtEditor.Text = content ?? "";
+                    txtEditor.Text = content;
 
+                lastSavedText = content;
                 currentFile = resolvedPath;
+                UpdateWindowTitle();
                 SetStatus("Acildi: " + ExtractName(currentFile));
+                Init.MarkSceneDirty();
             }
             catch
             {
                 SetStatus("Dosya acilirken hata olustu!");
+                Init.MarkSceneDirty();
             }
         }
 
@@ -218,6 +258,8 @@ namespace HolmiumOS.GUI.Apps
 
         public override void Close()
         {
+            currentFile = null;
+            lastSavedText = "";
         }
     }
 }

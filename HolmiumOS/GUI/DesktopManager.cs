@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Drawing;
@@ -31,6 +30,9 @@ namespace HolmiumOS.GUI
             public int Y { get; set; }
             public int Height { get; set; } = 36;
         }
+
+        private static bool subscribed = false;
+        private static bool iconRefreshPending = false;
 
         private static readonly List<DesktopIcon> icons = new List<DesktopIcon>();
         private static readonly List<DesktopMenuItem> contextMenu = new List<DesktopMenuItem>();
@@ -64,29 +66,52 @@ namespace HolmiumOS.GUI
         private const int IconWidth = 100;
         private const int IconHeight = 100;
         private const int ContextMenuItemHeight = 36;
-        private const int ContextMenuPadding = 12;
+        private const int ContextMenuPadding = 14;
 
-        private static readonly Color DesktopTextColor = Color.FromArgb(255, 255, 255);
-        private static readonly Color DesktopTextShadow = Color.FromArgb(110, 0, 0, 0);
+        private const float IconSelectRadius = 8f;
+        private const float MenuRadius = 10f;
+        private const float MenuHoverRadius = 6f;
 
-        private static readonly Color MenuBackground = Color.FromArgb(246, 245, 244);
-        private static readonly Color MenuBorder = Color.FromArgb(205, 203, 199);
-        private static readonly Color MenuText = Color.FromArgb(36, 36, 36);
-        private static readonly Color MenuHover = Color.FromArgb(225, 237, 250);
-        private static readonly Color MenuSeparator = Color.FromArgb(225, 223, 220);
-        private static readonly Color MenuShadow = Color.FromArgb(55, 0, 0, 0);
+        private const int MenuShadowPadX = 4;
+        private const int MenuShadowPadTop = 2;
+        private const int MenuShadowPadBottom = 6;
+
+        private static readonly Color DesktopTextColor = Color.FromArgb(246, 245, 244);
+        private static readonly Color DesktopTextShadow = Color.FromArgb(140, 0, 0, 0);
+
+        private static readonly Color MenuBackground = Color.FromArgb(35, 35, 39);
+        private static readonly Color MenuBorder = Color.FromArgb(85, 85, 94);
+        private static readonly Color MenuText = Color.FromArgb(246, 245, 244);
+        private static readonly Color MenuHover = Color.FromArgb(58, 58, 65);
+        private static readonly Color MenuShadow = Color.FromArgb(100, 0, 0, 0);
 
         private static readonly Color SelectionBoxFill = Color.FromArgb(55, 53, 132, 228);
-        private static readonly Color SelectionBoxBorder = Color.FromArgb(150, 53, 132, 228);
+        private static readonly Color SelectionBoxBorder = Color.FromArgb(96, 205, 255);
         private static readonly Color IconSelectionFill = Color.FromArgb(65, 53, 132, 228);
-        private static readonly Color IconSelectionBorder = Color.FromArgb(130, 53, 132, 228);
+        private static readonly Color IconSelectionBorder = Color.FromArgb(96, 205, 255);
 
-        private static readonly Color FolderColor = Color.FromArgb(255, 210, 105);
-        private static readonly Color FolderLightColor = Color.FromArgb(255, 224, 145);
-        private static readonly Color FolderDarkColor = Color.FromArgb(190, 135, 48);
-        private static readonly Color FileColor = Color.FromArgb(255, 255, 255);
-        private static readonly Color FileBorderColor = Color.FromArgb(190, 190, 190);
-        private static readonly Color FileLineColor = Color.FromArgb(190, 198, 208);
+        private static readonly Color FolderColor = Color.FromArgb(245, 196, 81);
+        private static readonly Color FolderLightColor = Color.FromArgb(255, 218, 125);
+        private static readonly Color FolderDarkColor = Color.FromArgb(175, 125, 42);
+        private static readonly Color FileColor = Color.FromArgb(238, 240, 244);
+        private static readonly Color FileBorderColor = Color.FromArgb(120, 125, 135);
+        private static readonly Color FileLineColor = Color.FromArgb(155, 162, 175);
+
+        private static Canvas? _folderCache;
+        private static Canvas? _fileCache;
+        private static Canvas? _iconSelectCache;
+        private static Canvas? _menuCache;
+        private static int _lastMenuWidth = -1;
+        private static int _lastMenuHeight = -1;
+
+        private static Canvas? _selectionCache;
+        private static int _lastSelectionW = -1;
+        private static int _lastSelectionH = -1;
+
+        private static void OnFileSystemChanged()
+        {
+            iconRefreshPending = true;
+        }
 
         private static int CompareNames(string a, string b)
         {
@@ -122,9 +147,9 @@ namespace HolmiumOS.GUI
         private static int MeasureText(Font font, string text)
         {
             if (font is TrueTypeFont trueTypeFont)
-                return trueTypeFont.MeasureString(text, FontManager.UiFontSize);
+                return trueTypeFont.MeasureString(text ?? "", FontManager.UiFontSize);
 
-            return font.MeasureString(text);
+            return font.MeasureString(text ?? "");
         }
 
         private static int GetFontHeight(Font font)
@@ -138,48 +163,196 @@ namespace HolmiumOS.GUI
         private static void DrawText(Canvas canvas, string text, Font font, Color color, int x, int y)
         {
             if (font is TrueTypeFont trueTypeFont)
-                canvas.DrawString(text, trueTypeFont, FontManager.UiFontSize, color, x, y);
+                canvas.DrawString(text ?? "", trueTypeFont, FontManager.UiFontSize, color, x, y);
             else
-                canvas.DrawString(text, font, color, x, y);
+                canvas.DrawString(text ?? "", font, color, x, y);
         }
 
-        private static void FillRoundedRect(Canvas canvas, int x, int y, int width, int height, int radius, Color color)
+        private static float Clamp01(float value)
         {
-            if (width <= 0 || height <= 0)
-                return;
+            if (value < 0f) return 0f;
+            if (value > 1f) return 1f;
+            return value;
+        }
 
-            radius = Math.Min(radius, Math.Min(width / 2, height / 2));
+        private static Color BlendAlpha(Color src, float coverage)
+        {
+            float clamped = Clamp01(coverage);
+            int alpha = (int)(src.A * clamped);
+            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
+            return Color.FromArgb(alpha, src.R, src.G, src.B);
+        }
 
-            if (radius <= 0)
+        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= 0f || dy <= 0f) continue;
+
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    float coverage = Clamp01(radius - dist + 0.5f);
+
+                    Color pt = BlendAlpha(color, coverage);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
+        {
+            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
+            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
+            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
+            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+
+                    if (dx <= -1f || dy <= -1f) continue;
+
+                    float posDx = Math.Max(0f, dx);
+                    float posDy = Math.Max(0f, dy);
+                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
+
+                    float outerCov = Clamp01(outerR - dist + 0.5f);
+                    float innerCov = innerR > 0f ? Clamp01(dist - innerR + 0.5f) : 1f;
+                    float cov = Math.Min(outerCov, innerCov);
+
+                    Color pt = BlendAlpha(color, cov);
+                    if (pt.A > 0)
+                        canvas.DrawPoint(pt, px, py);
+                }
+            }
+        }
+
+        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
+        {
+            if (canvas == null || width <= 0 || height <= 0) return;
+
+            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
+            if (radius <= 0.5f)
             {
                 canvas.DrawFilledRectangle(color, x, y, width, height);
                 return;
             }
 
-            canvas.DrawFilledRectangle(color, x + radius, y, width - radius * 2, height);
-            canvas.DrawFilledRectangle(color, x, y + radius, width, height - radius * 2);
-            canvas.DrawFilledCircle(color, x + radius, y + radius, radius);
-            canvas.DrawFilledCircle(color, x + width - radius - 1, y + radius, radius);
-            canvas.DrawFilledCircle(color, x + radius, y + height - radius - 1, radius);
-            canvas.DrawFilledCircle(color, x + width - radius - 1, y + height - radius - 1, radius);
+            int rCeil = (int)Math.Ceiling(radius);
+
+            int midX = x + rCeil;
+            int midW = width - rCeil * 2;
+            if (midW > 0)
+                canvas.DrawFilledRectangle(color, midX, y, midW, height);
+
+            int midY = y + rCeil;
+            int midH = height - rCeil * 2;
+            if (midH > 0)
+            {
+                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
+                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
+            }
+
+            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
+            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
+            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
         }
 
-        private static void DrawRoundedOutline(Canvas canvas, int x, int y, int width, int height, int radius, Color color)
+        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius, float thickness = 1f)
         {
-            if (width <= 0 || height <= 0)
-                return;
+            if (canvas == null || width <= 0 || height <= 0) return;
 
-            radius = Math.Min(radius, Math.Min(width / 2, height / 2));
+            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, height) / 2f));
+            float innerR = Math.Max(0f, radius - thickness);
+            int rCeil = (int)Math.Ceiling(radius);
 
-            canvas.DrawLine(color, x + radius, y, x + width - radius - 1, y);
-            canvas.DrawLine(color, x + radius, y + height - 1, x + width - radius - 1, y + height - 1);
-            canvas.DrawLine(color, x, y + radius, x, y + height - radius - 1);
-            canvas.DrawLine(color, x + width - 1, y + radius, x + width - 1, y + height - radius - 1);
+            if (width - rCeil * 2 > 0)
+            {
+                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
+                canvas.DrawLine(color, x + rCeil, y + height - 1, x + width - rCeil - 1, y + height - 1);
+            }
 
-            canvas.DrawLine(color, x + 2, y + 1, x + radius - 1, y + 1);
-            canvas.DrawLine(color, x + width - radius, y + 1, x + width - 3, y + 1);
-            canvas.DrawLine(color, x + 2, y + height - 2, x + radius - 1, y + height - 2);
-            canvas.DrawLine(color, x + width - radius, y + height - 2, x + width - 3, y + height - 2);
+            if (height - rCeil * 2 > 0)
+            {
+                canvas.DrawLine(color, x, y + rCeil, x, y + height - rCeil - 1);
+                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + height - rCeil - 1);
+            }
+
+            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
+            DrawCornerRingAA(canvas, color, x + radius, y + height - radius, radius, innerR, -1, 1);
+            DrawCornerRingAA(canvas, color, x + width - radius, y + height - radius, radius, innerR, 1, 1);
+        }
+
+        private static void EnsureIconCaches()
+        {
+            if (_iconSelectCache == null)
+            {
+                _iconSelectCache = new Canvas(IconWidth, IconHeight);
+                _iconSelectCache.Clear(Color.Transparent);
+                FillRoundedRectAA(_iconSelectCache, IconSelectionFill, 0, 0, IconWidth, IconHeight, IconSelectRadius);
+                DrawRoundedOutlineAA(_iconSelectCache, IconSelectionBorder, 0, 0, IconWidth, IconHeight, IconSelectRadius, 1f);
+            }
+
+            if (_folderCache == null)
+            {
+                _folderCache = new Canvas(48, 42);
+                _folderCache.Clear(Color.Transparent);
+                FillRoundedRectAA(_folderCache, Color.FromArgb(65, 0, 0, 0), 3, 11, 43, 29, 5f);
+                FillRoundedRectAA(_folderCache, FolderDarkColor, 2, 8, 44, 30, 5f);
+                FillRoundedRectAA(_folderCache, FolderLightColor, 4, 2, 19, 12, 4f);
+                FillRoundedRectAA(_folderCache, FolderColor, 0, 8, 44, 28, 5f);
+                FillRoundedRectAA(_folderCache, FolderLightColor, 2, 10, 40, 4, 2f);
+                DrawRoundedOutlineAA(_folderCache, FolderDarkColor, 0, 8, 44, 28, 5f, 1f);
+            }
+
+            if (_fileCache == null)
+            {
+                _fileCache = new Canvas(44, 44);
+                _fileCache.Clear(Color.Transparent);
+                FillRoundedRectAA(_fileCache, Color.FromArgb(65, 0, 0, 0), 8, 3, 34, 39, 4f);
+                FillRoundedRectAA(_fileCache, FileColor, 5, 0, 34, 39, 4f);
+                DrawRoundedOutlineAA(_fileCache, FileBorderColor, 5, 0, 34, 39, 4f, 1f);
+
+                _fileCache.DrawLine(FileLineColor, 12, 13, 32, 13);
+                _fileCache.DrawLine(FileLineColor, 12, 19, 32, 19);
+                _fileCache.DrawLine(FileLineColor, 12, 25, 29, 25);
+            }
+        }
+
+        private static void RebuildMenuCache(int width, int height)
+        {
+            int cacheW = width + MenuShadowPadX * 2;
+            int cacheH = height + MenuShadowPadTop + MenuShadowPadBottom;
+
+            if (_menuCache == null || _lastMenuWidth != width || _lastMenuHeight != height)
+                _menuCache = new Canvas(cacheW, cacheH);
+
+            _menuCache.Clear(Color.Transparent);
+
+            int mx = MenuShadowPadX;
+            int my = MenuShadowPadTop;
+
+            FillRoundedRectAA(_menuCache, MenuShadow, mx, my + 3, width, height, MenuRadius);
+            FillRoundedRectAA(_menuCache, MenuBackground, mx, my, width, height, MenuRadius);
+            DrawRoundedOutlineAA(_menuCache, MenuBorder, mx, my, width, height, MenuRadius, 1f);
+
+            _lastMenuWidth = width;
+            _lastMenuHeight = height;
         }
 
         public static void RefreshIcons()
@@ -295,14 +468,30 @@ namespace HolmiumOS.GUI
 
         public static void Draw(Canvas canvas)
         {
-            if (!UserManager.IsLoggedIn)
+            if (!UserManager.IsLoggedIn || canvas == null)
                 return;
+
+            if (!subscribed)
+            {
+                subscribed = true;
+                FileSystemManager.Subscribe(OnFileSystemChanged);
+            }
+
+            FileSystemManager.Dispatch();
 
             if (lastUser != UserManager.CurrentUser)
             {
                 lastUser = UserManager.CurrentUser;
+                iconRefreshPending = false;
                 RefreshIcons();
             }
+
+            if (iconRefreshPending && !isSelecting && !contextMenuVisible)
+            {
+                iconRefreshPending = false;
+            }
+
+            EnsureIconCaches();
 
             if (isSelecting)
                 DrawSelectionBox(canvas);
@@ -316,22 +505,25 @@ namespace HolmiumOS.GUI
 
         private static void DrawIcon(Canvas canvas, DesktopIcon icon)
         {
-            if (icon.Selected)
-            {
-                FillRoundedRect(canvas, icon.X, icon.Y, icon.Width, icon.Height, 9, IconSelectionFill);
-                DrawRoundedOutline(canvas, icon.X, icon.Y, icon.Width, icon.Height, 9, IconSelectionBorder);
-            }
+            if (icon.Selected && _iconSelectCache != null)
+                canvas.DrawCanvas(_iconSelectCache, icon.X, icon.Y);
 
             int iconX = icon.X + 28;
             int iconY = icon.Y + 5;
 
             if (icon.IsDirectory)
-                DrawFolderIcon(canvas, iconX, iconY);
+            {
+                if (_folderCache != null)
+                    canvas.DrawCanvas(_folderCache, iconX, iconY);
+            }
             else
-                DrawFileIcon(canvas, iconX, iconY);
+            {
+                if (_fileCache != null)
+                    canvas.DrawCanvas(_fileCache, iconX, iconY);
+            }
 
             Font font = FontManager.UiFont;
-            string displayName = icon.Name;
+            string displayName = icon.Name ?? "";
             int maxTextWidth = icon.Width - 8;
 
             if (MeasureText(font, displayName) > maxTextWidth)
@@ -350,25 +542,6 @@ namespace HolmiumOS.GUI
             DrawText(canvas, displayName, font, DesktopTextColor, textX, textY);
         }
 
-        private static void DrawFolderIcon(Canvas canvas, int x, int y)
-        {
-            FillRoundedRect(canvas, x + 2, y + 8, 44, 30, 5, FolderDarkColor);
-            FillRoundedRect(canvas, x + 4, y + 2, 19, 12, 4, FolderLightColor);
-            FillRoundedRect(canvas, x, y + 8, 44, 28, 5, FolderColor);
-            FillRoundedRect(canvas, x + 2, y + 10, 40, 5, 2, FolderLightColor);
-        }
-
-        private static void DrawFileIcon(Canvas canvas, int x, int y)
-        {
-            FillRoundedRect(canvas, x + 8, y + 3, 34, 39, 4, Color.FromArgb(45, 0, 0, 0));
-            FillRoundedRect(canvas, x + 5, y, 34, 39, 4, FileBorderColor);
-            FillRoundedRect(canvas, x + 6, y + 1, 32, 37, 3, FileColor);
-
-            canvas.DrawLine(FileLineColor, x + 12, y + 13, x + 32, y + 13);
-            canvas.DrawLine(FileLineColor, x + 12, y + 19, x + 32, y + 19);
-            canvas.DrawLine(FileLineColor, x + 12, y + 25, x + 29, y + 25);
-        }
-
         private static void DrawSelectionBox(Canvas canvas)
         {
             int x = Math.Min(selectionStartX, selectionEndX);
@@ -379,8 +552,19 @@ namespace HolmiumOS.GUI
             if (width <= 0 || height <= 0)
                 return;
 
-            FillRoundedRect(canvas, x, y, width, height, 3, SelectionBoxFill);
-            DrawRoundedOutline(canvas, x, y, width, height, 3, SelectionBoxBorder);
+            float r = Math.Min(6f, Math.Min(width, height) / 2f);
+
+            if (_selectionCache == null || _lastSelectionW != width || _lastSelectionH != height)
+            {
+                _selectionCache = new Canvas(width, height);
+                _selectionCache.Clear(Color.Transparent);
+                FillRoundedRectAA(_selectionCache, SelectionBoxFill, 0, 0, width, height, r);
+                DrawRoundedOutlineAA(_selectionCache, SelectionBoxBorder, 0, 0, width, height, r, 1f);
+                _lastSelectionW = width;
+                _lastSelectionH = height;
+            }
+
+            canvas.DrawCanvas(_selectionCache, x, y);
         }
 
         public static void UpdateMouse(Canvas canvas)
@@ -597,14 +781,12 @@ namespace HolmiumOS.GUI
                 contextMenu.Add(new DesktopMenuItem { Text = "Aç", Y = 0 });
                 contextMenu.Add(new DesktopMenuItem { Text = "Sil", Y = ContextMenuItemHeight });
                 contextMenu.Add(new DesktopMenuItem { Text = "Yenile", Y = ContextMenuItemHeight * 2 });
-                contextMenu.Add(new DesktopMenuItem { Text = "İkonları Sırala", Y = ContextMenuItemHeight * 3 });
             }
             else
             {
                 contextMenu.Add(new DesktopMenuItem { Text = "Yeni Klasör", Y = 0 });
                 contextMenu.Add(new DesktopMenuItem { Text = "Yeni Dosya", Y = ContextMenuItemHeight });
                 contextMenu.Add(new DesktopMenuItem { Text = "Yenile", Y = ContextMenuItemHeight * 2 });
-                contextMenu.Add(new DesktopMenuItem { Text = "İkonları Sırala", Y = ContextMenuItemHeight * 3 });
             }
 
             contextMenuX = x;
@@ -636,9 +818,13 @@ namespace HolmiumOS.GUI
             int itemHeight = ContextMenuItemHeight;
             int height = contextMenu.Count * itemHeight;
 
-            FillRoundedRect(canvas, contextMenuX + 2, contextMenuY + 3, width, height, 9, MenuShadow);
-            FillRoundedRect(canvas, contextMenuX, contextMenuY, width, height, 9, MenuBackground);
-            DrawRoundedOutline(canvas, contextMenuX, contextMenuY, width, height, 9, MenuBorder);
+            if (width <= 0 || height <= 0)
+                return;
+
+            RebuildMenuCache(width, height);
+
+            if (_menuCache != null)
+                canvas.DrawCanvas(_menuCache, contextMenuX - MenuShadowPadX, contextMenuY - MenuShadowPadTop);
 
             Font font = FontManager.UiFont;
             int fontHeight = GetFontHeight(font);
@@ -647,12 +833,11 @@ namespace HolmiumOS.GUI
             {
                 DesktopMenuItem item = contextMenu[i];
                 int itemY = contextMenuY + item.Y;
-                int textWidth = MeasureText(font, item.Text);
                 int textX = contextMenuX + ContextMenuPadding;
                 int textY = itemY + (itemHeight - fontHeight) / 2;
 
-                if (i == hoveredMenuItem)
-                    FillRoundedRect(canvas, contextMenuX + 4, itemY + 2, width - 8, itemHeight - 4, 6, MenuHover);
+                if (i == hoveredMenuItem && width > 8 && itemHeight > 4)
+                    FillRoundedRectAA(canvas, MenuHover, contextMenuX + 4, itemY + 2, width - 8, itemHeight - 4, MenuHoverRadius);
 
                 DrawText(canvas, item.Text, font, MenuText, textX, textY);
             }
@@ -709,16 +894,14 @@ namespace HolmiumOS.GUI
                     {
                         if (contextIcon.IsDirectory)
                         {
-                            if (Directory.Exists(contextIcon.Path))
-                                Directory.Delete(contextIcon.Path, true);
+                            if (FileSystemManager.DirectoryExists(contextIcon.Path))
+                                FileSystemManager.DeleteDirectory(contextIcon.Path, true);
                         }
                         else
                         {
-                            if (File.Exists(contextIcon.Path))
-                                File.Delete(contextIcon.Path);
+                            if (FileSystemManager.FileExists(contextIcon.Path))
+                                FileSystemManager.DeleteFile(contextIcon.Path);
                         }
-
-                        RefreshIcons();
                     }
                     catch
                     {
@@ -738,7 +921,6 @@ namespace HolmiumOS.GUI
                             string targetPath = defaultPath.TrimEnd('/', '\\') + "/" + inputName.Trim();
                             targetPath = FileSystemManager.ResolvePath(targetPath);
                             FileSystemManager.CreateDirectory(targetPath);
-                            RefreshIcons();
                         }
                         catch
                         {
@@ -760,8 +942,7 @@ namespace HolmiumOS.GUI
                         {
                             string targetPath = defaultPath.TrimEnd('/', '\\') + "/" + inputName.Trim();
                             targetPath = FileSystemManager.ResolvePath(targetPath);
-                            FileSystemManager.WriteFile(targetPath, "");
-                            RefreshIcons();
+                            FileSystemManager.CreateFile(targetPath);
                         }
                         catch
                         {
@@ -775,17 +956,8 @@ namespace HolmiumOS.GUI
             {
                 RefreshIcons();
             }
-            else if (action == "İkonları Sırala")
-            {
-                ArrangeIcons();
-            }
 
             contextIcon = null;
-        }
-
-        private static void ArrangeIcons()
-        {
-            RefreshIcons();
         }
     }
 }

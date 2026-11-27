@@ -1,111 +1,73 @@
-﻿using System;
-
-namespace HolmiumOS.Shell
+﻿namespace HolmiumOS.Shell
 {
     public static class PermissionManager
     {
         public static bool IsElevated { get; set; }
+        public static bool IsRoot => UserManager.IsRoot || IsElevated;
 
-        public static bool IsRoot =>
-            UserManager.IsRoot || IsElevated;
-
-        public static bool CanRead(string path)
-{
-    path = Normalize(path);
-
-    if (IsRoot)
-        return true;
-
-    if (IsShadow(path) || IsSystem(path) || IsOtherHome(path))
-        return false;
-
-    return true;
-}
-
-public static bool CanWrite(string path)
-{
-    path = Normalize(path);
-
-    if (IsRoot)
-        return true;
-
-    if (IsSystem(path) || IsEtc(path) || IsOtherHome(path))
-        return false;
-
-    return IsOwnHome(path);
-}
-
-public static bool CanDelete(string path) => CanWrite(path);
-
-public static bool CanCreate(string path) => CanWrite(path);
-
-public static bool CanEnter(string path)
-{
-    path = Normalize(path);
-
-    if (IsRoot)
-        return true;
-
-    if (IsSystem(path) || IsOtherHome(path))
-        return false;
-
-    return true;
-}
-
-        private static bool IsOwnHome(string path)
-{
-    string home = Normalize($"/mnt/home/{UserManager.CurrentUser}");
-
-    return path.Equals(home, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith(home + "/", StringComparison.OrdinalIgnoreCase);
-}
-
-private static bool IsOtherHome(string path)
-{
-    path = Normalize(path);
-
-    const string homeRoot = "/mnt/home";
-
-    if (path.Equals(homeRoot, StringComparison.OrdinalIgnoreCase))
-        return false;
-
-    if (!path.StartsWith(homeRoot + "/", StringComparison.OrdinalIgnoreCase))
-        return false;
-
-    return !IsOwnHome(path);
-}
-
-        private static bool IsSystem(string path)
-{
-    return path.Equals("/mnt/system", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/mnt/system/", StringComparison.OrdinalIgnoreCase);
-}
-
-private static bool IsEtc(string path)
-{
-    return path.Equals("/mnt/etc", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/mnt/etc/", StringComparison.OrdinalIgnoreCase);
-}
-
-private static bool IsShadow(string path)
-{
-    return path.Equals("/mnt/etc/shadow", StringComparison.OrdinalIgnoreCase);
-}
+        private static string RootPath => UserManager.StorageRoot.TrimEnd('/');
 
         private static string Normalize(string path)
-{
-    if (string.IsNullOrWhiteSpace(path))
-        return "/";
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "/";
+            path = path.Replace('\\', '/').Trim();
+            while (path.Contains("//")) path = path.Replace("//", "/");
+            if (path.Length > 1) path = path.TrimEnd('/');
+            return path;
+        }
 
-    path = path.Replace('\\', '/').Trim();
+        private static bool IsInside(string path, string directory)
+        {
+            path = Normalize(path);
+            directory = Normalize(directory);
+            return path.Equals(directory, StringComparison.OrdinalIgnoreCase) || path.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase);
+        }
 
-    while (path.Contains("//"))
-        path = path.Replace("//", "/");
+        private static bool IsSystem(string path)
+        {
+            return IsInside(path, RootPath + "/system") || IsInside(path, RootPath + "/bin") || IsInside(path, RootPath + "/boot") || IsInside(path, RootPath + "/dev");
+        }
 
-    if (path.Length > 1)
-        path = path.TrimEnd('/');
+        private static bool IsEtc(string path) => IsInside(path, RootPath + "/etc");
 
-    return path;
-}
+        private static bool IsShadow(string path) => Normalize(path).Equals(RootPath + "/etc/shadow", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsOwnHome(string path)
+        {
+            if (!UserManager.IsLoggedIn) return false;
+            return IsInside(path, UserManager.HomeDirectory);
+        }
+
+        private static bool IsOtherHome(string path)
+        {
+            string homeRoot = RootPath + "/home";
+            if (!IsInside(path, homeRoot) || Normalize(path).Equals(homeRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            return !IsOwnHome(path);
+        }
+
+        public static bool CanRead(string path)
+        {
+            path = Normalize(path);
+            if (IsRoot) return true;
+            return !IsShadow(path) && !IsSystem(path) && !IsOtherHome(path);
+        }
+
+        public static bool CanWrite(string path)
+        {
+            path = Normalize(path);
+            if (IsRoot) return true;
+            if (IsSystem(path) || IsEtc(path) || IsOtherHome(path)) return false;
+            return IsOwnHome(path);
+        }
+
+        public static bool CanDelete(string path) => CanWrite(path);
+        public static bool CanCreate(string path) => CanWrite(path);
+
+        public static bool CanEnter(string path)
+        {
+            path = Normalize(path);
+            if (IsRoot) return true;
+            return !IsSystem(path) && !IsOtherHome(path);
+        }
     }
 }
