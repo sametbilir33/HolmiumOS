@@ -23,10 +23,13 @@ namespace HolmiumOS.GUI
 
         public static void Remove(Window window)
         {
+            window.Menu?.Close();
+
             if (activeWindow == window)
-            {
                 activeWindow = null;
-            }
+
+            if (Taskbar.SelectedWindow == window)
+                Taskbar.SelectedWindow = null;
 
             windows.Remove(window);
             AppManager.Close(window.App);
@@ -39,6 +42,10 @@ namespace HolmiumOS.GUI
                 return;
 
             window.IsMinimized = true;
+            window.Active = false;
+
+            if (Taskbar.SelectedWindow == window)
+                Taskbar.SelectedWindow = null;
 
             if (activeWindow == window)
             {
@@ -92,12 +99,11 @@ namespace HolmiumOS.GUI
                 return;
 
             if (activeWindow != null)
-            {
                 activeWindow.Active = false;
-            }
 
             activeWindow = window;
             activeWindow.Active = true;
+            Taskbar.SelectedWindow = window;
 
             if (windows.Contains(window))
             {
@@ -114,6 +120,7 @@ namespace HolmiumOS.GUI
             {
                 activeWindow.Active = false;
                 activeWindow = null;
+                Taskbar.SelectedWindow = null;
                 Init.MarkSceneDirty();
             }
         }
@@ -132,7 +139,8 @@ namespace HolmiumOS.GUI
             bool isLeftPressed = MouseManager.LeftButton;
             bool isRightPressed = MouseManager.RightButton;
 
-            // 1. Sağ tık (sol tuştan bağımsız)
+            bool menuConsumed = activeWindow != null && activeWindow.UpdateInput();
+
             if (isRightPressed && !wasRightPressed)
             {
                 for (int i = windows.Count - 1; i >= 0; i--)
@@ -155,8 +163,7 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            // 2. Sol tık basıldığı an
-            if (isLeftPressed && !wasLeftPressed)
+            if (isLeftPressed && !wasLeftPressed && !menuConsumed)
             {
                 if (Taskbar.ContainsClock(mx, my, canvas))
                 {
@@ -327,7 +334,7 @@ namespace HolmiumOS.GUI
                     continue;
 
                 int absX = activeWindow.X + control.X;
-                int absY = activeWindow.Y + Window.TitleBarHeight + control.Y;
+                int absY = activeWindow.Y + Window.TitleBarHeight + activeWindow.ContentTop + control.Y;
 
                 bool isHovered =
                     mx >= absX &&

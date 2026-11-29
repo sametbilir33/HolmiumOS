@@ -10,6 +10,9 @@ namespace HolmiumOS.GUI
     {
         public static bool MenuOpen;
 
+        // Taskbar'dan seçilen / aktif olan pencere. Kapanınca veya minimize olunca null olur.
+        public static Window? SelectedWindow;
+
         private static bool lastPressed;
         private static bool startHover;
         private static bool clockHover;
@@ -231,17 +234,24 @@ namespace HolmiumOS.GUI
             radius = Math.Max(1f, Math.Min(radius, Math.Min(width, rectHeight) / 2f));
             float innerR = Math.Max(0f, radius - thickness);
             int rCeil = (int)Math.Ceiling(radius);
+            int t = Math.Max(1, (int)Math.Round(thickness));
 
             if (width - rCeil * 2 > 0)
             {
-                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
-                canvas.DrawLine(color, x + rCeil, y + rectHeight - 1, x + width - rCeil - 1, y + rectHeight - 1);
+                for (int i = 0; i < t; i++)
+                {
+                    canvas.DrawLine(color, x + rCeil, y + i, x + width - rCeil - 1, y + i);
+                    canvas.DrawLine(color, x + rCeil, y + rectHeight - 1 - i, x + width - rCeil - 1, y + rectHeight - 1 - i);
+                }
             }
 
             if (rectHeight - rCeil * 2 > 0)
             {
-                canvas.DrawLine(color, x, y + rCeil, x, y + rectHeight - rCeil - 1);
-                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + rectHeight - rCeil - 1);
+                for (int i = 0; i < t; i++)
+                {
+                    canvas.DrawLine(color, x + i, y + rCeil, x + i, y + rectHeight - rCeil - 1);
+                    canvas.DrawLine(color, x + width - 1 - i, y + rCeil, x + width - 1 - i, y + rectHeight - rCeil - 1);
+                }
             }
 
             DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
@@ -282,10 +292,10 @@ namespace HolmiumOS.GUI
             Color border = active ? ActiveBorder : ButtonBorder;
 
             FillRoundedRectAA(box, fill, 0, 0, w, h, buttonRadius);
-            DrawRoundedOutlineAA(box, border, 0, 0, w, h, buttonRadius, 1f);
+            DrawRoundedOutlineAA(box, border, 0, 0, w, h, buttonRadius, active ? 2f : 1f);
 
             if (active && w > 20 && h > 6)
-                FillRoundedRectAA(box, AccentColor, 10, h - 4, w - 20, 2, 1f);
+                FillRoundedRectAA(box, AccentColor, 10, h - 5, w - 20, 2, 1f);
 
             return box;
         }
@@ -294,7 +304,7 @@ namespace HolmiumOS.GUI
         {
             if (_startCache == null || _lastStartHover != startHover || _lastMenuOpen != MenuOpen)
             {
-                _startCache = BuildButtonBoxCache(startWidth, buttonHeight, startHover, MenuOpen, MenuOpen);
+                _startCache = BuildButtonBoxCache(startWidth, buttonHeight, startHover, false, MenuOpen);
                 _lastStartHover = startHover;
                 _lastMenuOpen = MenuOpen;
             }
@@ -306,7 +316,7 @@ namespace HolmiumOS.GUI
             }
 
             _appBtnNormalCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, false, false);
-            _appBtnActiveCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, true, true);
+            _appBtnActiveCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, false, true);
         }
 
         public static void Draw(Canvas canvas)
@@ -348,6 +358,24 @@ namespace HolmiumOS.GUI
             int currentButtonX = separatorX + 10;
             int maxButtonAllowedX = clockX - 10;
 
+            // Seçili pencere kapandıysa veya minimize olduysa referansı düşür
+            if (SelectedWindow != null)
+            {
+                bool stillOpen = false;
+                for (int i = 0; i < AppManager.apps.Count; i++)
+                {
+                    var a = AppManager.apps[i];
+                    if (a != null && a.Window == SelectedWindow) { stillOpen = true; break; }
+                }
+
+                if (!stillOpen || SelectedWindow.IsMinimized)
+                    SelectedWindow = null;
+            }
+
+            // Dışarıdan (pencereye tıklayarak) focus değiştiyse taskbar'ı senkronla
+            if (WindowManager.activeWindow != null && !WindowManager.activeWindow.IsMinimized)
+                SelectedWindow = WindowManager.activeWindow;
+
             for (int i = 0; i < AppManager.apps.Count; i++)
             {
                 var app = AppManager.apps[i];
@@ -359,7 +387,7 @@ namespace HolmiumOS.GUI
                     break;
 
                 var win = app.Window;
-                bool active = WindowManager.activeWindow == win && !win.IsMinimized;
+                bool active = SelectedWindow == win && !win.IsMinimized;
 
                 Canvas? btnCache = active ? _appBtnActiveCache : _appBtnNormalCache;
                 if (btnCache != null)
@@ -459,12 +487,23 @@ namespace HolmiumOS.GUI
                             var win = app.Window;
 
                             if (win.IsMinimized)
-                                WindowManager.Restore(win);
+                            {
+                                WindowManager.Restore(win);   // önce restore
+                                WindowManager.Focus(win);     // sonra öne getir
+                                SelectedWindow = win;
+                            }
                             else if (WindowManager.activeWindow == win)
-                                WindowManager.Minimize(win);
+                            {
+                                WindowManager.Minimize(win);  // zaten aktifse minimize
+                                SelectedWindow = null;
+                            }
                             else
-                                WindowManager.Focus(win);
+                            {
+                                WindowManager.Focus(win);     // focus + kenarlık yeni butona geçer
+                                SelectedWindow = win;
+                            }
 
+                            MenuOpen = false;
                             clickedWindow = true;
                             break;
                         }

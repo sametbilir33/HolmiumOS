@@ -29,8 +29,7 @@ namespace HolmiumOS.GUI.Controls
 
         public abstract void Draw(Canvas canvas);
         public abstract void Click();
-
-        public bool Contains(int mouseX, int mouseY)
+        public virtual bool Contains(int mouseX, int mouseY)
         {
             return mouseX >= X &&
                    mouseX <= X + Width &&
