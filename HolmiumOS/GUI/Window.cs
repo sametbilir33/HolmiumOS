@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
@@ -573,6 +573,7 @@ namespace HolmiumOS.GUI
             Y = newY;
             Width = Math.Max(minW, newWidth);
             Height = Math.Max(minH, newHeight);
+            ScaleControlsToWindow();
             _cacheDirty = true;
             Init.MarkSceneDirty();
         }
@@ -664,6 +665,68 @@ namespace HolmiumOS.GUI
                 Height = newHeight;
                 _cacheDirty = true;
             }
+        }
+
+        private void ScaleControlsToWindow()
+        {
+            if (_minWidth <= 0 || _minHeight <= 0 || Controls.Count == 0)
+                return;
+
+            float scaleX = (float)Width / _minWidth;
+            int baseContentH = Math.Max(1, _minHeight - TitleBarHeight - ContentTop);
+            int curContentH = Math.Max(1, Height - TitleBarHeight - ContentTop);
+            float scaleY = (float)curContentH / baseContentH;
+
+            for (int i = 0; i < Controls.Count; i++)
+            {
+                Control c = Controls[i];
+                if (c == null) continue;
+
+                c.X = (int)Math.Round(c.BaseX * scaleX);
+                c.Y = (int)Math.Round(c.BaseY * scaleY);
+                c.Width = Math.Max(1, (int)Math.Round(c.BaseWidth * scaleX));
+                c.Height = Math.Max(1, (int)Math.Round(c.BaseHeight * scaleY));
+                c.Invalidate();
+            }
+        }
+
+        public void ApplyResizeCursor()
+        {
+            CursorManager.Set(ResizeCornerToCursor(_resizeCorner));
+        }
+
+        public CursorType GetHoverCursor(int mx, int my)
+        {
+            if (IsMinimized)
+                return CursorType.Default;
+
+            if (!IsMaximized)
+            {
+                ResizeCorner corner = GetResizeCornerAt(mx, my);
+                if (corner != ResizeCorner.None)
+                    return ResizeCornerToCursor(corner);
+            }
+
+            if (mx >= X && mx <= X + Width - 110 && my >= Y && my <= Y + TitleBarHeight)
+                return CursorType.Move;
+
+            return CursorType.Default;
+        }
+
+        private static CursorType ResizeCornerToCursor(ResizeCorner corner)
+        {
+            return corner switch
+            {
+                ResizeCorner.Top => CursorType.ResizeN,
+                ResizeCorner.Bottom => CursorType.ResizeS,
+                ResizeCorner.Left => CursorType.ResizeW,
+                ResizeCorner.Right => CursorType.ResizeE,
+                ResizeCorner.TopLeft => CursorType.ResizeNW,
+                ResizeCorner.TopRight => CursorType.ResizeNE,
+                ResizeCorner.BottomLeft => CursorType.ResizeSW,
+                ResizeCorner.BottomRight => CursorType.ResizeSE,
+                _ => CursorType.Default
+            };
         }
 
         public void AddControl(Control control)
@@ -1065,6 +1128,7 @@ namespace HolmiumOS.GUI
                 Y = newY;
                 Width = newW;
                 Height = newH;
+                ScaleControlsToWindow();
                 _cacheDirty = true;
                 Init.MarkSceneDirty();
             }

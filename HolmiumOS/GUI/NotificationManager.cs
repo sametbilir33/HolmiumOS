@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
@@ -274,12 +274,16 @@ namespace HolmiumOS.GUI
         public static void Add(string title, string message, NotificationType type = NotificationType.Info, int durationSeconds = 5)
         {
             notifications.Add(new Notification(title, message, type, durationSeconds));
+            Init.MarkSceneDirty();
         }
 
         public static void Add(Notification notification)
         {
             if (notification != null)
+            {
                 notifications.Add(notification);
+                Init.MarkSceneDirty();
+            }
         }
 
         public static bool Contains(int mx, int my, Canvas? canvas = null)
@@ -321,6 +325,7 @@ namespace HolmiumOS.GUI
                     if (mx >= x && mx < x + NotificationWidth && my >= y && my < y + NotificationHeight)
                     {
                         notifications.RemoveAt(i);
+                        Init.MarkSceneDirty();
                         break;
                     }
                 }
@@ -336,7 +341,10 @@ namespace HolmiumOS.GUI
                 notifications[i].UpdateTimer();
 
                 if (notifications[i].IsExpired)
+                {
                     notifications.RemoveAt(i);
+                    Init.MarkSceneDirty();
+                }
             }
         }
 
@@ -378,7 +386,11 @@ namespace HolmiumOS.GUI
 
         public static void Clear()
         {
-            notifications.Clear();
+            if (notifications.Count > 0)
+            {
+                notifications.Clear();
+                Init.MarkSceneDirty();
+            }
         }
     }
 }

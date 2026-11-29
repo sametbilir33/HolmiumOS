@@ -1,4 +1,4 @@
-﻿using Cosmos.Kernel.System.Graphics;
+using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using System;
 using System.IO;
@@ -7,12 +7,30 @@ namespace HolmiumOS.GUI
 {
     public enum CursorType
     {
-        Default
+        Default,
+        Move,
+        ResizeN,
+        ResizeS,
+        ResizeW,
+        ResizeE,
+        ResizeNW,
+        ResizeNE,
+        ResizeSW,
+        ResizeSE
     }
 
     public static class CursorManager
     {
         private static Png? defaultCursor;
+        private static Png? moveCursor;
+        private static Png? resizeNCursor;
+        private static Png? resizeSCursor;
+        private static Png? resizeWCursor;
+        private static Png? resizeECursor;
+        private static Png? resizeNWCursor;
+        private static Png? resizeNECursor;
+        private static Png? resizeSWCursor;
+        private static Png? resizeSECursor;
 
         public static CursorType Current { get; private set; } =
             CursorType.Default;
@@ -20,6 +38,15 @@ namespace HolmiumOS.GUI
         public static void Initialize()
         {
             defaultCursor = LoadPng("/cdrom/Resources/Cursor.png");
+            moveCursor = LoadPng("/cdrom/Resources/CursorMove.png");
+            resizeNCursor = LoadPng("/cdrom/Resources/CursorResizeN.png");
+            resizeSCursor = LoadPng("/cdrom/Resources/CursorResizeS.png");
+            resizeWCursor = LoadPng("/cdrom/Resources/CursorResizeW.png");
+            resizeECursor = LoadPng("/cdrom/Resources/CursorResizeE.png");
+            resizeNWCursor = LoadPng("/cdrom/Resources/CursorResizeNW.png");
+            resizeNECursor = LoadPng("/cdrom/Resources/CursorResizeNE.png");
+            resizeSWCursor = LoadPng("/cdrom/Resources/CursorResizeSW.png");
+            resizeSECursor = LoadPng("/cdrom/Resources/CursorResizeSE.png");
             Current = CursorType.Default;
         }
 
@@ -35,20 +62,40 @@ namespace HolmiumOS.GUI
 
         public static void Draw(Canvas canvas)
         {
-            if (defaultCursor is null || canvas is null)
+            if (canvas is null)
                 return;
 
+            Png? img = Current switch
+            {
+                CursorType.Move => moveCursor,
+                CursorType.ResizeN => resizeNCursor,
+                CursorType.ResizeS => resizeSCursor,
+                CursorType.ResizeW => resizeWCursor,
+                CursorType.ResizeE => resizeECursor,
+                CursorType.ResizeNW => resizeNWCursor,
+                CursorType.ResizeNE => resizeNECursor,
+                CursorType.ResizeSW => resizeSWCursor,
+                CursorType.ResizeSE => resizeSECursor,
+                _ => defaultCursor
+            } ?? defaultCursor;
+
+            if (img is null)
+                return;
+
+            int offsetX = Current == CursorType.Default ? 0 : -(img.Width / 2);
+            int offsetY = Current == CursorType.Default ? 0 : -(img.Height / 2);
+
             int x = Clamp(
-                (int)MouseManager.X,
+                (int)MouseManager.X + offsetX,
                 0,
                 canvas.Width - 1);
 
             int y = Clamp(
-                (int)MouseManager.Y,
+                (int)MouseManager.Y + offsetY,
                 0,
                 canvas.Height - 1);
 
-            canvas.DrawImage(defaultCursor, x, y);
+            canvas.DrawImage(img, x, y);
         }
 
         public static int GetWidth()

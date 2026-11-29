@@ -24,8 +24,32 @@
 
     <CosmosIsoFile Include="Resources/Cursor.png"
                    IsoPath="Resources/Cursor.png" />
+    <CosmosIsoFile Include="Resources/CursorMove.png"
+                   IsoPath="Resources/CursorMove.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeN.png"
+                   IsoPath="Resources/CursorResizeN.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeS.png"
+                   IsoPath="Resources/CursorResizeS.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeW.png"
+                   IsoPath="Resources/CursorResizeW.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeE.png"
+                   IsoPath="Resources/CursorResizeE.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeNW.png"
+                   IsoPath="Resources/CursorResizeNW.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeNE.png"
+                   IsoPath="Resources/CursorResizeNE.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeSW.png"
+                   IsoPath="Resources/CursorResizeSW.png" />
+    <CosmosIsoFile Include="Resources/CursorResizeSE.png"
+                   IsoPath="Resources/CursorResizeSE.png" />
     <CosmosIsoFile Include="Resources/Wallpaper.png"
                    IsoPath="Resources/Wallpaper.png" />
+    <CosmosIsoFile Include="Resources/WallpaperCosmos.png"
+                   IsoPath="Resources/WallpaperCosmos.png" />
+    <CosmosIsoFile Include="Resources/WallpaperHolmium.png"
+                   IsoPath="Resources/WallpaperHolmium.png" />
+    <CosmosIsoFile Include="Resources/WallpaperSunset.png"
+                   IsoPath="Resources/WallpaperSunset.png" />
     <!-- <CosmosIsoFile Include="Resources/bad_apple.bad"
                    IsoPath="Resources/bad_apple.bad" /> -->
   </ItemGroup>
