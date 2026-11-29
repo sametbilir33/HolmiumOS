@@ -27,7 +27,7 @@ namespace HolmiumOS.GUI
         private const int buttonHeight = 40;
         private const int buttonSpacing = 6;
 
-        private const int clockBoxWidth = 76;
+        private const int clockBoxWidth = 92;
         private const float panelRadius = 14f;
         private const float buttonRadius = 9f;
 
@@ -47,6 +47,8 @@ namespace HolmiumOS.GUI
         private static readonly Color TextColor = Color.FromArgb(246, 245, 244);
         private static readonly Color SecondaryTextColor = Color.FromArgb(190, 190, 196);
         private static readonly Color AccentColor = Color.FromArgb(53, 132, 228);
+        private static readonly Color DotColor = Color.FromArgb(150, 150, 158);
+        private static readonly Color DotMinimizedColor = Color.FromArgb(95, 95, 102);
 
         private static Canvas? _panelCache;
         private static int _lastPanelWidth = -1;
@@ -60,6 +62,8 @@ namespace HolmiumOS.GUI
 
         private static Canvas? _appBtnNormalCache;
         private static Canvas? _appBtnActiveCache;
+        private static Canvas? _appBtnHoverCache;
+        private static int appHover = -1;
 
         public static int Height => height + bottomMargin;
 
@@ -103,6 +107,30 @@ namespace HolmiumOS.GUI
         {
             if (font is TrueTypeFont trueTypeFont)
                 canvas.DrawString(text ?? "", trueTypeFont, FontManager.UiFontSize, color, x, y);
+            else
+                canvas.DrawString(text ?? "", font, color, x, y);
+        }
+
+        private static int MeasureTextSized(string text, Font font, int size)
+        {
+            if (font is TrueTypeFont ttf)
+                return ttf.MeasureString(text ?? "", size);
+
+            return font.MeasureString(text ?? "");
+        }
+
+        private static int GetFontHeightSized(Font font, int size)
+        {
+            if (font is TrueTypeFont ttf)
+                return ttf.GetLineHeight(size);
+
+            return font.Height;
+        }
+
+        private static void DrawTextSized(Canvas canvas, string text, Font font, int size, Color color, int x, int y)
+        {
+            if (font is TrueTypeFont ttf)
+                canvas.DrawString(text ?? "", ttf, size, color, x, y);
             else
                 canvas.DrawString(text ?? "", font, color, x, y);
         }
@@ -294,8 +322,8 @@ namespace HolmiumOS.GUI
             FillRoundedRectAA(box, fill, 0, 0, w, h, buttonRadius);
             DrawRoundedOutlineAA(box, border, 0, 0, w, h, buttonRadius, active ? 2f : 1f);
 
-            if (active && w > 20 && h > 6)
-                FillRoundedRectAA(box, AccentColor, 10, h - 5, w - 20, 2, 1f);
+            if (active && w > 32 && h > 8)
+                FillRoundedRectAA(box, AccentColor, (w - 28) / 2, h - 6, 28, 3, 1.5f);
 
             return box;
         }
@@ -317,6 +345,7 @@ namespace HolmiumOS.GUI
 
             _appBtnNormalCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, false, false);
             _appBtnActiveCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, false, false, true);
+            _appBtnHoverCache ??= BuildButtonBoxCache(buttonWidth, buttonHeight, true, false, false);
         }
 
         public static void Draw(Canvas canvas)
@@ -389,9 +418,13 @@ namespace HolmiumOS.GUI
                 var win = app.Window;
                 bool active = SelectedWindow == win && !win.IsMinimized;
 
-                Canvas? btnCache = active ? _appBtnActiveCache : _appBtnNormalCache;
+                Canvas? btnCache = active ? _appBtnActiveCache : (appHover == i ? _appBtnHoverCache : _appBtnNormalCache);
                 if (btnCache != null)
                     canvas.DrawCanvas(btnCache, currentButtonX, startY);
+
+                if (!active)
+                    FillRoundedRectAA(canvas, win.IsMinimized ? DotMinimizedColor : DotColor,
+                        currentButtonX + (buttonWidth - 6) / 2, startY + buttonHeight - 7, 6, 3, 1.5f);
 
                 string title = FitTitle(win.Title, font, buttonWidth - 20);
                 int titleWidth = MeasureText(title, font);
@@ -408,11 +441,20 @@ namespace HolmiumOS.GUI
 
             DateTime now = DateTime.Now;
             string timeString = $"{now.Hour:D2}:{now.Minute:D2}";
-            int timeWidth = MeasureText(timeString, font);
-            int timeX = clockX + (clockBoxWidth - timeWidth) / 2;
-            int timeY = clockY + (buttonHeight - fontHeight) / 2;
+            string dateString = $"{now.Day:D2}.{now.Month:D2}.{now.Year}";
 
-            DrawText(canvas, timeString, font, TextColor, timeX, timeY);
+            const int timeSize = 16;
+            const int dateSize = 12;
+
+            int timeH = GetFontHeightSized(font, timeSize);
+            int dateH = GetFontHeightSized(font, dateSize);
+            int blockY = clockY + (buttonHeight - (timeH + dateH)) / 2;
+
+            int timeWidth = MeasureTextSized(timeString, font, timeSize);
+            int dateWidth = MeasureTextSized(dateString, font, dateSize);
+
+            DrawTextSized(canvas, timeString, font, timeSize, TextColor, clockX + (clockBoxWidth - timeWidth) / 2, blockY);
+            DrawTextSized(canvas, dateString, font, dateSize, SecondaryTextColor, clockX + (clockBoxWidth - dateWidth) / 2, blockY + timeH);
 
             if (MenuOpen)
                 TaskbarMenu.Draw(canvas);
@@ -438,11 +480,11 @@ namespace HolmiumOS.GUI
         {
             if (canvas == null) return;
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
 
-            int screenWidth = (int)canvas.Mode.Width;
-            int screenHeight = (int)canvas.Mode.Height;
+            int screenWidth = canvas.Mode.Width;
+            int screenHeight = canvas.Mode.Height;
 
             int panelX = GetPanelX(screenWidth);
             int panelY = GetPanelY(screenHeight);
@@ -455,6 +497,30 @@ namespace HolmiumOS.GUI
 
             startHover = mx >= startX && mx < startX + startWidth && my >= buttonY && my < buttonY + buttonHeight;
             clockHover = mx >= clockX && mx < clockX + clockBoxWidth && my >= buttonY && my < buttonY + buttonHeight;
+
+            int newAppHover = -1;
+            int hx = separatorX + 10;
+
+            for (int i = 0; i < AppManager.apps.Count; i++)
+            {
+                var a = AppManager.apps[i];
+                if (a == null || a.Window == null) continue;
+                if (hx + buttonWidth > clockX - 10) break;
+
+                if (mx >= hx && mx < hx + buttonWidth && my >= buttonY && my < buttonY + buttonHeight)
+                {
+                    newAppHover = i;
+                    break;
+                }
+
+                hx += buttonWidth + buttonSpacing;
+            }
+
+            if (newAppHover != appHover)
+            {
+                appHover = newAppHover;
+                Init.MarkSceneDirty();
+            }
 
             if (MenuOpen)
                 TaskbarMenu.UpdateHover(mx, my);

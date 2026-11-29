@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Shell;
 
@@ -6,18 +7,25 @@ namespace HolmiumOS.GUI.Apps
 {
     public class Notepad : AppBase
     {
-        private RichTextBox? txtEditor;
+        private class NoteDocument
+        {
+            public string Title = "Adsiz";
+            public string? FilePath;
+            public string LastSavedText = "";
+            public RichTextBox Editor = null!;
+        }
 
-        private Button? btnNew;
-        private Button? btnOpen;
-        private Button? btnSave;
-        private Button? btnSaveAs;
+        private static string _clipboardText = "";
 
-        private Label? lblStatus;
+        private readonly List<NoteDocument> _docs = new List<NoteDocument>();
+        private TabControl? _tabs;
+        private Label? _lblStatus;
+        private string? _initialFilePath;
 
-        private string? currentFile;
-        private string? initialFilePath;
-        private string lastSavedText = "";
+        private NoteDocument? CurrentDoc =>
+            (_tabs != null && _tabs.SelectedIndex >= 0 && _tabs.SelectedIndex < _docs.Count)
+                ? _docs[_tabs.SelectedIndex]
+                : (_docs.Count > 0 ? _docs[0] : null);
 
         public Notepad() : base("Not Defteri")
         {
@@ -25,7 +33,7 @@ namespace HolmiumOS.GUI.Apps
 
         public Notepad(string? filePath = null) : base("Not Defteri")
         {
-            initialFilePath = filePath;
+            _initialFilePath = filePath;
         }
 
         public override void Load()
@@ -35,63 +43,195 @@ namespace HolmiumOS.GUI.Apps
 
             Window.Title = "Not Defteri";
 
-            btnNew = new Button("Yeni", 10, 10, 75, 45);
-            btnNew.ClickAction = NewClick;
+            var menuBar = new MenuBar(0, 0, 600, 28);
 
-            btnOpen = new Button("Ac", 95, 10, 75, 45);
-            btnOpen.ClickAction = OpenClick;
+            var dosyaMenu = new MenuItem("Dosya");
+            dosyaMenu.Add(new MenuItem("Yeni", NewClick, "Ctrl+N"));
+            dosyaMenu.Add(new MenuItem("Yeni Sekme", () => CreateNewTab("Adsiz", "", null)));
+            dosyaMenu.Add(new MenuItem("Ac", OpenClick, "Ctrl+O"));
+            dosyaMenu.Add(MenuItem.Separator());
+            dosyaMenu.Add(new MenuItem("Kaydet", SaveClick, "Ctrl+S"));
+            dosyaMenu.Add(new MenuItem("Farkli Kaydet", SaveAsClick));
 
-            btnSave = new Button("Kaydet", 180, 10, 95, 45);
-            btnSave.ClickAction = SaveClick;
+            var duzenMenu = new MenuItem("Düzen");
+            duzenMenu.Add(new MenuItem("Kes", CutClick, "Ctrl+X"));
+            duzenMenu.Add(new MenuItem("Kopyala", CopyClick, "Ctrl+C"));
+            duzenMenu.Add(new MenuItem("Yapıştır", PasteClick, "Ctrl+V"));
+            duzenMenu.Add(MenuItem.Separator());
+            duzenMenu.Add(new MenuItem("Tümünü Seç", SelectAllClick, "Ctrl+A"));
+            duzenMenu.Add(new MenuItem("Seçimi Kaldır", ClearSelectionClick));
+            duzenMenu.Add(new MenuItem("Metni Temizle", ClearTextClick));
 
-            btnSaveAs = new Button("Farkli Kaydet", 285, 10, 145, 45);
-            btnSaveAs.ClickAction = SaveAsClick;
+            menuBar.AddMenu(dosyaMenu);
+            menuBar.AddMenu(duzenMenu);
+            Window.SetMenuBar(menuBar);
 
-            txtEditor = new RichTextBox(10, 65, 560, 335);
+            _tabs = new TabControl(10, 10, 580, 390);
+            _tabs.SelectedIndexChanged = _ =>
+            {
+                UpdateWindowTitle();
+                Init.MarkSceneDirty();
+            };
+            _tabs.OnTabCloseRequested = HandleTabCloseRequested;
 
-            lblStatus = new Label("Hazir", 10, 415);
+            _lblStatus = new Label("Hazir", 10, 412);
 
-            Window.AddControl(btnNew);
-            Window.AddControl(btnOpen);
-            Window.AddControl(btnSave);
-            Window.AddControl(btnSaveAs);
-            Window.AddControl(txtEditor);
-            Window.AddControl(lblStatus);
+            Window.AddControl(_tabs);
+            Window.AddControl(_lblStatus);
 
-            if (!string.IsNullOrEmpty(initialFilePath))
-                OpenFileDirectly(initialFilePath);
+            CreateNewTab("Adsiz", "", null);
+
+            if (!string.IsNullOrEmpty(_initialFilePath))
+                OpenFileDirectly(_initialFilePath);
 
             UpdateWindowTitle();
             Init.MarkSceneDirty();
         }
 
+        private void CreateNewTab(string title, string content, string? path)
+        {
+            if (_tabs == null) return;
+
+            var page = _tabs.AddTab(title);
+            var editor = new RichTextBox(8, 8, Math.Max(200, _tabs.Width - 16), Math.Max(150, _tabs.Height - TabControl.TabHeaderHeight - 16))
+            {
+                Text = content ?? "",
+                CaretIndex = 0,
+                Focused = true
+            };
+
+            page.AddControl(editor);
+
+            var doc = new NoteDocument
+            {
+                Title = title,
+                FilePath = path,
+                LastSavedText = content ?? "",
+                Editor = editor
+            };
+
+            _docs.Add(doc);
+            _tabs.SelectedIndex = _docs.Count - 1;
+            _tabs.SyncTabVisibility();
+        }
+
         private void UpdateWindowTitle()
         {
-            if (Window == null)
-                return;
+            if (Window == null) return;
 
-            string name = string.IsNullOrEmpty(currentFile) ? "Adsiz" : ExtractName(currentFile);
-            string dirtyMarker = (txtEditor != null && txtEditor.Text != lastSavedText) ? "*" : "";
+            var doc = CurrentDoc;
+            if (doc == null)
+            {
+                Window.Title = "Not Defteri";
+                return;
+            }
+
+            string name = string.IsNullOrEmpty(doc.FilePath) ? "Adsiz" : ExtractName(doc.FilePath);
+            string dirtyMarker = (doc.Editor.Text != doc.LastSavedText) ? "*" : "";
+            doc.Title = $"{name}{dirtyMarker}";
+
+            if (_tabs != null && _tabs.SelectedTab != null)
+                _tabs.SelectedTab.Title = doc.Title;
+
             Window.Title = $"Not Defteri - {name}{dirtyMarker}";
         }
 
-        private void NewClick()
+        public void NewClick()
         {
-            if (txtEditor == null)
-                return;
+            var doc = CurrentDoc;
+            if (doc == null) return;
 
-            txtEditor.Text = "";
-            lastSavedText = "";
-            currentFile = null;
+            doc.Editor.Text = "";
+            doc.Editor.CaretIndex = 0;
+            doc.Editor.ClearSelection();
+            doc.LastSavedText = "";
+            doc.FilePath = null;
             UpdateWindowTitle();
             SetStatus("Yeni belge olusturuldu.");
             Init.MarkSceneDirty();
         }
 
-        private void OpenClick()
+        public void CutClick()
+        {
+            var doc = CurrentDoc;
+            if (doc == null || !doc.Editor.HasSelection)
+            {
+                SetStatus("Kesilecek metin secilmedi.");
+                return;
+            }
+
+            _clipboardText = doc.Editor.GetSelectedText();
+            doc.Editor.DeleteSelection();
+            UpdateWindowTitle();
+            SetStatus("Kesildi.");
+            Init.MarkSceneDirty();
+        }
+
+        public void CopyClick()
+        {
+            var doc = CurrentDoc;
+            if (doc == null || !doc.Editor.HasSelection)
+            {
+                SetStatus("Kopyalanacak metin secilmedi.");
+                return;
+            }
+
+            _clipboardText = doc.Editor.GetSelectedText();
+            SetStatus("Kopyalandi.");
+            Init.MarkSceneDirty();
+        }
+
+        public void PasteClick()
+        {
+            var doc = CurrentDoc;
+            if (doc == null) return;
+
+            if (string.IsNullOrEmpty(_clipboardText))
+            {
+                SetStatus("Pano bos.");
+                return;
+            }
+
+            doc.Editor.InsertTextAtCaret(_clipboardText);
+            UpdateWindowTitle();
+            SetStatus("Yapistirildi.");
+            Init.MarkSceneDirty();
+        }
+
+        public void SelectAllClick()
+        {
+            var doc = CurrentDoc;
+            if (doc == null) return;
+
+            doc.Editor.SelectAll();
+            SetStatus("Tum metin secildi.");
+            Init.MarkSceneDirty();
+        }
+
+        private void ClearSelectionClick()
+        {
+            var doc = CurrentDoc;
+            if (doc == null) return;
+            doc.Editor.ClearSelection();
+            SetStatus("Secim kaldirildi.");
+            Init.MarkSceneDirty();
+        }
+
+        private void ClearTextClick()
+        {
+            var doc = CurrentDoc;
+            if (doc == null) return;
+            doc.Editor.Text = "";
+            doc.Editor.CaretIndex = 0;
+            doc.Editor.ClearSelection();
+            UpdateWindowTitle();
+            SetStatus("Metin temizlendi.");
+            Init.MarkSceneDirty();
+        }
+
+        public void OpenClick()
         {
             string defaultPath = NormalizePath(UserManager.IsLoggedIn ? $"{UserManager.HomeDirectory}/" : "/home/");
-
             MessageBox msg = new MessageBox("Dosya Ac", "Acilacak dosya yolunu girin:", true, defaultPath, OnOpenConfirm, OnCancel);
             AppManager.Run(msg);
             Init.MarkSceneDirty();
@@ -99,15 +239,14 @@ namespace HolmiumOS.GUI.Apps
 
         private void OnOpenConfirm(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || txtEditor == null)
-                return;
+            var doc = CurrentDoc;
+            if (string.IsNullOrWhiteSpace(path) || doc == null) return;
 
             path = NormalizePath(path.Trim());
 
             try
             {
                 string resolvedPath = FileSystemManager.ResolvePath(path);
-
                 if (!FileSystemManager.FileExists(resolvedPath))
                 {
                     SetStatus("Dosya bulunamadi!");
@@ -116,12 +255,14 @@ namespace HolmiumOS.GUI.Apps
                 }
 
                 string content = FileSystemManager.ReadFile(resolvedPath) ?? "";
-                txtEditor.Text = content;
-                lastSavedText = content;
-                currentFile = resolvedPath;
+                doc.Editor.Text = content;
+                doc.Editor.CaretIndex = 0;
+                doc.Editor.ClearSelection();
+                doc.LastSavedText = content;
+                doc.FilePath = resolvedPath;
 
                 UpdateWindowTitle();
-                SetStatus("Acildi: " + ExtractName(currentFile));
+                SetStatus("Acildi: " + ExtractName(doc.FilePath));
                 Init.MarkSceneDirty();
             }
             catch
@@ -131,12 +272,12 @@ namespace HolmiumOS.GUI.Apps
             }
         }
 
-        private void SaveClick()
+        public void SaveClick()
         {
-            if (txtEditor == null)
-                return;
+            var doc = CurrentDoc;
+            if (doc == null) return;
 
-            if (string.IsNullOrEmpty(currentFile))
+            if (string.IsNullOrEmpty(doc.FilePath))
             {
                 SaveAsClick();
                 return;
@@ -144,10 +285,10 @@ namespace HolmiumOS.GUI.Apps
 
             try
             {
-                currentFile = NormalizePath(FileSystemManager.ResolvePath(currentFile));
-                string content = txtEditor.Text ?? "";
-                FileSystemManager.WriteFile(currentFile, content);
-                lastSavedText = content;
+                doc.FilePath = NormalizePath(FileSystemManager.ResolvePath(doc.FilePath));
+                string content = doc.Editor.Text ?? "";
+                FileSystemManager.WriteFile(doc.FilePath, content);
+                doc.LastSavedText = content;
 
                 FileSystemManager.NotifyChanged();
                 UpdateWindowTitle();
@@ -164,7 +305,6 @@ namespace HolmiumOS.GUI.Apps
         private void SaveAsClick()
         {
             string defaultPath = NormalizePath(UserManager.IsLoggedIn ? $"{UserManager.HomeDirectory}/not.txt" : "/home/not.txt");
-
             MessageBox msg = new MessageBox("Farkli Kaydet", "Dosya yolunu girin:", true, defaultPath, OnSaveAsConfirm, OnCancel);
             AppManager.Run(msg);
             Init.MarkSceneDirty();
@@ -172,26 +312,26 @@ namespace HolmiumOS.GUI.Apps
 
         private void OnSaveAsConfirm(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || txtEditor == null)
-                return;
+            var doc = CurrentDoc;
+            if (string.IsNullOrWhiteSpace(path) || doc == null) return;
 
             path = NormalizePath(path.Trim());
 
             try
             {
-                currentFile = NormalizePath(FileSystemManager.ResolvePath(path));
-                string content = txtEditor.Text ?? "";
-                FileSystemManager.WriteFile(currentFile, content);
-                lastSavedText = content;
+                doc.FilePath = NormalizePath(FileSystemManager.ResolvePath(path));
+                string content = doc.Editor.Text ?? "";
+                FileSystemManager.WriteFile(doc.FilePath, content);
+                doc.LastSavedText = content;
 
                 DesktopManager.RefreshIcons();
                 UpdateWindowTitle();
-                SetStatus("Kaydedildi: " + ExtractName(currentFile));
+                SetStatus("Kaydedildi: " + ExtractName(doc.FilePath));
                 Init.MarkSceneDirty();
             }
             catch
             {
-                currentFile = null;
+                doc.FilePath = null;
                 SetStatus("Kaydetme hatasi!");
                 Init.MarkSceneDirty();
             }
@@ -205,16 +345,18 @@ namespace HolmiumOS.GUI.Apps
 
         private void SetStatus(string msg)
         {
-            if (lblStatus != null)
-                lblStatus.Text = msg;
+            if (_lblStatus != null)
+                _lblStatus.Text = msg;
         }
 
         public void OpenFileDirectly(string path)
         {
+            var doc = CurrentDoc;
+            if (doc == null) return;
+
             try
             {
                 string resolvedPath = NormalizePath(FileSystemManager.ResolvePath(path));
-
                 if (!FileSystemManager.FileExists(resolvedPath))
                 {
                     SetStatus("Dosya bulunamadi: " + path);
@@ -223,14 +365,14 @@ namespace HolmiumOS.GUI.Apps
                 }
 
                 string content = FileSystemManager.ReadFile(resolvedPath) ?? "";
+                doc.Editor.Text = content;
+                doc.Editor.CaretIndex = 0;
+                doc.Editor.ClearSelection();
+                doc.LastSavedText = content;
+                doc.FilePath = resolvedPath;
 
-                if (txtEditor != null)
-                    txtEditor.Text = content;
-
-                lastSavedText = content;
-                currentFile = resolvedPath;
                 UpdateWindowTitle();
-                SetStatus("Acildi: " + ExtractName(currentFile));
+                SetStatus("Acildi: " + ExtractName(doc.FilePath));
                 Init.MarkSceneDirty();
             }
             catch
@@ -242,12 +384,9 @@ namespace HolmiumOS.GUI.Apps
 
         private string ExtractName(string fullPath)
         {
-            if (string.IsNullOrEmpty(fullPath))
-                return "";
-
+            if (string.IsNullOrEmpty(fullPath)) return "";
             string path = NormalizePath(fullPath).TrimEnd('/');
             int index = path.LastIndexOf('/');
-
             return index >= 0 && index < path.Length - 1 ? path.Substring(index + 1) : path;
         }
 
@@ -256,10 +395,34 @@ namespace HolmiumOS.GUI.Apps
             return string.IsNullOrEmpty(path) ? "" : path.Replace('\\', '/');
         }
 
+        private void HandleTabCloseRequested(int index, TabPage page)
+        {
+            if (_tabs == null || index < 0 || index >= _docs.Count)
+                return;
+
+            if (_docs.Count <= 1)
+            {
+                _docs[0].Editor.Text = "";
+                _docs[0].Editor.CaretIndex = 0;
+                _docs[0].Editor.ClearSelection();
+                _docs[0].FilePath = null;
+                _docs[0].LastSavedText = "";
+                _docs[0].Title = "Adsiz";
+                page.Title = "Adsiz";
+                UpdateWindowTitle();
+                SetStatus("Son sekme temizlendi.");
+                return;
+            }
+
+            _docs.RemoveAt(index);
+            _tabs.RemoveTabAt(index);
+            UpdateWindowTitle();
+            SetStatus("Sekme kapatildi.");
+        }
+
         public override void Close()
         {
-            currentFile = null;
-            lastSavedText = "";
+            _docs.Clear();
         }
     }
 }

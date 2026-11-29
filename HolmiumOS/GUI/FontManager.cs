@@ -16,8 +16,8 @@ namespace HolmiumOS.GUI
         public static Font UiFont => _uiFont;
         public static Font MonoFont => _monoFont;
 
-        public static int UiFontSize { get; set; } = 16;
-        public static int MonoFontSize { get; set; } = 14;
+        public static int UiFontSize { get; set; } = 20;
+        public static int MonoFontSize { get; set; } = 18;
 
         public static void Initialize()
         {

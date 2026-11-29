@@ -13,7 +13,10 @@ namespace HolmiumOS.GUI
         public static bool MenuOpen;
 
         private const int menuWidth = 420;
-        private const int menuHeight = 520;
+        private const int menuHeight = 548;
+        private const int ChipY = 102;
+        private const int ChipHeight = 26;
+        private const int ChipGap = 6;
         private const int menuMargin = 12;
 
         private const int tileSize = 104;
@@ -36,7 +39,8 @@ namespace HolmiumOS.GUI
         private static int hoveredIndex = -1;
         private static string searchText = "";
         private static bool searchFocused;
-
+        private static readonly string[] Categories = { "Tümü", "Sistem", "Araçlar", "Eğlence" };
+        private static int selectedCategory = 0;
         private static readonly Color BackgroundColor = Color.FromArgb(35, 35, 39);
         private static readonly Color BorderColor = Color.FromArgb(85, 85, 94);
         private static readonly Color ActiveBorderColor = Color.FromArgb(96, 205, 255);
@@ -62,24 +66,26 @@ namespace HolmiumOS.GUI
         private class MenuItem
         {
             public string Text;
+            public string Category;
             public Action Execute;
 
-            public MenuItem(string text, Action execute)
+            public MenuItem(string text, string category, Action execute)
             {
                 Text = text;
+                Category = category;
                 Execute = execute;
             }
         }
 
         private static readonly MenuItem[] Items =
         {
-            new MenuItem("About", LaunchAbout),
-            new MenuItem("File Manager", LaunchFileManager),
-            new MenuItem("Calculator", LaunchCalculator),
-            new MenuItem("Notepad", LaunchNotepad),
-            new MenuItem("Bad Apple!!", LaunchBadApple),
-            new MenuItem("Task Manager", LaunchTaskManager),
-            new MenuItem("Showcase", LaunchShowcase)
+            new MenuItem("About", "Sistem", LaunchAbout),
+            new MenuItem("File Manager", "Sistem", LaunchFileManager),
+            new MenuItem("Task Manager", "Sistem", LaunchTaskManager),
+            new MenuItem("Calculator", "Araçlar", LaunchCalculator),
+            new MenuItem("Notepad", "Araçlar", LaunchNotepad),
+            new MenuItem("Bad Apple!!", "Eğlence", LaunchBadApple),
+            new MenuItem("Showcase", "Eğlence", LaunchShowcase)
         };
 
         private static void LaunchAbout() => AppManager.Run<Apps.About>(70, 70);
@@ -345,9 +351,11 @@ namespace HolmiumOS.GUI
 
         private static bool MatchesSearch(MenuItem item)
         {
+            if (selectedCategory > 0 && item.Category != Categories[selectedCategory])
+                return false;
+
             return string.IsNullOrEmpty(searchText) || item.Text.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0;
         }
-
         private static int GetVisibleItemCount()
         {
             int count = 0;
@@ -380,7 +388,7 @@ namespace HolmiumOS.GUI
 
         private static int GetGridY(int menuY)
         {
-            return menuY + 112;
+            return menuY + 140;
         }
 
         private static int GetTileX(int menuX, int visibleIndex)
@@ -391,6 +399,54 @@ namespace HolmiumOS.GUI
         private static int GetTileY(int menuY, int visibleIndex)
         {
             return GetGridY(menuY) + (visibleIndex / gridColumns) * (tileSize + tileSpacing);
+        }
+
+        private static int GetChipWidth(string text, Font font)
+        {
+            return MeasureText(text, font) + 24;
+        }
+
+        private static int GetChipAt(int menuX, int menuY, int mouseX, int mouseY)
+        {
+            Font font = FontManager.UiFont;
+            int cx = menuX + 20;
+            int cy = menuY + ChipY;
+
+            for (int i = 0; i < Categories.Length; i++)
+            {
+                int w = GetChipWidth(Categories[i], font);
+
+                if (mouseX >= cx && mouseX < cx + w && mouseY >= cy && mouseY < cy + ChipHeight)
+                    return i;
+
+                cx += w + ChipGap;
+            }
+
+            return -1;
+        }
+
+        private static void DrawChips(Canvas canvas, int menuX, int menuY, Font font)
+        {
+            int fontHeight = GetFontHeight(font);
+            int cx = menuX + 20;
+            int cy = menuY + ChipY;
+
+            for (int i = 0; i < Categories.Length; i++)
+            {
+                int w = GetChipWidth(Categories[i], font);
+                bool selected = i == selectedCategory;
+                bool hovered = hoveredIndex == -10 - i;
+
+                Color fill = selected ? AccentColor : hovered ? HoverColor : TileColor;
+
+                FillRoundedRectAA(canvas, fill, cx, cy, w, ChipHeight, ChipHeight / 2f);
+                if (!selected)
+                    DrawRoundedOutlineAA(canvas, BorderColor, cx, cy, w, ChipHeight, ChipHeight / 2f, 1f);
+
+                DrawText(canvas, Categories[i], font, TextColor, cx + 12, cy + (ChipHeight - fontHeight) / 2);
+
+                cx += w + ChipGap;
+            }
         }
 
         private static void DrawSearch(Canvas canvas, int x, int y, Font font)
@@ -477,6 +533,7 @@ namespace HolmiumOS.GUI
 
             DrawText(canvas, "Uygulamalar", font, TextColor, x + 20, y + 16);
             DrawSearch(canvas, x + 20, y + 54, font);
+            DrawChips(canvas, x, y, font);
 
             int visibleCount = GetVisibleItemCount();
             int maxVisible = gridColumns * 3;
@@ -493,7 +550,7 @@ namespace HolmiumOS.GUI
             {
                 string noResults = "Sonuç bulunamadı";
                 int textWidth = MeasureText(noResults, font);
-                DrawText(canvas, noResults, font, SecondaryTextColor, x + (menuWidth - textWidth) / 2, y + 245);
+                DrawText(canvas, noResults, font, SecondaryTextColor, x + (menuWidth - textWidth) / 2, y + 270);
             }
 
             int footerY = y + menuHeight - footerHeight;
@@ -535,6 +592,13 @@ namespace HolmiumOS.GUI
 
             hoveredIndex = -1;
 
+            int chip = GetChipAt(x, y, mouseX, mouseY);
+            if (chip >= 0)
+            {
+                hoveredIndex = -10 - chip;
+                return;
+            }
+
             int visibleCount = GetVisibleItemCount();
             int maxVisible = gridColumns * 3;
 
@@ -568,6 +632,15 @@ namespace HolmiumOS.GUI
 
             int x = GetMenuX(Init.canvas);
             int y = GetMenuY(Init.canvas);
+
+            int clickedChip = GetChipAt(x, y, mouseX, mouseY);
+            if (clickedChip >= 0)
+            {
+                selectedCategory = clickedChip;
+                searchFocused = false;
+                hoveredIndex = -1;
+                return;
+            }
 
             int searchX = x + 20;
             int searchY = y + 54;
@@ -666,6 +739,7 @@ namespace HolmiumOS.GUI
             searchText = "";
             searchFocused = false;
             hoveredIndex = -1;
+            selectedCategory = 0;
         }
     }
 }

@@ -1,16 +1,23 @@
-﻿
-using System;
+﻿using System;
+using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
 {
     public class TaskManager : AppBase
     {
-        private ListBox? applicationList;
-        private Label? applicationCountLabel;
-        private Label? windowCountLabel;
-        private Label? selectedLabel;
-        private Button? closeButton;
+        private TabControl? _tabs;
+
+        private ListBox? _applicationList;
+        private Label? _selectedLabel;
+        private Button? _closeButton;
+        private Button? _refreshButton;
+
+        private Label? _summaryAppsLabel;
+        private Label? _summaryWindowsLabel;
+        private Label? _summaryVisibleLabel;
+        private Label? _summaryMinimizedLabel;
+        private ListBox? _windowStateList;
 
         public TaskManager() : base("Gorev Yoneticisi")
         {
@@ -24,6 +31,7 @@ namespace HolmiumOS.GUI.Apps
             Window.Title = "Gorev Yoneticisi";
             BuildInterface();
             RefreshTaskList();
+            Init.MarkSceneDirty();
         }
 
         private void BuildInterface()
@@ -31,105 +39,164 @@ namespace HolmiumOS.GUI.Apps
             if (Window == null)
                 return;
 
-            Label titleLabel = new Label("Gorev Yoneticisi", 20, 15);
-            Label subtitleLabel = new Label("Calisan uygulamalari goruntuleyin ve yonetin.", 20, 48);
+            Label headerLabel = new Label("Gorev Yoneticisi", 16, 12);
+            Label descLabel = new Label("Acik uygulamalar ve pencere durumlari", 16, 36);
 
-            applicationCountLabel = new Label("Uygulamalar: 0", 20, 95);
-            windowCountLabel = new Label("Pencereler: 0", 200, 95);
+            _tabs = new TabControl(16, 66, 480, 440);
+            _tabs.SelectedIndexChanged = _ =>
+            {
+                Init.MarkSceneDirty();
+            };
 
-            applicationList = new ListBox(20, 135, 440, 285);
-            applicationList.OnSelectedIndexChanged = OnApplicationSelected;
+            // Sekme 1: Uygulamalar
+            TabPage appsTab = _tabs.AddTab("Uygulamalar");
 
-            selectedLabel = new Label("Secili uygulama: Yok", 20, 435);
+            _applicationList = new ListBox(14, 14, 452, 265);
+            _applicationList.OnSelectedIndexChanged = OnApplicationSelected;
 
-            closeButton = new Button("Gorevi Sonlandir", 20, 480, 200, 48);
-            closeButton.ClickAction = CloseSelectedApplication;
+            _selectedLabel = new Label("Secili uygulama: Yok", 14, 292);
 
-            Button refreshButton = new Button("Yenile", 235, 480, 110, 48);
-            refreshButton.ClickAction = RefreshTaskList;
+            _closeButton = new Button("Gorevi Sonlandir", 14, 326, 185, 42);
+            _closeButton.ClickAction = CloseSelectedApplication;
 
-            Window.AddControl(titleLabel);
-            Window.AddControl(subtitleLabel);
-            Window.AddControl(applicationCountLabel);
-            Window.AddControl(windowCountLabel);
-            Window.AddControl(applicationList);
-            Window.AddControl(selectedLabel);
-            Window.AddControl(closeButton);
-            Window.AddControl(refreshButton);
+            _refreshButton = new Button("Yenile", 210, 326, 110, 42);
+            _refreshButton.ClickAction = RefreshTaskList;
+
+            appsTab.AddControl(_applicationList);
+            appsTab.AddControl(_selectedLabel);
+            appsTab.AddControl(_closeButton);
+            appsTab.AddControl(_refreshButton);
+
+            // Sekme 2: Sistem
+            TabPage systemTab = _tabs.AddTab("Sistem");
+
+            _summaryAppsLabel = new Label("Calisan uygulama: 0", 14, 16);
+            _summaryWindowsLabel = new Label("Toplam pencere: 0", 230, 16);
+            _summaryVisibleLabel = new Label("Acik pencere: 0", 14, 44);
+            _summaryMinimizedLabel = new Label("Simge durumunda: 0", 230, 44);
+
+            _windowStateList = new ListBox(14, 78, 452, 225);
+
+            Button sysRefreshButton = new Button("Durumu Yenile", 14, 326, 155, 42);
+            sysRefreshButton.ClickAction = RefreshTaskList;
+
+            systemTab.AddControl(_summaryAppsLabel);
+            systemTab.AddControl(_summaryWindowsLabel);
+            systemTab.AddControl(_summaryVisibleLabel);
+            systemTab.AddControl(_summaryMinimizedLabel);
+            systemTab.AddControl(_windowStateList);
+            systemTab.AddControl(sysRefreshButton);
+
+            _tabs.SyncTabVisibility();
+
+            Window.AddControl(headerLabel);
+            Window.AddControl(descLabel);
+            Window.AddControl(_tabs);
 
             Window.UpdateSize();
         }
 
         private void RefreshTaskList()
         {
-            if (applicationList == null || Window == null)
+            if (_applicationList == null || Window == null)
                 return;
 
-            string? selectedName = applicationList.GetSelectedItem();
+            string? previousSelection = _applicationList.GetSelectedItem();
+            _applicationList.Clear();
 
-            applicationList.Clear();
-
-            int applicationCount = 0;
+            int appCount = 0;
 
             for (int i = 0; i < AppManager.apps.Count; i++)
             {
                 AppBase? app = AppManager.apps[i];
-
                 if (app == null || app.Window == null)
                     continue;
 
-                string state = app.Window.Active ? "Calisiyor" : "Arka planda";
-                applicationList.AddItem(app.Name + "    |    " + state);
-                applicationCount++;
+                string state = app.Window.Active ? "Aktif" : (app.Window.IsMinimized ? "Simge" : "Arka plan");
+                _applicationList.AddItem($"{app.Name}  |  {state}");
+                appCount++;
             }
 
-            int windowCount = WindowManager.GetWindows().Count;
+            if (_selectedLabel != null)
+                _selectedLabel.Text = "Secili uygulama: Yok";
 
-            if (applicationCountLabel != null)
-                applicationCountLabel.Text = "Uygulamalar: " + applicationCount;
-
-            if (windowCountLabel != null)
-                windowCountLabel.Text = "Pencereler: " + windowCount;
-
-            if (selectedLabel != null)
-                selectedLabel.Text = "Secili uygulama: Yok";
-
-            if (!string.IsNullOrEmpty(selectedName))
+            if (!string.IsNullOrEmpty(previousSelection))
             {
-                for (int i = 0; i < applicationList.Items.Count; i++)
+                for (int i = 0; i < _applicationList.Items.Count; i++)
                 {
-                    if (applicationList.Items[i] == selectedName)
+                    if (_applicationList.Items[i] == previousSelection)
                     {
-                        applicationList.SelectIndex(i);
+                        _applicationList.SelectIndex(i);
                         break;
                     }
                 }
             }
 
-            Window.UpdateSize();
+            RefreshSystemSummary(appCount);
+            Init.MarkSceneDirty();
+        }
+
+        private void RefreshSystemSummary(int appCount)
+        {
+            List<Window> windows = WindowManager.GetWindows();
+            int totalWindows = windows.Count;
+            int minimizedWindows = 0;
+            int visibleWindows = 0;
+
+            _windowStateList?.Clear();
+
+            for (int i = 0; i < windows.Count; i++)
+            {
+                Window? w = windows[i];
+                if (w == null)
+                    continue;
+
+                if (w.IsMinimized)
+                    minimizedWindows++;
+                else
+                    visibleWindows++;
+
+                string winState = w.IsMinimized
+                    ? "Simge durumunda"
+                    : (w.Active ? "Odakta" : "Acik");
+
+                _windowStateList?.AddItem($"{w.Title}  |  {winState}  ({w.Width}x{w.Height})");
+            }
+
+            if (_summaryAppsLabel != null)
+                _summaryAppsLabel.Text = "Calisan uygulama: " + appCount;
+
+            if (_summaryWindowsLabel != null)
+                _summaryWindowsLabel.Text = "Toplam pencere: " + totalWindows;
+
+            if (_summaryVisibleLabel != null)
+                _summaryVisibleLabel.Text = "Acik pencere: " + visibleWindows;
+
+            if (_summaryMinimizedLabel != null)
+                _summaryMinimizedLabel.Text = "Simge durumunda: " + minimizedWindows;
         }
 
         private void OnApplicationSelected(int index, string name)
         {
-            if (selectedLabel != null)
-                selectedLabel.Text = "Secili uygulama: " + name;
+            if (_selectedLabel != null)
+                _selectedLabel.Text = "Secili uygulama: " + name;
+            Init.MarkSceneDirty();
         }
 
         private void CloseSelectedApplication()
         {
-            if (applicationList == null)
+            if (_applicationList == null)
                 return;
 
-            int index = applicationList.SelectedIndex;
+            int index = _applicationList.SelectedIndex;
 
-            if (index < 0 || index >= applicationList.Items.Count)
+            if (index < 0 || index >= _applicationList.Items.Count)
             {
                 SendNotification("Gorev Yoneticisi", "Once bir uygulama secin.", NotificationType.Warning);
                 return;
             }
 
             AppBase? targetApp = GetApplicationByListIndex(index);
-
             if (targetApp == null)
                 return;
 
@@ -140,7 +207,6 @@ namespace HolmiumOS.GUI.Apps
             }
 
             string appName = targetApp.Name;
-
             AppManager.Close(targetApp);
 
             SendNotification("Gorev Yoneticisi", appName + " kapatildi.", NotificationType.Info);
@@ -154,7 +220,6 @@ namespace HolmiumOS.GUI.Apps
             for (int i = 0; i < AppManager.apps.Count; i++)
             {
                 AppBase? app = AppManager.apps[i];
-
                 if (app == null || app.Window == null)
                     continue;
 

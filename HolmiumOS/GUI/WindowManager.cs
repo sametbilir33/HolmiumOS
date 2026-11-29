@@ -33,6 +33,16 @@ namespace HolmiumOS.GUI
 
             windows.Remove(window);
             AppManager.Close(window.App);
+
+            for (int i = windows.Count - 1; i >= 0; i--)
+            {
+                if (!windows[i].IsMinimized)
+                {
+                    Focus(windows[i]);
+                    break;
+                }
+            }
+
             Init.MarkSceneDirty();
         }
 
@@ -72,6 +82,15 @@ namespace HolmiumOS.GUI
             window.IsMinimized = false;
             Focus(window);
             Init.MarkSceneDirty();
+        }
+
+        public static void Tick()
+        {
+            for (int i = windows.Count - 1; i >= 0; i--)
+            {
+                if (windows[i] != null && windows[i].CloseFinished)
+                    Remove(windows[i]);
+            }
         }
 
         public static void Draw(Canvas canvas)
@@ -132,12 +151,35 @@ namespace HolmiumOS.GUI
 
         public static void UpdateMouse(Canvas canvas)
         {
+            Tick();
             UpdateControlCursor();
 
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
             bool isLeftPressed = MouseManager.LeftButton;
             bool isRightPressed = MouseManager.RightButton;
+
+            Window? hoverTarget = null;
+            for (int i = windows.Count - 1; i >= 0; i--)
+            {
+                Window w = windows[i];
+                if (w != null && !w.IsMinimized && w.Contains(mx, my))
+                {
+                    hoverTarget = w;
+                    break;
+                }
+            }
+
+            for (int i = 0; i < windows.Count; i++)
+            {
+                Window w = windows[i];
+                if (w == null) continue;
+
+                if (w == hoverTarget)
+                    w.UpdateCaptionHover(mx, my, isLeftPressed);
+                else
+                    w.UpdateCaptionHover(-1000, -1000, false);
+            }
 
             bool menuConsumed = activeWindow != null && activeWindow.UpdateInput();
 
@@ -149,7 +191,7 @@ namespace HolmiumOS.GUI
                         break;
 
                     Window window = windows[i];
-                    if (window == null || window.IsMinimized)
+                    if (window == null || window.IsMinimized || window.IsClosing)
                         continue;
 
                     if (window.Contains(mx, my))
@@ -186,7 +228,7 @@ namespace HolmiumOS.GUI
 
                     if (window.CloseContains(mx, my))
                     {
-                        Remove(window);
+                        window.BeginClose();
                         wasLeftPressed = isLeftPressed;
                         wasRightPressed = isRightPressed;
                         return;
@@ -336,6 +378,40 @@ namespace HolmiumOS.GUI
                 int absX = activeWindow.X + control.X;
                 int absY = activeWindow.Y + Window.TitleBarHeight + activeWindow.ContentTop + control.Y;
 
+                if (control is TabControl tabControl)
+                {
+                    TabPage? page = tabControl.SelectedTab;
+                    int bodyAbsY = absY + TabControl.TabHeaderHeight;
+
+                    if (page != null)
+                    {
+                        for (int j = page.Controls.Count - 1; j >= 0; j--)
+                        {
+                            Control pageCtrl = page.Controls[j];
+                            if (pageCtrl == null || !pageCtrl.Visible)
+                                continue;
+
+                            int pAbsX = absX + pageCtrl.X;
+                            int pAbsY = bodyAbsY + pageCtrl.Y;
+
+                            bool pageHovered =
+                                mx >= pAbsX &&
+                                mx <= pAbsX + pageCtrl.Width &&
+                                my >= pAbsY &&
+                                my <= pAbsY + pageCtrl.Height;
+
+                            if (pageHovered)
+                            {
+                                pageCtrl.Hovered = true;
+                                pageCtrl.Pressed = MouseManager.LeftButton;
+                                if (pageCtrl.Cursor.HasValue)
+                                    CursorManager.Set(pageCtrl.Cursor.Value);
+                                return;
+                            }
+                        }
+                    }
+                }
+
                 bool isHovered =
                     mx >= absX &&
                     mx <= absX + control.Width &&
@@ -362,6 +438,9 @@ namespace HolmiumOS.GUI
             if (!KeyboardManager.TryReadKey(out KeyEvent? keyEvent) || keyEvent == null)
                 return;
 
+            if (keyEvent.Type != KeyEvent.KeyEventType.Make)
+                return;
+
             Init.MarkSceneDirty();
 
             if (Taskbar.MenuOpen)
@@ -373,6 +452,32 @@ namespace HolmiumOS.GUI
             if (activeWindow == null || activeWindow.IsMinimized)
                 return;
 
+            bool ctrlDown = (keyEvent.Modifiers & ConsoleModifiers.Control) != 0;
+            char lowerChar = char.ToLowerInvariant(keyEvent.KeyChar);
+
+            if (activeWindow.App is Notepad notepad)
+            {
+                bool isShortcut = ctrlDown ||
+                    keyEvent.KeyChar == '\x03' || // Ctrl+C
+                    keyEvent.KeyChar == '\x18' || // Ctrl+X
+                    keyEvent.KeyChar == '\x16' || // Ctrl+V
+                    keyEvent.KeyChar == '\x01' || // Ctrl+A
+                    keyEvent.KeyChar == '\x0E' || // Ctrl+N
+                    keyEvent.KeyChar == '\x0F' || // Ctrl+O
+                    keyEvent.KeyChar == '\x13';   // Ctrl+S
+
+                if (isShortcut)
+                {
+                    if (lowerChar == 'c' || keyEvent.KeyChar == '\x03') { notepad.CopyClick(); return; }
+                    if (lowerChar == 'x' || keyEvent.KeyChar == '\x18') { notepad.CutClick(); return; }
+                    if (lowerChar == 'v' || keyEvent.KeyChar == '\x16') { notepad.PasteClick(); return; }
+                    if (lowerChar == 'a' || keyEvent.KeyChar == '\x01') { notepad.SelectAllClick(); return; }
+                    if (lowerChar == 'n' || keyEvent.KeyChar == '\x0E') { notepad.NewClick(); return; }
+                    if (lowerChar == 'o' || keyEvent.KeyChar == '\x0F') { notepad.OpenClick(); return; }
+                    if (lowerChar == 's' || keyEvent.KeyChar == '\x13') { notepad.SaveClick(); return; }
+                }
+            }
+
             int count = activeWindow.Controls.Count;
 
             for (int i = 0; i < count; i++)
@@ -382,13 +487,35 @@ namespace HolmiumOS.GUI
                 if (control is TextBox textBox && textBox.Focused)
                 {
                     textBox.KeyPressed(keyEvent);
-                    break;
+                    return;
                 }
 
                 if (control is RichTextBox richTextBox && richTextBox.Focused)
                 {
                     richTextBox.KeyPressed(keyEvent);
-                    break;
+                    return;
+                }
+
+                if (control is TabControl tabControl && tabControl.Visible)
+                {
+                    TabPage? page = tabControl.SelectedTab;
+                    if (page == null) continue;
+
+                    for (int j = 0; j < page.Controls.Count; j++)
+                    {
+                        var pageCtrl = page.Controls[j];
+                        if (pageCtrl is TextBox pageTextBox && pageTextBox.Focused)
+                        {
+                            pageTextBox.KeyPressed(keyEvent);
+                            return;
+                        }
+
+                        if (pageCtrl is RichTextBox pageRichTextBox && pageRichTextBox.Focused)
+                        {
+                            pageRichTextBox.KeyPressed(keyEvent);
+                            return;
+                        }
+                    }
                 }
             }
         }

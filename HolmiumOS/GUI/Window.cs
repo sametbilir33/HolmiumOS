@@ -26,7 +26,11 @@ namespace HolmiumOS.GUI
             TopLeft,
             TopRight,
             BottomLeft,
-            BottomRight
+            BottomRight,
+            Left,
+            Right,
+            Top,
+            Bottom
         }
 
         public AppBase App { get; set; }
@@ -88,7 +92,8 @@ namespace HolmiumOS.GUI
         private const int AboveTaskbarGap = 8;
         private static int TaskbarReserveHeight => Taskbar.Height + AboveTaskbarGap;
         private const int SnapThreshold = 24;
-        private const int ResizeCornerSize = 12;
+        private const int ResizeCornerSize = 16;
+        private const int ResizeEdgeSize = 6;
 
         private const int PaddingX = 20;
         private const int PaddingY = 25;
@@ -99,9 +104,9 @@ namespace HolmiumOS.GUI
 
         private const float WinRadius = 8f;
         private const float ButtonRadius = 6f;
-        private const int ShadowPadX = 6;
-        private const int ShadowPadTop = 4;
-        private const int ShadowPadBottom = 8;
+        private const int ShadowPadX = 10;
+        private const int ShadowPadTop = 6;
+        private const int ShadowPadBottom = 12;
 
         private int dragX, dragY;
         private int dragOffsetX, dragOffsetY;
@@ -117,14 +122,42 @@ namespace HolmiumOS.GUI
         private static readonly Color MutedTextColor = Color.FromArgb(175, 175, 182);
         private static readonly Color ButtonColor = Color.FromArgb(52, 52, 58);
         private static readonly Color SeparatorColor = Color.FromArgb(68, 68, 76);
-        private static readonly Color ShadowColor = Color.FromArgb(120, 0, 0, 0);
-        private static readonly Color SnapFillColor = Color.FromArgb(115, 53, 132, 228);
+        private static readonly Color SnapFillColor = Color.FromArgb(60, 53, 132, 228);
+        private static readonly Color SnapHeaderColor = Color.FromArgb(55, 96, 205, 255);
+        private static readonly Color SnapInnerColor = Color.FromArgb(70, 255, 255, 255);
         private static readonly Color SnapBorderColor = Color.FromArgb(96, 205, 255);
+        private static readonly Color InactiveTitleBarColor = Color.FromArgb(38, 38, 42);
+        private static readonly Color InactiveTextColor = Color.FromArgb(128, 128, 136);
+        private static readonly Color InactiveBorderColor = Color.FromArgb(62, 62, 70);
 
+        private static readonly Color ButtonHoverColor = Color.FromArgb(70, 70, 78);
+        private static readonly Color ButtonPressedColor = Color.FromArgb(42, 42, 46);
+        private static readonly Color CloseHoverColor = Color.FromArgb(196, 43, 28);
+        private static readonly Color ClosePressedColor = Color.FromArgb(160, 32, 20);
+
+        private enum CaptionButton { None, Minimize, Maximize, Close }
+        private CaptionButton _hoverButton = CaptionButton.None;
+        private bool _hoverPressed;
         public MenuBar? Menu { get; private set; }
         public int ContentTop => (Menu != null && Menu.Visible) ? Menu.Height + 1 : 0;
         private bool _lastMenuHot;
+        private const int AnimMs = 100;
+        private long _animStart = NowMs();
+        private bool _closing;
+        public bool IsClosing => _closing;
+        public bool CloseFinished { get; private set; }
 
+        private static long NowMs() => DateTime.Now.Ticks / TimeSpan.TicksPerMillisecond;
+
+        public void BeginClose()
+        {
+            if (_closing) return;
+
+            _closing = true;
+            _animStart = NowMs();
+            Menu?.Close();
+            Init.MarkSceneDirty();
+        }
         public void SetMenuBar(MenuBar menu)
         {
             Menu = menu;
@@ -336,6 +369,46 @@ namespace HolmiumOS.GUI
         private int GetMaxButtonX(int winLeft) => GetCloseButtonX(winLeft) - ButtonSize - ButtonGap;
         private int GetMinButtonX(int winLeft) => GetMaxButtonX(winLeft) - ButtonSize - ButtonGap;
 
+        private Color GetCaptionFill(CaptionButton b)
+        {
+            if (_hoverButton != b) return ButtonColor;
+
+            if (b == CaptionButton.Close)
+                return _hoverPressed ? ClosePressedColor : CloseHoverColor;
+
+            return _hoverPressed ? ButtonPressedColor : ButtonHoverColor;
+        }
+
+        private Color GetCaptionIcon(CaptionButton b)
+        {
+            if (_hoverButton == b)
+                return b == CaptionButton.Close ? Color.White : TextColor;
+
+            return Active ? MutedTextColor : InactiveTextColor;
+        }
+
+        public void UpdateCaptionHover(int mx, int my, bool pressed)
+        {
+            CaptionButton h = CaptionButton.None;
+
+            if (!IsMinimized && !Dragging && !Resizing)
+            {
+                if (CloseContains(mx, my)) h = CaptionButton.Close;
+                else if (MaximizeContains(mx, my)) h = CaptionButton.Maximize;
+                else if (MinimizeContains(mx, my)) h = CaptionButton.Minimize;
+            }
+
+            bool p = h != CaptionButton.None && pressed;
+
+            if (h != _hoverButton || p != _hoverPressed)
+            {
+                _hoverButton = h;
+                _hoverPressed = p;
+                _cacheDirty = true;
+                Init.MarkSceneDirty();
+            }
+        }
+
         private void RebuildCache()
         {
             int cacheW = Width + ShadowPadX * 2;
@@ -348,76 +421,135 @@ namespace HolmiumOS.GUI
 
             int winX = ShadowPadX;
             int winY = ShadowPadTop;
+            float radius = IsMaximized ? 0f : WinRadius;
 
-            FillRoundedRectAA(_frameCache, Color.FromArgb(45, 0, 0, 0), winX - 2, winY + 1, Width + 4, Height + 4, WinRadius + 2f);
-            FillRoundedRectAA(_frameCache, ShadowColor, winX, winY + 2, Width, Height, WinRadius);
+            const int shadowLayers = 5;
+            const int shadowOffsetY = 3;
+            int layerAlpha = Active ? 16 : 8;
 
-            FillRoundedRectAA(_frameCache, WindowColor, winX, winY, Width, Height, WinRadius);
-
-            int titleH = Math.Min(TitleBarHeight, Height);
-            FillTopRoundedRectAA(_frameCache, TitleBarColor, winX + 1, winY + 1, Width - 2, titleH - 1, Math.Max(1f, WinRadius - 1f));
-
-            if (Height > TitleBarHeight)
-                _frameCache.DrawLine(SeparatorColor, winX + 1, winY + TitleBarHeight, winX + Width - 2, winY + TitleBarHeight);
-
-            Font font = FontManager.UiFont;
-            int fontHeight = GetFontHeight(font);
-            int titleTextY = winY + (TitleBarHeight - fontHeight) / 2;
-            DrawText(_frameCache, Title ?? "", font, TextColor, winX + 14, titleTextY);
-
-            int closeX = GetCloseButtonX(winX);
-            int maxX = GetMaxButtonX(winX);
-            int minX = GetMinButtonX(winX);
-            int buttonY = winY + ButtonTop;
-
-            FillRoundedRectAA(_frameCache, ButtonColor, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
-            DrawRoundedOutlineAA(_frameCache, BorderColor, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
-            _frameCache.DrawLine(MutedTextColor, minX + 7, buttonY + 17, minX + ButtonSize - 7, buttonY + 17);
-            _frameCache.DrawLine(MutedTextColor, minX + 7, buttonY + 18, minX + ButtonSize - 7, buttonY + 18);
-
-            FillRoundedRectAA(_frameCache, ButtonColor, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
-            DrawRoundedOutlineAA(_frameCache, BorderColor, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
-
-            if (!IsMaximized)
+            // gölge: maksimizede döngü çalışmaz
             {
-                DrawRoundedOutlineAA(_frameCache, MutedTextColor, maxX + 7, buttonY + 7, ButtonSize - 14, ButtonSize - 14, 1.5f, 1f);
+                for (int i = IsMaximized ? 0 : shadowLayers; i >= 1; i--)
+                {
+                    FillRoundedRectAA(
+                                _frameCache,
+                                Color.FromArgb(layerAlpha, 0, 0, 0),
+                                winX - i,
+                                winY + shadowOffsetY - i,
+                                Width + i * 2,
+                                Height + i * 2,
+                                WinRadius + i);
+                }
+
+                FillRoundedRectAA(_frameCache, WindowColor, winX, winY, Width, Height, radius);
+
+                int titleH = Math.Min(TitleBarHeight, Height);
+                float titleRadius = IsMaximized ? 0f : Math.Max(1f, WinRadius - 1f);
+                FillTopRoundedRectAA(_frameCache, Active ? TitleBarColor : InactiveTitleBarColor, winX + 1, winY + 1, Width - 2, titleH - 1, titleRadius);
+
+                if (Height > TitleBarHeight)
+                    _frameCache.DrawLine(SeparatorColor, winX + 1, winY + TitleBarHeight, winX + Width - 2, winY + TitleBarHeight);
+
+                Font font = FontManager.UiFont;
+                int fontHeight = GetFontHeight(font);
+                int titleTextY = winY + (TitleBarHeight - fontHeight) / 2;
+                DrawText(_frameCache, Title ?? "", font, Active ? TextColor : InactiveTextColor, winX + 14, titleTextY);
+
+                int closeX = GetCloseButtonX(winX);
+                int maxX = GetMaxButtonX(winX);
+                int minX = GetMinButtonX(winX);
+                int buttonY = winY + ButtonTop;
+
+                Color btnBorder = Active ? BorderColor : InactiveBorderColor;
+
+                Color minFill = GetCaptionFill(CaptionButton.Minimize);
+                Color minIcon = GetCaptionIcon(CaptionButton.Minimize);
+                Color maxFill = GetCaptionFill(CaptionButton.Maximize);
+                Color maxIcon = GetCaptionIcon(CaptionButton.Maximize);
+                Color closeFill = GetCaptionFill(CaptionButton.Close);
+                Color closeIcon = GetCaptionIcon(CaptionButton.Close);
+
+                FillRoundedRectAA(_frameCache, minFill, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+                DrawRoundedOutlineAA(_frameCache, btnBorder, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+                _frameCache.DrawLine(minIcon, minX + 7, buttonY + 17, minX + ButtonSize - 7, buttonY + 17);
+                _frameCache.DrawLine(minIcon, minX + 7, buttonY + 18, minX + ButtonSize - 7, buttonY + 18);
+
+                FillRoundedRectAA(_frameCache, maxFill, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+                DrawRoundedOutlineAA(_frameCache, btnBorder, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+
+                if (!IsMaximized)
+                {
+                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 7, buttonY + 7, ButtonSize - 14, ButtonSize - 14, 1.5f, 1f);
+                }
+                else
+                {
+                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 9, buttonY + 9, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+                    FillRoundedRectAA(_frameCache, maxFill, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f);
+                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+                }
+
+                FillRoundedRectAA(_frameCache, closeFill, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+                DrawRoundedOutlineAA(_frameCache, btnBorder, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+                _frameCache.DrawLine(closeIcon, closeX + 8, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 8);
+                _frameCache.DrawLine(closeIcon, closeX + 9, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 9);
+                _frameCache.DrawLine(closeIcon, closeX + ButtonSize - 8, buttonY + 8, closeX + 8, buttonY + ButtonSize - 8);
+                _frameCache.DrawLine(closeIcon, closeX + ButtonSize - 9, buttonY + 8, closeX + 8, buttonY + ButtonSize - 9);
+
+                if (!IsMaximized && !IsSnapped)
+                {
+                    Color gripColor = Active ? BorderColor : InactiveBorderColor;
+                    for (int g = 1; g <= 3; g++)
+                    {
+                        int o = g * 4;
+                        _frameCache.DrawLine(gripColor, winX + Width - o - 1, winY + Height - 3, winX + Width - 3, winY + Height - o - 1);
+                    }
+                }
+
+                Color borderColor = Active ? ActiveBorderColor : InactiveBorderColor;
+
+                if (IsMaximized)
+                    _frameCache.DrawRectangle(borderColor, winX, winY, Width, Height);
+                else
+                    DrawRoundedOutlineAA(_frameCache, borderColor, winX, winY, Width, Height, WinRadius, 1f);
+
+                _cacheDirty = false;
             }
-            else
-            {
-                DrawRoundedOutlineAA(_frameCache, MutedTextColor, maxX + 9, buttonY + 9, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
-                FillRoundedRectAA(_frameCache, ButtonColor, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f);
-                DrawRoundedOutlineAA(_frameCache, MutedTextColor, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
-            }
-
-            FillRoundedRectAA(_frameCache, ButtonColor, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
-            DrawRoundedOutlineAA(_frameCache, BorderColor, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
-            _frameCache.DrawLine(MutedTextColor, closeX + 8, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 8);
-            _frameCache.DrawLine(MutedTextColor, closeX + 9, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 9);
-            _frameCache.DrawLine(MutedTextColor, closeX + ButtonSize - 8, buttonY + 8, closeX + 8, buttonY + ButtonSize - 8);
-            _frameCache.DrawLine(MutedTextColor, closeX + ButtonSize - 9, buttonY + 8, closeX + 8, buttonY + ButtonSize - 9);
-
-            Color borderColor = Active ? ActiveBorderColor : BorderColor;
-            DrawRoundedOutlineAA(_frameCache, borderColor, winX, winY, Width, Height, WinRadius, 1f);
-
-            _cacheDirty = false;
         }
 
         private void DrawSnapPreview(Canvas canvas, Rectangle rect)
         {
-            if (rect.Width <= 0 || rect.Height <= 0)
+            const int inset = 6;
+
+            int w = rect.Width - inset * 2;
+            int h = rect.Height - inset * 2;
+
+            if (w <= 20 || h <= 20)
                 return;
 
-            if (_snapPreviewCache == null || _lastSnapW != rect.Width || _lastSnapH != rect.Height)
+            if (_snapPreviewCache == null || _lastSnapW != w || _lastSnapH != h)
             {
-                _snapPreviewCache = new Canvas(rect.Width, rect.Height);
+                _snapPreviewCache = new Canvas(w, h);
                 _snapPreviewCache.Clear(Color.Transparent);
-                FillRoundedRectAA(_snapPreviewCache, SnapFillColor, 0, 0, rect.Width, rect.Height, WinRadius);
-                DrawRoundedOutlineAA(_snapPreviewCache, SnapBorderColor, 0, 0, rect.Width, rect.Height, WinRadius, 2f);
-                _lastSnapW = rect.Width;
-                _lastSnapH = rect.Height;
+
+                // Gövde
+                FillRoundedRectAA(_snapPreviewCache, SnapFillColor, 0, 0, w, h, WinRadius);
+
+                // Başlık çubuğu şeridi: önizleme pencere gibi görünsün
+                int headH = Math.Min(TitleBarHeight, h / 3);
+                FillTopRoundedRectAA(_snapPreviewCache, SnapHeaderColor, 1, 1, w - 2, headH, Math.Max(1f, WinRadius - 1f));
+
+                // İnce iç çizgi
+                if (w > 12 && h > 12)
+                    DrawRoundedOutlineAA(_snapPreviewCache, SnapInnerColor, 3, 3, w - 6, h - 6, Math.Max(1f, WinRadius - 2f), 1f);
+
+                // Dış kenarlık
+                DrawRoundedOutlineAA(_snapPreviewCache, SnapBorderColor, 0, 0, w, h, WinRadius, 2f);
+
+                _lastSnapW = w;
+                _lastSnapH = h;
             }
 
-            canvas.DrawCanvas(_snapPreviewCache, rect.X, rect.Y);
+            canvas.DrawCanvas(_snapPreviewCache, rect.X + inset, rect.Y + inset);
         }
 
         private void SaveRestoreBounds()
@@ -568,6 +700,8 @@ namespace HolmiumOS.GUI
                 _lastMenuHot = hot;
             }
 
+            bool inputBlocked = consumed || (Menu?.IsOpen ?? false);
+
             for (int i = 0; i < Controls.Count; i++)
             {
                 if (Controls[i] is ScrollBar sb && sb.Visible)
@@ -577,7 +711,7 @@ namespace HolmiumOS.GUI
                     sb.Y = Y + TitleBarHeight + ContentTop + oy;
 
                     int before = sb.Value;
-                    sb.Update(!consumed && !(Menu?.IsOpen ?? false));
+                    sb.Update(!inputBlocked);
 
                     bool hover = sb.Contains(mx, my);
                     sb.X = ox;
@@ -585,6 +719,53 @@ namespace HolmiumOS.GUI
 
                     if (sb.Value != before || hover)
                         Init.MarkSceneDirty();
+                }
+                else if (Controls[i] is TabControl tc && tc.Visible)
+                {
+                    int ox = tc.X, oy = tc.Y;
+                    int tabScreenX = X + ox;
+                    int tabScreenY = Y + TitleBarHeight + ContentTop + oy;
+
+                    tc.X = tabScreenX;
+                    tc.Y = tabScreenY;
+
+                    if (!inputBlocked)
+                        tc.Update();
+
+                    TabPage? page = tc.SelectedTab;
+                    int bodyScreenY = tabScreenY + TabControl.TabHeaderHeight;
+
+                    if (page != null)
+                    {
+                        for (int j = 0; j < page.Controls.Count; j++)
+                        {
+                            if (page.Controls[j] is RichTextBox rtb && rtb.Visible && !inputBlocked)
+                            {
+                                int rx = rtb.X, ry = rtb.Y;
+                                rtb.X = tabScreenX + rx;
+                                rtb.Y = bodyScreenY + ry;
+
+                                rtb.UpdateSelection();
+
+                                rtb.X = rx;
+                                rtb.Y = ry;
+                            }
+                        }
+                    }
+
+                    tc.X = ox;
+                    tc.Y = oy;
+                }
+                else if (Controls[i] is RichTextBox rtb && rtb.Visible && !inputBlocked)
+                {
+                    int rx = rtb.X, ry = rtb.Y;
+                    rtb.X = X + rx;
+                    rtb.Y = Y + TitleBarHeight + ContentTop + ry;
+
+                    rtb.UpdateSelection();
+
+                    rtb.X = rx;
+                    rtb.Y = ry;
                 }
             }
 
@@ -610,6 +791,28 @@ namespace HolmiumOS.GUI
 
             if (_cacheDirty || _frameCache == null)
                 RebuildCache();
+
+            float t = Math.Clamp((NowMs() - _animStart) / (float)AnimMs, 0f, 1f);
+
+            if (_closing || t < 1f)
+            {
+                if (_closing && t >= 1f)
+                {
+                    CloseFinished = true;
+                    return;
+                }
+
+                float eased = 1f - (1f - t) * (1f - t);
+                float k = _closing ? 1f - eased : eased;
+                int opacity = (int)(255 * k);
+                int yOffset = (int)((1f - k) * 8f);
+
+                if (_frameCache != null && opacity > 0)
+                    canvas.DrawCanvas(_frameCache, X - ShadowPadX, Y - ShadowPadTop + yOffset, (byte)opacity);
+
+                Init.MarkSceneDirty();
+                return;
+            }
 
             if (_frameCache != null)
                 canvas.DrawCanvas(_frameCache, X - ShadowPadX, Y - ShadowPadTop);
@@ -711,6 +914,14 @@ namespace HolmiumOS.GUI
             if (inBottom && inLeft) return ResizeCorner.BottomLeft;
             if (inBottom && inRight) return ResizeCorner.BottomRight;
 
+            bool inVertical = my >= Y && my <= Y + Height;
+            bool inHorizontal = mx >= X && mx <= X + Width;
+
+            if (inVertical && mx >= X - 2 && mx <= X + ResizeEdgeSize) return ResizeCorner.Left;
+            if (inVertical && mx >= X + Width - ResizeEdgeSize && mx <= X + Width + 2) return ResizeCorner.Right;
+            if (inHorizontal && my >= Y - 2 && my <= Y + ResizeEdgeSize) return ResizeCorner.Top;
+            if (inHorizontal && my >= Y + Height - ResizeEdgeSize && my <= Y + Height + 2) return ResizeCorner.Bottom;
+
             return ResizeCorner.None;
         }
 
@@ -755,6 +966,24 @@ namespace HolmiumOS.GUI
 
             switch (_resizeCorner)
             {
+                case ResizeCorner.Left:
+                    newW = Math.Max(minW, _resizeStartW - dx);
+                    newX = _resizeStartX + (_resizeStartW - newW);
+                    break;
+
+                case ResizeCorner.Right:
+                    newW = Math.Max(minW, _resizeStartW + dx);
+                    break;
+
+                case ResizeCorner.Top:
+                    newH = Math.Max(minH, _resizeStartH - dy);
+                    newY = _resizeStartY + (_resizeStartH - newH);
+                    break;
+
+                case ResizeCorner.Bottom:
+                    newH = Math.Max(minH, _resizeStartH + dy);
+                    break;
+
                 case ResizeCorner.TopLeft:
                     newW = Math.Max(minW, _resizeStartW - dx);
                     newX = _resizeStartX + (_resizeStartW - newW);
@@ -963,7 +1192,20 @@ namespace HolmiumOS.GUI
             for (int i = 0; i < Controls.Count; i++)
             {
                 if (Controls[i] != null)
+                {
                     Controls[i].Focused = false;
+                    if (Controls[i] is TabControl tcClear)
+                    {
+                        foreach (var page in tcClear.Tabs)
+                        {
+                            foreach (var pageCtrl in page.Controls)
+                            {
+                                if (pageCtrl != null)
+                                    pageCtrl.Focused = false;
+                            }
+                        }
+                    }
+                }
             }
 
             int count = Controls.Count;
@@ -1005,8 +1247,49 @@ namespace HolmiumOS.GUI
                         return;
                     }
 
+                    if (c is TabControl tabControl)
+                    {
+                        int ox = tabControl.X, oy = tabControl.Y;
+                        tabControl.X = absX;
+                        tabControl.Y = absY;
+                        tabControl.Click();
+
+                        TabPage? activePage = tabControl.SelectedTab;
+                        int bodyAbsY = absY + TabControl.TabHeaderHeight;
+
+                        if (activePage != null && my >= bodyAbsY)
+                        {
+                            for (int j = activePage.Controls.Count - 1; j >= 0; j--)
+                            {
+                                var pc = activePage.Controls[j];
+                                if (pc == null || !pc.Visible) continue;
+
+                                int pAbsX = absX + pc.X;
+                                int pAbsY = bodyAbsY + pc.Y;
+
+                                if (mx >= pAbsX && mx <= pAbsX + pc.Width && my >= pAbsY && my <= pAbsY + pc.Height)
+                                {
+                                    pc.Focused = true;
+
+                                    if (pc is ListBox pageListBox)
+                                        pageListBox.HandleAbsoluteClick(mx, my, pAbsX, pAbsY);
+                                    else if (pc is RichTextBox pageRtb)
+                                        pageRtb.Click();
+                                    else
+                                        pc.Click();
+
+                                    break;
+                                }
+                            }
+                        }
+
+                        tabControl.X = ox;
+                        tabControl.Y = oy;
+                        return;
+                    }
+
                     if (c is RichTextBox richTextBox)
-                        richTextBox.MouseClick(mx, my);
+                        richTextBox.Click();
                     else
                         c.Click();
 

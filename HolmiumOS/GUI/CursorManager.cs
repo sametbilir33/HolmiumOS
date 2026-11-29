@@ -66,27 +66,27 @@ namespace HolmiumOS.GUI
         }
 
         private static Png? LoadPng(string path)
-{
-    try
-    {
-        if (!File.Exists(path))
-            return null;
+        {
+            try
+            {
+                if (!File.Exists(path))
+                    return null;
 
-        using FileStream stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read
-        );
+                using FileStream stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read
+                );
 
-        return new Png(stream);
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine("Cursor hatasi: " + ex);
-        return null;
-    }
-}
+                return new Png(stream);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Cursor hatasi: " + ex);
+                return null;
+            }
+        }
 
         private static int Clamp(int value, int min, int max)
         {
