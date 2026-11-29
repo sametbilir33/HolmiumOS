@@ -29,6 +29,13 @@ namespace HolmiumOS.GUI.Controls
 
         public abstract void Draw(Canvas canvas);
         public abstract void Click();
+        // Controls receive screen-relative coordinates while a window is processing input.
+        // This keeps hover feedback consistent without each control duplicating hit testing.
+        public virtual void UpdateInput(int mouseX, int mouseY, bool leftDown)
+        {
+            Hovered = Contains(mouseX, mouseY);
+            Pressed = Hovered && leftDown;
+        }
         public virtual bool Contains(int mouseX, int mouseY)
         {
             return mouseX >= X &&

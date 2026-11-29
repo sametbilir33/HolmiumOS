@@ -22,6 +22,7 @@ namespace HolmiumOS.GUI
             public int Width { get; set; } = 100;
             public int Height { get; set; } = 100;
             public bool Selected { get; set; }
+            public bool Hovered { get; set; }
         }
 
         private class DesktopMenuItem
@@ -50,6 +51,7 @@ namespace HolmiumOS.GUI
         private static int contextMenuX;
         private static int contextMenuY;
         private static int hoveredMenuItem = -1;
+        private static DesktopIcon? hoveredIcon = null;
 
         private static bool isSelecting = false;
         private static int selectionStartX;
@@ -89,6 +91,7 @@ namespace HolmiumOS.GUI
         private static readonly Color SelectionBoxBorder = Color.FromArgb(96, 205, 255);
         private static readonly Color IconSelectionFill = Color.FromArgb(65, 53, 132, 228);
         private static readonly Color IconSelectionBorder = Color.FromArgb(96, 205, 255);
+        private static readonly Color IconHoverFill = Color.FromArgb(42, 255, 255, 255);
 
         private static readonly Color FolderColor = Color.FromArgb(245, 196, 81);
         private static readonly Color FolderLightColor = Color.FromArgb(255, 218, 125);
@@ -492,6 +495,7 @@ namespace HolmiumOS.GUI
             }
 
             EnsureIconCaches();
+            ArrangeIcons((int)canvas.Mode.Width, (int)canvas.Mode.Height);
 
             if (isSelecting)
                 DrawSelectionBox(canvas);
@@ -507,6 +511,8 @@ namespace HolmiumOS.GUI
         {
             if (icon.Selected && _iconSelectCache != null)
                 canvas.DrawCanvas(_iconSelectCache, icon.X, icon.Y);
+            else if (icon.Hovered)
+                FillRoundedRectAA(canvas, IconHoverFill, icon.X, icon.Y, icon.Width, icon.Height, IconSelectRadius);
 
             int iconX = icon.X + 28;
             int iconY = icon.Y + 5;
@@ -576,6 +582,15 @@ namespace HolmiumOS.GUI
             int mouseY = (int)MouseManager.Y;
             bool leftPressed = MouseManager.LeftButton;
             bool rightPressed = MouseManager.RightButton;
+
+            DesktopIcon? nextHover = GetIconAt(mouseX, mouseY);
+            if (nextHover != hoveredIcon)
+            {
+                if (hoveredIcon != null) hoveredIcon.Hovered = false;
+                hoveredIcon = nextHover;
+                if (hoveredIcon != null) hoveredIcon.Hovered = true;
+                Init.MarkSceneDirty();
+            }
 
             foreach (var window in WindowManager.GetWindows())
             {
@@ -786,7 +801,8 @@ namespace HolmiumOS.GUI
             {
                 contextMenu.Add(new DesktopMenuItem { Text = "Yeni Klasör", Y = 0 });
                 contextMenu.Add(new DesktopMenuItem { Text = "Yeni Dosya", Y = ContextMenuItemHeight });
-                contextMenu.Add(new DesktopMenuItem { Text = "Yenile", Y = ContextMenuItemHeight * 2 });
+                contextMenu.Add(new DesktopMenuItem { Text = "Arka Planı Değiştir", Y = ContextMenuItemHeight * 2 });
+                contextMenu.Add(new DesktopMenuItem { Text = "Yenile", Y = ContextMenuItemHeight * 3 });
             }
 
             contextMenuX = x;
@@ -956,8 +972,25 @@ namespace HolmiumOS.GUI
             {
                 RefreshIcons();
             }
+            else if (action == "Arka Planı Değiştir")
+            {
+                AppManager.Run(new DesktopBackground());
+            }
 
             contextIcon = null;
+        }
+
+        private static void ArrangeIcons(int screenWidth, int screenHeight)
+        {
+            int usableWidth = Math.Max(IconWidth, screenWidth - IconStartX * 2);
+            int columns = Math.Min(MaxColumns, Math.Max(1, usableWidth / IconWidth));
+            int spacingX = columns > 1 ? Math.Max(IconWidth, (usableWidth - IconWidth) / (columns - 1)) : IconWidth;
+            int spacingY = Math.Max(IconHeight + 12, Math.Min(132, (Math.Max(IconHeight, screenHeight - Taskbar.Height - IconStartY - 24)) / Math.Max(1, (icons.Count + columns - 1) / columns)));
+            for (int i = 0; i < icons.Count; i++)
+            {
+                icons[i].X = IconStartX + (i % columns) * spacingX;
+                icons[i].Y = IconStartY + (i / columns) * spacingY;
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ namespace HolmiumOS.GUI.Apps
         private ListBox? _itemsList;
         private ProgressBar? _progressBar;
 
-        public Showcase() : base("UI Controls Demo")
+        public Showcase() : base("Kontrol Vitrini")
         {
         }
 
@@ -127,6 +127,47 @@ namespace HolmiumOS.GUI.Apps
                 UpdateStatus("Bildirim gonderildi");
             };
             Window.AddControl(notifyBtn);
+
+            // 8. Yeni görsel kontroller
+            y += 44;
+            Window.AddControl(new Separator(leftX, y, 444));
+            y += 14;
+
+            var slider = new Slider(leftX, y, 190);
+            slider.Value = 65;
+            slider.OnValueChanged = value => UpdateStatus($"Slider: {value}");
+            Window.AddControl(slider);
+
+            var datePicker = new DatePicker(rightX, y, 140);
+            datePicker.OnValueChanged = value => UpdateStatus($"Tarih: {value.Day:D2}.{value.Month:D2}");
+            Window.AddControl(datePicker);
+
+            y += 42;
+            var colorPicker = new ColorPicker(leftX, y, 120);
+            colorPicker.OnColorChanged = color => UpdateStatus("Renk seçildi");
+            Window.AddControl(colorPicker);
+            Window.AddControl(new ToolTip("Tıklayarak renkleri değiştir", leftX + 132, y));
+
+            y += 45;
+            var tree = new TreeView(leftX, y, 190, 112);
+            tree.AddNode("Proje");
+            tree.AddNode("GUI", 1);
+            tree.AddNode("Controls", 1);
+            tree.AddNode("Resources", 1);
+            tree.OnSelectedIndexChanged = (index, node) => UpdateStatus($"Ağaç: {node.Text}");
+            Window.AddControl(tree);
+
+            var grid = new DataGrid(rightX, y, 210, 112);
+            grid.Columns.Add("Kontrol");
+            grid.Columns.Add("Durum");
+            grid.AddRow("Slider", "Hazır");
+            grid.AddRow("DataGrid", "Hazır");
+            grid.AddRow("DatePicker", "Hazır");
+            grid.OnSelectedRowChanged = row => UpdateStatus($"Tablo satırı: {row + 1}");
+            Window.AddControl(grid);
+
+            y += 124;
+            Window.AddControl(new StatusBar("8 yeni kontrol Showcase içinde etkin", leftX, y, 444));
 
             Window.UpdateSize();
         }

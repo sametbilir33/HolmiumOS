@@ -1,142 +1,174 @@
-﻿
-using System;
+﻿using System;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Storage;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
 {
-    public class About : AppBase
-    {
-        private const int LeftX = 20;
-        private const int LineHeight = 30;
-        private const int SectionSpacing = 12;
+	public class About : AppBase
+	{
+		private const int TabX = 12;
+		private const int TabY = 12;
+		private const int TabWidth = 496;
+		private const int TabHeight = 430;
 
-        private int currentY;
+		private const int PaddingX = 14;
+		private const int LineHeight = 22;
 
-        public About() : base("Hakkında")
-        {
-        }
+		private TabControl? _tabs;
 
-        public override void Load()
-        {
-            if (Window != null)
-                Window.Title = "HolmiumOS Hakkında";
+		public About() : base("Hakkında")
+		{
+		}
 
-            currentY = 20;
+		public override void Load()
+		{
+			if (Window == null)
+				return;
 
-            AddSectionTitle("HolmiumOS", "Sistem bilgileri");
-            AddLine("Runtime", Environment.Version.ToString());
-            AddLine("Architecture", Environment.Is64BitProcess ? "64-bit" : "32-bit");
+			Window.Title = "HolmiumOS Hakkında";
 
-            currentY += SectionSpacing;
+			_tabs = new TabControl(TabX, TabY, TabWidth, TabHeight);
+			_tabs.SelectedIndexChanged = _ => Init.MarkSceneDirty();
 
-            AddSectionTitle("Graphics", "Görüntü sistemi");
-            AddGraphicsInfo();
+			BuildSystemTab(_tabs.AddTab("Sistem", showCloseButton: false));
+			BuildFeaturesTab(_tabs.AddTab("Ozellikler", showCloseButton: false));
+			BuildGraphicsTab(_tabs.AddTab("Grafik", showCloseButton: false));
+			BuildStorageTab(_tabs.AddTab("Depolama", showCloseButton: false));
 
-            currentY += SectionSpacing;
+			_tabs.SelectedIndex = 0;
+			_tabs.SyncTabVisibility();
 
-            AddSectionTitle("Storage", "Depolama aygıtları");
-            AddStorageInfo();
-        }
+			Window.AddControl(_tabs);
+			Window.UpdateSize();
+			Init.MarkSceneDirty();
+		}
 
-        private void AddSectionTitle(string title, string subtitle)
-        {
-            Add(new Label(title, LeftX, currentY));
-            currentY += LineHeight;
+		private void BuildSystemTab(TabPage page)
+		{
+			int y = 14;
+			AddLine(page, ref y, "Sistem", "HolmiumOS");
+			AddLine(page, ref y, "Cati", "Cosmos (gen3 / NativeAOT)");
+			AddLine(page, ref y, "Lisans", "BSD-3-Clause");
+			AddLine(page, ref y, "Web", "gocosmos.org / cosmosos.github.io");
+			AddLine(page, ref y, ".NET Runtime", Environment.Version.ToString());
+			AddLine(page, ref y, "Mimari", Environment.Is64BitProcess ? "64-bit" : "32-bit");
+		}
 
-            Add(new Label(subtitle, LeftX, currentY));
-            currentY += LineHeight + 4;
-        }
+		private void BuildFeaturesTab(TabPage page)
+		{
+			int y = 14;
+			AddFeatureSwitch(page, ref y, "BootConsole", "Cosmos.Kernel.Core.BootConsole.Enabled");
+			AddFeatureSwitch(page, ref y, "Interrupts", "Cosmos.Kernel.HAL.Interrupts.Enabled");
+			AddFeatureSwitch(page, ref y, "UART", "Cosmos.Kernel.HAL.UART.Enabled");
+			AddFeatureSwitch(page, ref y, "PCI", "Cosmos.Kernel.HAL.PCI.Enabled");
+			AddFeatureSwitch(page, ref y, "Timer", "Cosmos.Kernel.System.Timer.Enabled");
+			AddFeatureSwitch(page, ref y, "Keyboard", "Cosmos.Kernel.System.Input.Keyboard.Enabled");
+			AddFeatureSwitch(page, ref y, "Network", "Cosmos.Kernel.System.Network.Enabled");
+			AddFeatureSwitch(page, ref y, "Scheduler", "Cosmos.Kernel.Core.Scheduler.Enabled");
+			AddFeatureSwitch(page, ref y, "Graphics", "Cosmos.Kernel.System.Graphics.Enabled");
+			AddFeatureSwitch(page, ref y, "Mouse", "Cosmos.Kernel.System.Input.Mouse.Enabled");
+			AddFeatureSwitch(page, ref y, "Storage", "Cosmos.Kernel.System.Storage.Enabled");
+			AddFeatureSwitch(page, ref y, "Fat", "Cosmos.Kernel.System.Filesystems.Fat.Enabled");
+			AddFeatureSwitch(page, ref y, "Usb", "Cosmos.Kernel.HAL.Usb.Enabled");
+			AddFeatureSwitch(page, ref y, "Audio", "Cosmos.Kernel.System.Audio.Enabled");
+			AddFeatureSwitch(page, ref y, "FinalizerThread", "Cosmos.Kernel.Core.FinalizerThread.Enabled");
+		}
 
-        private void AddLine(string name, string value)
-        {
-            Add(new Label(name + ": " + value, LeftX, currentY));
-            currentY += LineHeight;
-        }
+		private void BuildGraphicsTab(TabPage page)
+		{
+			int y = 14;
 
-        private void AddGraphicsInfo()
-        {
-            try
-            {
-                Canvas canvas = Init.canvas;
+			try
+			{
+				Canvas canvas = Init.canvas;
+				if (canvas == null)
+				{
+					AddLine(page, ref y, "Durum", "Canvas bulunamadi");
+					return;
+				}
 
-                if (canvas == null)
-                    return;
+				AddLine(page, ref y, "Cozunurluk", (int)canvas.Mode.Width + " x " + (int)canvas.Mode.Height);
+				AddLine(page, ref y, "Renk derinligi", (int)canvas.Mode.ColorDepth + " bit");
+				AddLine(page, ref y, "Yenileme hizi", canvas.RefreshRate + " Hz");
 
-                AddLine("Resolution", (int)canvas.Mode.Width + " x " + (int)canvas.Mode.Height);
-                AddLine("Color depth", (int)canvas.Mode.ColorDepth + " bit");
-                AddLine("Refresh rate", canvas.RefreshRate + " Hz");
+				if (!string.IsNullOrWhiteSpace(canvas.Name))
+					AddLine(page, ref y, "Canvas", canvas.Name);
 
-                if (!string.IsNullOrWhiteSpace(canvas.Name))
-                    AddLine("Canvas", canvas.Name);
+				if (canvas.AvailableModes != null)
+					AddLine(page, ref y, "Desteklenen mod", canvas.AvailableModes.Count.ToString());
+			}
+			catch
+			{
+				AddLine(page, ref y, "Durum", "Grafik bilgisi alinamadi");
+			}
+		}
 
-                if (canvas.AvailableModes != null)
-                    AddLine("Available modes", canvas.AvailableModes.Count.ToString());
-            }
-            catch
-            {
-                // Grafik bilgileri alınamazsa gösterme.
-            }
-        }
+		private void BuildStorageTab(TabPage page)
+		{
+			int y = 14;
 
-        private void AddStorageInfo()
-        {
-            try
-            {
-                AddLine("Devices", StorageManager.DeviceCount.ToString());
-                AddLine("Partitions", StorageManager.Partitions.Count.ToString());
+			try
+			{
+				AddLine(page, ref y, "Aygit sayisi", StorageManager.DeviceCount.ToString());
+				AddLine(page, ref y, "Bolum sayisi", StorageManager.Partitions.Count.ToString());
 
-                for (int i = 0; i < StorageManager.Devices.Count; i++)
-                {
-                    var device = StorageManager.Devices[i];
+				for (int i = 0; i < StorageManager.Devices.Count; i++)
+				{
+					var device = StorageManager.Devices[i];
+					if (device == null)
+						continue;
 
-                    if (device == null)
-                        continue;
+					string name = string.IsNullOrWhiteSpace(device.Name) ? "Device " + i : device.Name;
+					ulong totalBytes = (ulong)device.BlockCount * device.BlockSize;
 
-                    string name = string.IsNullOrWhiteSpace(device.Name) ? "Device " + i : device.Name;
-                    ulong totalBytes = (ulong)device.BlockCount * device.BlockSize;
+					AddLine(page, ref y, name, FormatBytes(totalBytes));
+					AddLine(page, ref y, "Blok bilgisi", device.BlockCount + " x " + device.BlockSize + " B");
+				}
+			}
+			catch
+			{
+				AddLine(page, ref y, "Durum", "Depolama bilgisi alinamadi");
+			}
+		}
 
-                    AddLine(name, FormatBytes(totalBytes));
-                    AddLine("Block count", device.BlockCount + " x " + device.BlockSize + " B");
-                }
-            }
-            catch
-            {
-                // Depolama bilgileri alınamazsa gösterme.
-            }
-        }
+		private static void AddLine(TabPage page, ref int y, string name, string value)
+		{
+			page.AddControl(new Label(name + ": " + value, PaddingX, y));
+			y += LineHeight;
+		}
 
-        private static string FormatBytes(ulong bytes)
-        {
-            const ulong KB = 1024UL;
-            const ulong MB = KB * 1024UL;
-            const ulong GB = MB * 1024UL;
-            const ulong TB = GB * 1024UL;
+		private static void AddFeatureSwitch(TabPage page, ref int y, string label, string switchName)
+		{
+			bool enabled = AppContext.TryGetSwitch(switchName, out bool val) ? val : true;
+			AddLine(page, ref y, label, enabled ? "Aktif" : "Kapali");
+		}
 
-            if (bytes >= TB)
-                return (bytes / TB) + " TB";
+		private static string FormatBytes(ulong bytes)
+		{
+			const ulong KB = 1024UL;
+			const ulong MB = KB * 1024UL;
+			const ulong GB = MB * 1024UL;
+			const ulong TB = GB * 1024UL;
 
-            if (bytes >= GB)
-                return (bytes / GB) + " GB";
+			if (bytes >= TB)
+				return (bytes / TB) + " TB";
 
-            if (bytes >= MB)
-                return (bytes / MB) + " MB";
+			if (bytes >= GB)
+				return (bytes / GB) + " GB";
 
-            if (bytes >= KB)
-                return (bytes / KB) + " KB";
+			if (bytes >= MB)
+				return (bytes / MB) + " MB";
 
-            return bytes + " B";
-        }
+			if (bytes >= KB)
+				return (bytes / KB) + " KB";
 
-        private void Add(Control control)
-        {
-            if (Window != null)
-                Window.AddControl(control);
-        }
+			return bytes + " B";
+		}
 
-        public override void Close()
-        {
-        }
-    }
+		public override void Close()
+		{
+			_tabs = null;
+		}
+	}
 }

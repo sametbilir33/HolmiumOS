@@ -19,7 +19,7 @@ namespace HolmiumOS.GUI.Apps
         private Label? _summaryMinimizedLabel;
         private ListBox? _windowStateList;
 
-        public TaskManager() : base("Gorev Yoneticisi")
+        public TaskManager() : base("Görev Yöneticisi")
         {
         }
 
@@ -28,7 +28,7 @@ namespace HolmiumOS.GUI.Apps
             if (Window == null)
                 return;
 
-            Window.Title = "Gorev Yoneticisi";
+            Window.Title = "Görev Yöneticisi";
             BuildInterface();
             RefreshTaskList();
             Init.MarkSceneDirty();

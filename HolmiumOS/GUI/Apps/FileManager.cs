@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Shell;
 
@@ -11,12 +10,12 @@ namespace HolmiumOS.GUI.Apps
         private Button? btnBack;
         private TextBox? txtPath;
         private Button? btnGo;
-        private Button? btnRefresh;
-        private Button? btnNewFolder;
-        private Button? btnNewFile;
         private Button? btnOpen;
-        private Button? btnDelete;
+        private Button? btnRefresh;
         private Label? lblStatus;
+        private Label? lblPlacesTitle;
+        private Label? lblFilesTitle;
+        private ListBox? lstPlaces;
         private ListBox? lstFiles;
 
         private string currentPath = "/";
@@ -29,14 +28,20 @@ namespace HolmiumOS.GUI.Apps
 
         private readonly List<ItemEntry> currentItems = new List<ItemEntry>();
         private readonly List<ItemEntry> visibleItems = new List<ItemEntry>();
+        private readonly List<string> placePaths = new List<string>();
 
-        private const int BarY = 10;
-        private const int BarHeight = 44;
+        private const int BarY = 8;
+        private const int BarHeight = 34;
 
-        private const int ListX = 10;
-        private const int ListY = 64;
-        private const int ListWidth = 680;
-        private const int ListHeight = 350;
+        private const int PlacesX = 10;
+        private const int PlacesY = 50;
+        private const int PlacesWidth = 175;
+        private const int PlacesHeight = 352;
+
+        private const int FilesX = 195;
+        private const int FilesY = 50;
+        private const int FilesWidth = 495;
+        private const int FilesHeight = 352;
 
         private Action? fsChangedHandler;
 
@@ -59,51 +64,84 @@ namespace HolmiumOS.GUI.Apps
                 Window.Title = "Dosyalar";
                 InitUserPath();
 
-                btnBack = new Button("<", 10, BarY, 36, BarHeight);
+                // Üst MenuBar
+                var menuBar = new MenuBar(0, 0, 700, 26);
+
+                var dosyaMenu = new MenuItem("Dosya");
+                dosyaMenu.Add(new MenuItem("Yeni Klasor", CreateNewFolder));
+                dosyaMenu.Add(new MenuItem("Yeni Dosya", CreateNewFile));
+                dosyaMenu.Add(new MenuItem("Ac", OpenSelectedItem));
+                dosyaMenu.Add(new MenuItem("Sil", DeleteSelectedItem));
+                dosyaMenu.Add(MenuItem.Separator());
+                dosyaMenu.Add(new MenuItem("Kapat", () => AppManager.Close(this)));
+
+                var gorunumMenu = new MenuItem("Gorunum");
+                gorunumMenu.Add(new MenuItem("Yenile", () =>
+                {
+                    scrollOffset = 0;
+                    LoadDirectory(currentPath);
+                }));
+                gorunumMenu.Add(new MenuItem("Kok Dizin (/)", () =>
+                {
+                    scrollOffset = 0;
+                    LoadDirectory("/");
+                }));
+                gorunumMenu.Add(new MenuItem("Ev Klasoru", NavigateToHome));
+
+                var gezintiMenu = new MenuItem("Gezinti");
+                gezintiMenu.Add(new MenuItem("Geri", DoNavigateBack));
+                gezintiMenu.Add(new MenuItem("Yola Git...", PromptNavigatePath));
+
+                menuBar.AddMenu(dosyaMenu);
+                menuBar.AddMenu(gorunumMenu);
+                menuBar.AddMenu(gezintiMenu);
+                Window.SetMenuBar(menuBar);
+
+                // Sade Araç Çubuğu
+                btnBack = new Button("<", 10, BarY, 34, BarHeight);
                 btnBack.ClickAction = DoNavigateBack;
 
-                txtPath = new TextBox(50, BarY, 214, BarHeight);
+                txtPath = new TextBox(48, BarY, 446, BarHeight);
                 txtPath.Text = currentPath;
                 txtPath.MaxLength = 120;
 
-                btnGo = new Button("Git", 268, BarY, 44, BarHeight);
+                btnGo = new Button("Git", 498, BarY, 54, BarHeight);
                 btnGo.ClickAction = NavigateToTypedPath;
 
-                btnOpen = new Button("Ac", 316, BarY, 52, BarHeight);
+                btnOpen = new Button("Ac", 556, BarY, 54, BarHeight);
                 btnOpen.ClickAction = OpenSelectedItem;
 
-                btnNewFolder = new Button("+ Klasor", 372, BarY, 94, BarHeight);
-                btnNewFolder.ClickAction = CreateNewFolder;
+                btnRefresh = new Button("Yenile", 614, BarY, 76, BarHeight);
+                btnRefresh.ClickAction = () =>
+                {
+                    scrollOffset = 0;
+                    LoadDirectory(currentPath);
+                };
 
-                btnNewFile = new Button("+ Dosya", 470, BarY, 84, BarHeight);
-                btnNewFile.ClickAction = CreateNewFile;
-
-                btnDelete = new Button("x", 558, BarY, 38, BarHeight);
-                btnDelete.ClickAction = DeleteSelectedItem;
-
-                btnRefresh = new Button("R", 600, BarY, 44, BarHeight);
-                btnRefresh.ClickAction = () => LoadDirectory(currentPath);
-
-                Button btnPathBox = new Button("Yol", 648, BarY, 42, BarHeight);
-                btnPathBox.ClickAction = PromptNavigatePath;
-
-                lblStatus = new Label("Hazir", 12, ListY + ListHeight + 12);
+                lblPlacesTitle = new Label("Diskler ve Konumlar", PlacesX + 2, PlacesY - 2);
+                lblFilesTitle = new Label("Klasor Icerigi", FilesX + 2, FilesY - 2);
+                lblStatus = new Label("Hazir", 12, FilesY + FilesHeight + 10);
 
                 Window.AddControl(btnBack);
                 Window.AddControl(txtPath);
                 Window.AddControl(btnGo);
                 Window.AddControl(btnOpen);
-                Window.AddControl(btnNewFolder);
-                Window.AddControl(btnNewFile);
-                Window.AddControl(btnDelete);
                 Window.AddControl(btnRefresh);
-                Window.AddControl(btnPathBox);
+                Window.AddControl(lblPlacesTitle);
+                Window.AddControl(lblFilesTitle);
                 Window.AddControl(lblStatus);
 
-                fsChangedHandler = () => LoadDirectory(currentPath);
+                BuildPlacesSidebar();
+
+                fsChangedHandler = () =>
+                {
+                    BuildPlacesSidebar();
+                    LoadDirectory(currentPath);
+                };
                 FileSystemManager.Subscribe(fsChangedHandler);
 
                 LoadDirectory(currentPath);
+                Window.UpdateSize();
                 Init.MarkSceneDirty();
             }
             catch
@@ -154,6 +192,23 @@ namespace HolmiumOS.GUI.Apps
             currentPath = FileSystemManager.ResolvePath(currentPath);
         }
 
+        private void NavigateToHome()
+        {
+            if (UserManager.IsLoggedIn && !string.IsNullOrEmpty(UserManager.HomeDirectory))
+            {
+                string home = FileSystemManager.ResolvePath(UserManager.HomeDirectory);
+                if (FileSystemManager.DirectoryExists(home))
+                {
+                    scrollOffset = 0;
+                    LoadDirectory(home);
+                    return;
+                }
+            }
+
+            scrollOffset = 0;
+            LoadDirectory("/");
+        }
+
         private void NavigateToTypedPath()
         {
             string target = txtPath?.Text ?? "/";
@@ -202,6 +257,77 @@ namespace HolmiumOS.GUI.Apps
             ));
         }
 
+        /// <summary>
+        /// Sol panel: Sadece sabit konumları (Home ve / altındaki dizinler) listeler.
+        /// </summary>
+        private void BuildPlacesSidebar()
+        {
+            if (Window == null)
+                return;
+
+            if (lstPlaces != null)
+            {
+                Window.Controls.Remove(lstPlaces);
+                lstPlaces = null;
+            }
+
+            placePaths.Clear();
+            lstPlaces = new ListBox(PlacesX, PlacesY + 20, PlacesWidth, PlacesHeight - 20);
+
+            if (UserManager.IsLoggedIn && !string.IsNullOrEmpty(UserManager.HomeDirectory))
+            {
+                string home = FileSystemManager.ResolvePath(UserManager.HomeDirectory);
+                if (FileSystemManager.DirectoryExists(home))
+                {
+                    lstPlaces.AddItem("[HOME] " + Shorten(ExtractName(home), 13));
+                    placePaths.Add(home);
+                }
+            }
+
+            lstPlaces.AddItem("[DISK] / (Kok)");
+            placePaths.Add("/");
+
+            try
+            {
+                string[]? rootDirs = FileSystemManager.GetDirectories("/");
+                if (rootDirs != null)
+                {
+                    for (int i = 0; i < rootDirs.Length; i++)
+                    {
+                        string dir = rootDirs[i];
+                        if (string.IsNullOrEmpty(dir))
+                            continue;
+
+                        string resolved = FileSystemManager.ResolvePath(dir);
+                        if (resolved == "/")
+                            continue;
+
+                        string name = ExtractName(resolved);
+                        lstPlaces.AddItem("[DISK] " + Shorten(name, 13));
+                        placePaths.Add(resolved);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            lstPlaces.OnSelectedIndexChanged = (idx, _) =>
+            {
+                if (idx < 0 || idx >= placePaths.Count)
+                    return;
+
+                string target = placePaths[idx];
+                if (!string.IsNullOrEmpty(target) && FileSystemManager.DirectoryExists(target))
+                {
+                    scrollOffset = 0;
+                    LoadDirectory(target);
+                }
+            };
+
+            Window.AddControl(lstPlaces);
+        }
+
         private void LoadDirectory(string path)
         {
             currentPath = FileSystemManager.ResolvePath(path);
@@ -212,13 +338,16 @@ namespace HolmiumOS.GUI.Apps
             if (txtPath != null)
                 txtPath.Text = currentPath;
 
+            if (lblFilesTitle != null)
+                lblFilesTitle.Text = "Klasor: " + Shorten(currentPath, 42);
+
             if (lstFiles != null && Window != null)
             {
                 Window.Controls.Remove(lstFiles);
                 lstFiles = null;
             }
 
-            lstFiles = new ListBox(ListX, ListY, ListWidth, ListHeight);
+            lstFiles = new ListBox(FilesX, FilesY + 20, FilesWidth, FilesHeight - 20);
             currentItems.Clear();
             visibleItems.Clear();
 
@@ -227,7 +356,7 @@ namespace HolmiumOS.GUI.Apps
                 if (!PermissionManager.CanRead(currentPath))
                 {
                     SetStatus("Bu klasore erisim izniniz yok.");
-                    AttachListBoxToWindow();
+                    AttachFilesListBox();
                     Init.MarkSceneDirty();
                     ShowAlert("Erisim Reddedildi", "Bu klasoru okuma izniniz yok.");
                     return;
@@ -276,8 +405,8 @@ namespace HolmiumOS.GUI.Apps
             {
                 ItemEntry entry = currentItems[i];
                 string cleanName = ExtractName(entry.Path);
-                string tag = entry.IsDirectory ? "[D]" : "[F]";
-                lstFiles.AddItem($"{tag}  {Shorten(cleanName, 58)}");
+                string tag = entry.IsDirectory ? "[KLS]" : "[DSY]";
+                lstFiles.AddItem($"{tag}  {Shorten(cleanName, 44)}");
                 visibleItems.Add(entry);
             }
 
@@ -308,7 +437,7 @@ namespace HolmiumOS.GUI.Apps
                 Init.MarkSceneDirty();
             };
 
-            AttachListBoxToWindow();
+            AttachFilesListBox();
             Init.MarkSceneDirty();
         }
 
@@ -352,7 +481,7 @@ namespace HolmiumOS.GUI.Apps
                     return;
                 }
 
-                string suggestedName = GetUniqueName("YeniKlasor", "", isDirectory: true);
+                string suggestedName = GetUniqueName("YeniKlasor", "");
 
                 AppManager.Run(new MessageBox(
                     title: "Yeni Klasor",
@@ -411,7 +540,7 @@ namespace HolmiumOS.GUI.Apps
                     return;
                 }
 
-                string suggestedName = GetUniqueName("yeni", ".txt", isDirectory: false);
+                string suggestedName = GetUniqueName("yeni", ".txt");
 
                 AppManager.Run(new MessageBox(
                     title: "Yeni Dosya",
@@ -525,7 +654,7 @@ namespace HolmiumOS.GUI.Apps
             return cleaned;
         }
 
-        private string GetUniqueName(string baseName, string extension, bool isDirectory)
+        private string GetUniqueName(string baseName, string extension)
         {
             string candidate = baseName + extension;
             int counter = 1;
@@ -543,7 +672,7 @@ namespace HolmiumOS.GUI.Apps
             }
         }
 
-        private void AttachListBoxToWindow()
+        private void AttachFilesListBox()
         {
             if (Window != null && lstFiles != null)
                 Window.AddControl(lstFiles);
@@ -615,6 +744,7 @@ namespace HolmiumOS.GUI.Apps
             lastClickTicks = 0;
             visibleItems.Clear();
             currentItems.Clear();
+            placePaths.Clear();
         }
     }
 }

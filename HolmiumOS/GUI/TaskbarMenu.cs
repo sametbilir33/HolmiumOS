@@ -79,13 +79,13 @@ namespace HolmiumOS.GUI
 
         private static readonly MenuItem[] Items =
         {
-            new MenuItem("About", "Sistem", LaunchAbout),
-            new MenuItem("File Manager", "Sistem", LaunchFileManager),
-            new MenuItem("Task Manager", "Sistem", LaunchTaskManager),
-            new MenuItem("Calculator", "Araçlar", LaunchCalculator),
-            new MenuItem("Notepad", "Araçlar", LaunchNotepad),
+            new MenuItem("Hakkında", "Sistem", LaunchAbout),
+            new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
+            new MenuItem("Görev Yöneticisi", "Sistem", LaunchTaskManager),
+            new MenuItem("Hesap Makinesi", "Araçlar", LaunchCalculator),
+            new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
             new MenuItem("Bad Apple!!", "Eğlence", LaunchBadApple),
-            new MenuItem("Showcase", "Eğlence", LaunchShowcase)
+            new MenuItem("Kontrol Vitrini", "Eğlence", LaunchShowcase)
         };
 
         private static void LaunchAbout() => AppManager.Run<Apps.About>(70, 70);

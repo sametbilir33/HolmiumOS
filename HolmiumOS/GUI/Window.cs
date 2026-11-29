@@ -88,7 +88,7 @@ namespace HolmiumOS.GUI
 
         public List<Control> Controls { get; set; } = new List<Control>();
 
-        public const int TitleBarHeight = 34;
+        public const int TitleBarHeight = 44;
         private const int AboveTaskbarGap = 8;
         private static int TaskbarReserveHeight => Taskbar.Height + AboveTaskbarGap;
         private const int SnapThreshold = 24;
@@ -100,7 +100,7 @@ namespace HolmiumOS.GUI
 
         private const int ButtonSize = 26;
         private const int ButtonGap = 6;
-        private const int ButtonTop = 7;
+        private const int ButtonTop = 8;
 
         private const float WinRadius = 8f;
         private const float ButtonRadius = 6f;
@@ -141,7 +141,7 @@ namespace HolmiumOS.GUI
         public MenuBar? Menu { get; private set; }
         public int ContentTop => (Menu != null && Menu.Visible) ? Menu.Height + 1 : 0;
         private bool _lastMenuHot;
-        private const int AnimMs = 100;
+        private const int AnimMs = 65;
         private long _animStart = NowMs();
         private bool _closing;
         public bool IsClosing => _closing;
@@ -483,9 +483,9 @@ namespace HolmiumOS.GUI
                 }
                 else
                 {
-                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 9, buttonY + 9, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
-                    FillRoundedRectAA(_frameCache, maxFill, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f);
-                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 6, buttonY + 10, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 10, buttonY + 7, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+                    FillRoundedRectAA(_frameCache, maxFill, maxX + 6, buttonY + 11, ButtonSize - 16, ButtonSize - 16, 1.5f);
+                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 6, buttonY + 11, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
                 }
 
                 FillRoundedRectAA(_frameCache, closeFill, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
@@ -704,6 +704,17 @@ namespace HolmiumOS.GUI
 
             for (int i = 0; i < Controls.Count; i++)
             {
+                var inputControl = Controls[i];
+                if (inputControl != null && inputControl.Visible)
+                {
+                    int ox = inputControl.X, oy = inputControl.Y;
+                    inputControl.X = X + ox;
+                    inputControl.Y = Y + TitleBarHeight + ContentTop + oy;
+                    inputControl.UpdateInput(mx, my, MouseManager.LeftButton && !inputBlocked);
+                    inputControl.X = ox;
+                    inputControl.Y = oy;
+                }
+
                 if (Controls[i] is ScrollBar sb && sb.Visible)
                 {
                     int ox = sb.X, oy = sb.Y;
@@ -853,6 +864,24 @@ namespace HolmiumOS.GUI
                     cb.X = originalX;
                     cb.Y = originalY;
                 }
+            }
+
+            // Açılır seçim yüzeyleri, içerik ve diğer kontrollerden sonra çizilir.
+            // ComboBox ile aynı z-katmanında kalmaları için ayrı geçiş kullanılır.
+            for (int i = 0; i < count; i++)
+            {
+                Control? popupControl = null;
+                if (Controls[i] is ColorPicker picker && picker.IsOpen) popupControl = picker;
+                else if (Controls[i] is DatePicker datePicker && datePicker.IsOpen) popupControl = datePicker;
+                if (popupControl == null) continue;
+
+                int originalX = popupControl.X;
+                int originalY = popupControl.Y;
+                popupControl.X = X + originalX;
+                popupControl.Y = Y + TitleBarHeight + contentTop + originalY;
+                popupControl.Draw(canvas);
+                popupControl.X = originalX;
+                popupControl.Y = originalY;
             }
 
             if (Menu != null && Menu.Visible)
@@ -1227,6 +1256,42 @@ namespace HolmiumOS.GUI
                 }
             }
 
+            // Popup yüzeyleri normal kontrollerden önce tıklamayı alır.
+            for (int i = 0; i < count; i++)
+            {
+                Control? popupControl = null;
+                int popupHeight = 0;
+                int popupWidth = 0;
+                if (Controls[i] is ColorPicker picker && picker.IsOpen)
+                {
+                    popupControl = picker;
+                    popupHeight = 156;
+                    popupWidth = picker.PopupWidth;
+                }
+                else if (Controls[i] is DatePicker datePicker && datePicker.IsOpen)
+                {
+                    popupControl = datePicker;
+                    popupHeight = DatePicker.PopupHeight + 4;
+                    popupWidth = datePicker.PopupWidth;
+                }
+
+                if (popupControl == null) continue;
+
+                int popupX = X + popupControl.X;
+                int popupY = Y + TitleBarHeight + contentTop + popupControl.Y;
+                if (mx < popupX || mx > popupX + popupWidth || my < popupY || my > popupY + popupControl.Height + popupHeight)
+                    continue;
+
+                int originalX = popupControl.X;
+                int originalY = popupControl.Y;
+                popupControl.X = popupX;
+                popupControl.Y = popupY;
+                popupControl.Click();
+                popupControl.X = originalX;
+                popupControl.Y = originalY;
+                return;
+            }
+
             for (int i = count - 1; i >= 0; i--)
             {
                 var c = Controls[i];
@@ -1236,7 +1301,13 @@ namespace HolmiumOS.GUI
                 int absX = X + c.X;
                 int absY = Y + TitleBarHeight + contentTop + c.Y;
 
-                if (mx >= absX && mx <= absX + c.Width && my >= absY && my <= absY + c.Height)
+                bool containsControl = mx >= absX && mx <= absX + c.Width && my >= absY && my <= absY + c.Height;
+                if (c is ColorPicker colorPicker && colorPicker.IsOpen)
+                    containsControl = mx >= absX && mx <= absX + colorPicker.PopupWidth && my >= absY && my <= absY + c.Height + 156;
+                else if (c is DatePicker datePicker && datePicker.IsOpen)
+                    containsControl = mx >= absX && mx <= absX + datePicker.PopupWidth && my >= absY && my <= absY + c.Height + DatePicker.PopupHeight + 4;
+
+                if (containsControl)
                 {
                     c.Focused = true;
 
@@ -1245,6 +1316,18 @@ namespace HolmiumOS.GUI
                         listBox.HandleAbsoluteClick(mx, my, absX, absY);
                         c.Focused = true;
                         return;
+                    }
+
+                    if (c is CalendarControl cal)
+                    {
+                        int ox = cal.X, oy = cal.Y;
+                        cal.X = absX;
+                        cal.Y = absY;
+                        cal.RebuildCells();
+                        cal.Click();
+                        cal.X = ox;
+                        cal.Y = oy;
+                        break;
                     }
 
                     if (c is TabControl tabControl)
@@ -1290,6 +1373,26 @@ namespace HolmiumOS.GUI
 
                     if (c is RichTextBox richTextBox)
                         richTextBox.Click();
+                    else if (c is ColorPicker picker)
+                    {
+                        int originalX = picker.X;
+                        int originalY = picker.Y;
+                        picker.X = absX;
+                        picker.Y = absY;
+                        picker.Click();
+                        picker.X = originalX;
+                        picker.Y = originalY;
+                    }
+                    else if (c is DatePicker datePickerControl)
+                    {
+                        int originalX = datePickerControl.X;
+                        int originalY = datePickerControl.Y;
+                        datePickerControl.X = absX;
+                        datePickerControl.Y = absY;
+                        datePickerControl.Click();
+                        datePickerControl.X = originalX;
+                        datePickerControl.Y = originalY;
+                    }
                     else
                         c.Click();
 

@@ -1,0 +1,184 @@
+using System;
+using System.Drawing;
+using Cosmos.Kernel.System.Graphics;
+using Cosmos.Kernel.System.Input;
+
+namespace HolmiumOS.GUI.Controls
+{
+    public class ColorPicker : Control
+    {
+        private const int PopupHeight = 156;
+        private const int Padding = 10;
+        private const int SpectrumHeight = 102;
+        private const int BrightnessHeight = 12;
+
+        private float _hue = .57f;
+        private float _saturation = .67f;
+        private float _value = .94f;
+
+        public bool IsOpen { get; private set; }
+        public int PopupWidth => Math.Max(260, Width);
+        public Color SelectedColor { get; private set; }
+        public Action<Color>? OnColorChanged;
+
+        public ColorPicker(int x, int y, int width = 150) : base(x, y, width, 32)
+        {
+            UpdateSelectedColor(false);
+        }
+
+        public override bool Contains(int mouseX, int mouseY)
+        {
+            int bottom = IsOpen ? Y + Height + PopupHeight : Y + Height;
+            int right = IsOpen ? X + PopupWidth : X + Width;
+            return mouseX >= X && mouseX <= right && mouseY >= Y && mouseY <= bottom;
+        }
+
+        public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
+        {
+            base.UpdateInput(mouseX, mouseY, leftDown);
+            if (!IsOpen || !leftDown || !MouseManager.LeftButton) return;
+            UpdateFromPopupPoint(mouseX, mouseY);
+        }
+
+        public override void Click()
+        {
+            int mouseX = (int)MouseManager.X;
+            int mouseY = (int)MouseManager.Y;
+
+            if (!IsOpen)
+            {
+                IsOpen = true;
+                return;
+            }
+
+            if (UpdateFromPopupPoint(mouseX, mouseY)) return;
+
+            IsOpen = false;
+        }
+
+        public override void Draw(Canvas canvas)
+        {
+            if (!Visible) return;
+
+            ControlVisuals.Box(canvas, X, Y, Width, Height,
+                Hovered ? ControlVisuals.SurfaceHover : ControlVisuals.Surface,
+                Focused || IsOpen ? ControlVisuals.Accent : ControlVisuals.Border);
+            ControlVisuals.Box(canvas, X + 7, Y + 7, 18, 18, SelectedColor, Color.White, 4f);
+            ControlVisuals.TextAt(canvas, "Renk seç", ControlVisuals.Text, X + 35,
+                Y + (Height - ControlVisuals.TextHeight()) / 2);
+            DrawChevron(canvas, X + Width - 17, Y + Height / 2, IsOpen);
+
+            if (!IsOpen) return;
+
+            int popupY = Y + Height + 4;
+            int popupWidth = PopupWidth;
+            ControlVisuals.Box(canvas, X, popupY, popupWidth, PopupHeight,
+                ControlVisuals.Surface, ControlVisuals.Border, 8f);
+            DrawSpectrum(canvas, X + Padding, popupY + Padding, popupWidth - Padding * 2, SpectrumHeight);
+            DrawBrightness(canvas, X + Padding, popupY + Padding + SpectrumHeight + 12,
+                popupWidth - Padding * 2, BrightnessHeight);
+        }
+
+        private void DrawSpectrum(Canvas canvas, int x, int y, int width, int height)
+        {
+            for (int py = 0; py < height; py++)
+            {
+                float saturation = 1f - py / (float)Math.Max(1, height - 1);
+                for (int px = 0; px < width; px++)
+                {
+                    float hue = px / (float)Math.Max(1, width - 1);
+                    if (IsRoundedPixel(px, py, width, height, 6f))
+                        canvas.DrawPoint(FromHsv(hue, saturation, 1f), x + px, y + py);
+                }
+            }
+
+            int selectorX = x + (int)(_hue * (width - 1));
+            int selectorY = y + (int)((1f - _saturation) * (height - 1));
+            ControlVisuals.DrawRoundedOutlineAA(canvas, Color.White, selectorX - 4, selectorY - 4, 9, 9, 4f);
+        }
+
+        private void DrawBrightness(Canvas canvas, int x, int y, int width, int height)
+        {
+            for (int px = 0; px < width; px++)
+            {
+                Color color = FromHsv(_hue, _saturation, px / (float)Math.Max(1, width - 1));
+                for (int py = 0; py < height; py++)
+                {
+                    if (IsRoundedPixel(px, py, width, height, 5f))
+                        canvas.DrawPoint(color, x + px, y + py);
+                }
+            }
+
+            ControlVisuals.DrawRoundedOutlineAA(canvas, ControlVisuals.Border, x, y, width, height, 4f);
+            int markerX = x + (int)(_value * (width - 1));
+            canvas.DrawLine(Color.White, markerX, y - 2, markerX, y + height + 1);
+        }
+
+        private void UpdateSelectedColor(bool notify)
+        {
+            SelectedColor = FromHsv(_hue, _saturation, _value);
+            if (notify) OnColorChanged?.Invoke(SelectedColor);
+        }
+
+        private bool UpdateFromPopupPoint(int mouseX, int mouseY)
+        {
+            int spectrumX = X + Padding;
+            int spectrumY = Y + Height + Padding + 4;
+            int spectrumWidth = PopupWidth - Padding * 2;
+            if (mouseY >= spectrumY && mouseY < spectrumY + SpectrumHeight)
+            {
+                _hue = Clamp((mouseX - spectrumX) / (float)Math.Max(1, spectrumWidth - 1));
+                _saturation = 1f - Clamp((mouseY - spectrumY) / (float)Math.Max(1, SpectrumHeight - 1));
+                UpdateSelectedColor(true);
+                return true;
+            }
+
+            int brightnessY = spectrumY + SpectrumHeight + 12;
+            if (mouseY >= brightnessY && mouseY < brightnessY + BrightnessHeight)
+            {
+                _value = Clamp((mouseX - spectrumX) / (float)Math.Max(1, spectrumWidth - 1));
+                UpdateSelectedColor(true);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsRoundedPixel(int x, int y, int width, int height, float radius)
+        {
+            float cx = x < radius ? radius : (x >= width - radius ? width - radius - 1 : x);
+            float cy = y < radius ? radius : (y >= height - radius ? height - radius - 1 : y);
+            float dx = x - cx;
+            float dy = y - cy;
+            return dx * dx + dy * dy <= radius * radius;
+        }
+
+        private static float Clamp(float value) => Math.Max(0f, Math.Min(1f, value));
+
+        private static Color FromHsv(float hue, float saturation, float value)
+        {
+            float h = (hue - (float)Math.Floor(hue)) * 6f;
+            int segment = (int)h;
+            float fraction = h - segment;
+            float p = value * (1f - saturation);
+            float q = value * (1f - fraction * saturation);
+            float t = value * (1f - (1f - fraction) * saturation);
+            float red = value, green = t, blue = p;
+
+            if (segment == 1) { red = q; green = value; blue = p; }
+            else if (segment == 2) { red = p; green = value; blue = t; }
+            else if (segment == 3) { red = p; green = q; blue = value; }
+            else if (segment == 4) { red = t; green = p; blue = value; }
+            else if (segment == 5) { red = value; green = p; blue = q; }
+
+            return Color.FromArgb(255, (int)(red * 255), (int)(green * 255), (int)(blue * 255));
+        }
+
+        private static void DrawChevron(Canvas canvas, int x, int y, bool up)
+        {
+            int direction = up ? -1 : 1;
+            canvas.DrawLine(ControlVisuals.Muted, x - 4, y - direction, x, y + direction * 3);
+            canvas.DrawLine(ControlVisuals.Muted, x, y + direction * 3, x + 4, y - direction);
+        }
+    }
+}

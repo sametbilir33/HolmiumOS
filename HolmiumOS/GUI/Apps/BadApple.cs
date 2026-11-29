@@ -9,7 +9,7 @@ namespace HolmiumOS.GUI.Apps
     public class BadApple : AppBase
     {
         public BadApple()
-            : base("Bad Apple!! Player")
+            : base("Bad Apple!! Oynatıcı")
         {
         }
 

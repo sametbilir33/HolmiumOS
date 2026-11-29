@@ -12,6 +12,8 @@ namespace HolmiumOS.GUI
         public static Canvas canvas = null!;
 
         private static Png? wallpaper;
+        private static bool _useCustomDesktopBackground;
+        private static System.Drawing.Color _desktopBackground = System.Drawing.Color.FromArgb(20, 20, 24);
         private static Canvas? _sceneCache;
         private static bool _sceneDirty = true;
 
@@ -20,12 +22,20 @@ namespace HolmiumOS.GUI
         private static bool _lastLeftBtn = false;
         private static bool _lastRightBtn = false;
         private static bool _lastLoggedIn = false;
+        private static int _lastSecond = -1;
 
         public static bool isGuiLoopRunning = true;
 
         public static void MarkSceneDirty()
         {
             _sceneDirty = true;
+        }
+
+        public static void SetDesktopBackground(System.Drawing.Color color)
+        {
+            _desktopBackground = color;
+            _useCustomDesktopBackground = true;
+            MarkSceneDirty();
         }
 
         public static void Start(bool isLiveMode)
@@ -53,6 +63,7 @@ namespace HolmiumOS.GUI
             }
 
             _lastLoggedIn = UserManager.IsLoggedIn;
+            _lastSecond = DateTime.Now.Second;
 
             while (isGuiLoopRunning)
             {
@@ -64,7 +75,6 @@ namespace HolmiumOS.GUI
                 }
 
                 bool isLoginAppOpen = CheckIfLoginIsOpen();
-
                 if (!isLoggedIn && !isLoginAppOpen)
                 {
                     AppManager.Run<Login>(60, 60);
@@ -76,14 +86,26 @@ namespace HolmiumOS.GUI
                 bool leftBtn = MouseManager.LeftButton;
                 bool rightBtn = MouseManager.RightButton;
 
-                if (mx != _lastMouseX || my != _lastMouseY ||
-                    leftBtn != _lastLeftBtn || rightBtn != _lastRightBtn)
+                bool inputChanged =
+                    mx != _lastMouseX ||
+                    my != _lastMouseY ||
+                    leftBtn != _lastLeftBtn ||
+                    rightBtn != _lastRightBtn;
+
+                if (inputChanged)
                 {
                     _lastMouseX = mx;
                     _lastMouseY = my;
                     _lastLeftBtn = leftBtn;
                     _lastRightBtn = rightBtn;
                     _sceneDirty = true;
+                }
+
+                int nowSecond = DateTime.Now.Second;
+                if (nowSecond != _lastSecond)
+                {
+                    _lastSecond = nowSecond;
+                    UpdateOpenClocks();
                 }
 
                 if (isLoggedIn)
@@ -95,22 +117,31 @@ namespace HolmiumOS.GUI
                 WindowManager.HandleKeyboard();
                 NotificationManager.Update();
 
-                if (_sceneDirty && _sceneCache != null)
-                {
-                    RenderScene(_sceneCache, isLoggedIn);
-                    canvas.DrawCanvas(_sceneCache, 0, 0);
-                    canvas.Display();
-                    _sceneDirty = false;
-                }
+                if (!_sceneDirty || _sceneCache == null)
+                    continue;
+
+                RenderScene(_sceneCache, isLoggedIn);
+                canvas.DrawCanvas(_sceneCache, 0, 0);
+                canvas.Display();
+                _sceneDirty = false;
+            }
+        }
+
+        private static void UpdateOpenClocks()
+        {
+            for (int i = 0; i < AppManager.apps.Count; i++)
+            {
+                if (AppManager.apps[i] is CalendarClock clock)
+                    clock.RefreshClock();
             }
         }
 
         private static void RenderScene(Canvas target, bool isLoggedIn)
         {
-            if (wallpaper is not null)
+            if (!_useCustomDesktopBackground && wallpaper is not null)
                 target.DrawImage(wallpaper, 0, 0);
             else
-                target.Clear(System.Drawing.Color.FromArgb(20, 20, 24));
+                target.Clear(_desktopBackground);
 
             DesktopManager.Draw(target);
             WindowManager.Draw(target);
@@ -141,14 +172,10 @@ namespace HolmiumOS.GUI
 
         private static bool CheckIfLoginIsOpen()
         {
-            for (int i = 0;
-                 i < AppManager.apps.Count;
-                 i++)
+            for (int i = 0; i < AppManager.apps.Count; i++)
             {
                 if (AppManager.apps[i] is Login)
-                {
                     return true;
-                }
             }
 
             return false;

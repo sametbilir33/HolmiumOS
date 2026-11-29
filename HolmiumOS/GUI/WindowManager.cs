@@ -496,7 +496,7 @@ namespace HolmiumOS.GUI
                     richTextBox.KeyPressed(keyEvent);
                     return;
                 }
-
+                
                 if (control is TabControl tabControl && tabControl.Visible)
                 {
                     TabPage? page = tabControl.SelectedTab;

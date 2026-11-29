@@ -23,11 +23,13 @@ using Cosmos.Kernel.System.Storage;
 using Cosmos.Kernel.System.Timers;
 using Cosmos.Kernel.HAL.Devices.Storage;
 using Cosmos.Kernel.System.FileSystem.Iso9660;
+using Cosmos.Kernel.System.Input;
 
 using HolmiumOS.Network;
 using HolmiumOS.Storage;
 
 using Sys = Cosmos.Kernel.System;
+using Cosmos.Kernel.System.Input.Layouts;
 
 namespace HolmiumOS
 {
@@ -39,6 +41,8 @@ namespace HolmiumOS
 
         protected override void BeforeRun()
         {
+            KeyboardManager.SetLayout(new TRStandardLayout());
+
             if (!InitializeStorage())
             {
                 Console.ForegroundColor = ConsoleColor.Red;
