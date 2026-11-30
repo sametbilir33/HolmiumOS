@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -14,12 +16,14 @@ namespace HolmiumOS.GUI.Controls
             public Rectangle Bounds;
         }
 
+        private enum HeaderButtonHit { None, Prev, Next }
+
         private static readonly string[] DayNames = { "Pzt", "Sal", "Car", "Per", "Cum", "Cmt", "Paz" };
         private static readonly string[] MonthNames =
         {
-        "Ocak", "Subat", "Mart", "Nisan", "Mayis", "Haziran",
-        "Temmuz", "Agustos", "Eylul", "Ekim", "Kasim", "Aralik"
-    };
+            "Ocak", "Subat", "Mart", "Nisan", "Mayis", "Haziran",
+            "Temmuz", "Agustos", "Eylul", "Ekim", "Kasim", "Aralik"
+        };
 
         private readonly List<DayCell> _cells = new List<DayCell>(42);
 
@@ -27,6 +31,7 @@ namespace HolmiumOS.GUI.Controls
         private int _displayMonth;
         private DateTime _selectedDate;
         private int _hoveredCellIndex = -1;
+        private HeaderButtonHit _hoveredHeaderBtn = HeaderButtonHit.None;
         private bool _lastLeftDown;
         private int _builtX = int.MinValue;
         private int _builtY = int.MinValue;
@@ -111,30 +116,56 @@ namespace HolmiumOS.GUI.Controls
 
         public void PreviousMonth()
         {
-            if (_displayYear <= 1 && _displayMonth <= 1)
-                return;
+            if (_displayYear <= 1 && _displayMonth <= 1) return;
 
-            if (_displayMonth == 1)
-                SetViewMonth(Math.Max(1, _displayYear - 1), 12);
-            else
-                SetViewMonth(_displayYear, _displayMonth - 1);
+            if (_displayMonth == 1) SetViewMonth(Math.Max(1, _displayYear - 1), 12);
+            else SetViewMonth(_displayYear, _displayMonth - 1);
         }
 
         public void NextMonth()
         {
-            if (_displayYear >= 9999 && _displayMonth >= 12)
-                return;
+            if (_displayYear >= 9999 && _displayMonth >= 12) return;
 
-            if (_displayMonth == 12)
-                SetViewMonth(Math.Min(9999, _displayYear + 1), 1);
-            else
-                SetViewMonth(_displayYear, _displayMonth + 1);
+            if (_displayMonth == 12) SetViewMonth(Math.Min(9999, _displayYear + 1), 1);
+            else SetViewMonth(_displayYear, _displayMonth + 1);
         }
 
         public string GetMonthTitle()
         {
             string mName = (_displayMonth >= 1 && _displayMonth <= 12) ? MonthNames[_displayMonth - 1] : _displayMonth.ToString();
             return $"{mName} {_displayYear:D4}";
+        }
+
+        private Rectangle GetHeaderBarBounds()
+        {
+            return new Rectangle(X + Pad, Y + Pad, Math.Max(0, Width - Pad * 2), Math.Max(0, HeaderHeight - 4));
+        }
+
+        private Rectangle GetPrevButtonBounds()
+        {
+            Rectangle hb = GetHeaderBarBounds();
+            int btnW = Math.Min(28, Math.Max(18, hb.Width / 5));
+            return new Rectangle(hb.X + 2, hb.Y + 2, btnW, Math.Max(0, hb.Height - 4));
+        }
+
+        private Rectangle GetNextButtonBounds()
+        {
+            Rectangle hb = GetHeaderBarBounds();
+            int btnW = Math.Min(28, Math.Max(18, hb.Width / 5));
+            return new Rectangle(hb.Right - btnW - 2, hb.Y + 2, btnW, Math.Max(0, hb.Height - 4));
+        }
+
+        private HeaderButtonHit HitTestHeaderButton(int mx, int my)
+        {
+            Rectangle prev = GetPrevButtonBounds();
+            if (mx >= prev.X && mx < prev.Right && my >= prev.Y && my < prev.Bottom)
+                return HeaderButtonHit.Prev;
+
+            Rectangle next = GetNextButtonBounds();
+            if (mx >= next.X && mx < next.Right && my >= next.Y && my < next.Bottom)
+                return HeaderButtonHit.Next;
+
+            return HeaderButtonHit.None;
         }
 
         private static int MondayBasedDayOfWeek(DayOfWeek dow)
@@ -210,6 +241,13 @@ namespace HolmiumOS.GUI.Controls
             bool clicked = leftDown && !_lastLeftDown;
             _lastLeftDown = leftDown;
 
+            HeaderButtonHit headerBtn = HitTestHeaderButton(mx, my);
+            if (headerBtn != _hoveredHeaderBtn)
+            {
+                _hoveredHeaderBtn = headerBtn;
+                Init.MarkSceneDirty();
+            }
+
             int hover = HitTestCell(mx, my);
             if (hover != _hoveredCellIndex)
             {
@@ -217,19 +255,33 @@ namespace HolmiumOS.GUI.Controls
                 Init.MarkSceneDirty();
             }
 
-            if (clicked && hover >= 0 && hover < _cells.Count)
+            if (clicked)
             {
-                DayCell cell = _cells[hover];
-                if (!cell.IsCurrentMonth)
+                if (headerBtn == HeaderButtonHit.Prev)
                 {
-                    _displayYear = cell.Date.Year;
-                    _displayMonth = cell.Date.Month;
+                    PreviousMonth();
+                    return;
                 }
-                _selectedDate = cell.Date;
-                RebuildCells();
-                DateSelected?.Invoke(_selectedDate);
-                DisplayMonthChanged?.Invoke();
-                Init.MarkSceneDirty();
+                if (headerBtn == HeaderButtonHit.Next)
+                {
+                    NextMonth();
+                    return;
+                }
+
+                if (hover >= 0 && hover < _cells.Count)
+                {
+                    DayCell cell = _cells[hover];
+                    if (!cell.IsCurrentMonth)
+                    {
+                        _displayYear = cell.Date.Year;
+                        _displayMonth = cell.Date.Month;
+                    }
+                    _selectedDate = cell.Date;
+                    RebuildCells();
+                    DateSelected?.Invoke(_selectedDate);
+                    DisplayMonthChanged?.Invoke();
+                    Init.MarkSceneDirty();
+                }
             }
         }
 
@@ -239,6 +291,19 @@ namespace HolmiumOS.GUI.Controls
 
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
+
+            HeaderButtonHit headerBtn = HitTestHeaderButton(mx, my);
+            if (headerBtn == HeaderButtonHit.Prev)
+            {
+                PreviousMonth();
+                return;
+            }
+            if (headerBtn == HeaderButtonHit.Next)
+            {
+                NextMonth();
+                return;
+            }
+
             int hit = HitTestCell(mx, my);
             if (hit >= 0 && hit < _cells.Count)
             {
@@ -311,8 +376,7 @@ namespace HolmiumOS.GUI.Controls
                     float coverage = Clamp01(radius - dist + 0.5f);
 
                     Color pt = BlendAlpha(color, coverage);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
+                    if (pt.A > 0) canvas.DrawPoint(pt, px, py);
                 }
             }
         }
@@ -342,8 +406,7 @@ namespace HolmiumOS.GUI.Controls
                     float cov = Math.Min(outerCov, innerCov);
 
                     Color pt = BlendAlpha(color, cov);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
+                    if (pt.A > 0) canvas.DrawPoint(pt, px, py);
                 }
             }
         }
@@ -363,8 +426,7 @@ namespace HolmiumOS.GUI.Controls
 
             int midX = x + rCeil;
             int midW = width - rCeil * 2;
-            if (midW > 0)
-                canvas.DrawFilledRectangle(color, midX, y, midW, height);
+            if (midW > 0) canvas.DrawFilledRectangle(color, midX, y, midW, height);
 
             int midY = y + rCeil;
             int midH = height - rCeil * 2;
@@ -417,11 +479,23 @@ namespace HolmiumOS.GUI.Controls
 
             int fh = FontH();
 
-            // Ay / Yil Basligi
-            FillRoundedRectAA(canvas, HeaderBg, X + Pad, Y + Pad, Width - Pad * 2, HeaderHeight - 4, CellRadius);
+            // Ay / Yil Basligi ve Onceki / Sonraki Ay Butonlari
+            Rectangle hb = GetHeaderBarBounds();
+            FillRoundedRectAA(canvas, HeaderBg, hb.X, hb.Y, hb.Width, hb.Height, CellRadius);
+
+            Rectangle prevBtn = GetPrevButtonBounds();
+            Rectangle nextBtn = GetNextButtonBounds();
+
+            FillRoundedRectAA(canvas, _hoveredHeaderBtn == HeaderButtonHit.Prev ? CellHoverBg : CellNormalBg, prevBtn.X, prevBtn.Y, prevBtn.Width, prevBtn.Height, CellRadius);
+            FillRoundedRectAA(canvas, _hoveredHeaderBtn == HeaderButtonHit.Next ? CellHoverBg : CellNormalBg, nextBtn.X, nextBtn.Y, nextBtn.Width, nextBtn.Height, CellRadius);
+
+            int arrowY = hb.Y + (hb.Height - fh) / 2;
+            DrawText(canvas, "<", TextNormal, prevBtn.X + (prevBtn.Width - Measure("<")) / 2, arrowY);
+            DrawText(canvas, ">", TextNormal, nextBtn.X + (nextBtn.Width - Measure(">")) / 2, arrowY);
+
             string title = GetMonthTitle();
             int titleX = X + (Width - Measure(title)) / 2;
-            int titleY = Y + Pad + ((HeaderHeight - 4 - fh) / 2);
+            int titleY = hb.Y + ((hb.Height - fh) / 2);
             DrawText(canvas, title, TextNormal, titleX, titleY);
 
             // Haftanin Gunleri

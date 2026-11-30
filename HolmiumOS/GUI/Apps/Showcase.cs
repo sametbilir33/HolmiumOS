@@ -15,6 +15,7 @@ namespace HolmiumOS.GUI.Apps
         private ComboBox? _themeCombo;
         private ListBox? _itemsList;
         private ProgressBar? _progressBar;
+        private TabControl? _tabs;
 
         public Showcase() : base("Kontrol Vitrini")
         {
@@ -25,25 +26,102 @@ namespace HolmiumOS.GUI.Apps
             if (Window == null)
                 return;
 
-            int leftX = 16;
-            int rightX = 250;
-            int y = 12;
+            Window.Title = "Kontrol Vitrini";
 
-            // 1. Label
-            var headerLabel = new Label("HolmiumOS Kontrol Vitrini", leftX, y);
-            Window.AddControl(headerLabel);
+            BuildMenu();
 
-            _statusLabel = new Label("Durum: Hazir", rightX, y);
+            // Başlık + durum
+            var header = new Label("HolmiumOS Kontrol Vitrini", 16, 10);
+            Window.AddControl(header);
+
+            _statusLabel = new Label("Durum: Hazir", 260, 10);
+            _statusLabel.ToolTipText = "Son işlemin sonucu burada görünür";
             Window.AddControl(_statusLabel);
 
-            y += 32;
+            // Sekmeler
+            _tabs = new TabControl(12, 38, 456, 310);
+            _tabs.SelectedIndexChanged = _ => Init.MarkSceneDirty();
 
-            // 2. TextBox + Button
-            _nameInput = new TextBox(leftX, y, 180, 34);
+            BuildInputTab(_tabs.AddTab("Girdi", showCloseButton: false));
+            BuildDataTab(_tabs.AddTab("Veri", showCloseButton: false));
+            BuildVisualTab(_tabs.AddTab("Gorunum", showCloseButton: false));
+
+            _tabs.SelectedIndex = 0;
+            _tabs.SyncTabVisibility();
+            _tabs.ToolTipText = "Sekmeler arasında geçiş yap";
+            Window.AddControl(_tabs);
+
+            // Sekmelerin altı: RadioButton'lar pencereye doğrudan eklenir
+            int y = 358;
+
+            _modeFastRadio = new RadioButton(Window, "Hizli", "RenderMode", 20, y);
+            _modeFastRadio.Checked = true;
+            _modeFastRadio.ToolTipText = "Hızlı çizim modu";
+            Window.AddControl(_modeFastRadio);
+
+            _modeBalancedRadio = new RadioButton(Window, "Dengeli", "RenderMode", 130, y);
+            _modeBalancedRadio.Checked = false;
+            _modeBalancedRadio.ToolTipText = "Hız ve kaliteyi dengeler";
+            Window.AddControl(_modeBalancedRadio);
+
+            Window.AddControl(new Separator(16, y + 36, 444));
+
+            var bar = new StatusBar("Tum kontroller Showcase icinde etkin", 16, y + 48, 444);
+            bar.ToolTipText = "Durum çubuğu";
+            Window.AddControl(bar);
+
+            Window.UpdateSize();
+            Init.MarkSceneDirty();
+        }
+
+        private void BuildMenu()
+        {
+            if (Window == null) return;
+
+            var menuBar = new MenuBar(0, 0, 480, 28);
+
+            var fileMenu = new MenuItem("Dosya");
+            fileMenu.Add(new MenuItem("Bildirim Gonder", () =>
+            {
+                SendNotification("Kontrol Vitrini", "Menuden gonderildi", NotificationType.Info, 4);
+                UpdateStatus("Bildirim gonderildi");
+            }));
+            fileMenu.Add(MenuItem.Separator());
+            fileMenu.Add(new MenuItem("Ilerlemeyi Sifirla", () =>
+            {
+                if (_progressBar != null) _progressBar.Value = 0;
+                UpdateStatus("Ilerleme sifirlandi");
+            }));
+
+            var viewMenu = new MenuItem("Gorunum");
+            viewMenu.Add(new MenuItem("Girdi Sekmesi", () => SelectTab(0)));
+            viewMenu.Add(new MenuItem("Veri Sekmesi", () => SelectTab(1)));
+            viewMenu.Add(new MenuItem("Gorunum Sekmesi", () => SelectTab(2)));
+
+            menuBar.AddMenu(fileMenu);
+            menuBar.AddMenu(viewMenu);
+            Window.SetMenuBar(menuBar);
+        }
+
+        private void SelectTab(int index)
+        {
+            if (_tabs == null) return;
+            _tabs.SelectedIndex = index;
+            _tabs.SyncTabVisibility();
+            Init.MarkSceneDirty();
+        }
+
+        // ---------------- Sekme 1: Girdi ----------------
+        private void BuildInputTab(TabPage page)
+        {
+            // TextBox + Button
+            _nameInput = new TextBox(12, 12, 300, 34);
             _nameInput.Text = "Holmium";
-            Window.AddControl(_nameInput);
+            _nameInput.ToolTipText = "Listeye eklenecek metni yaz";
+            page.AddControl(_nameInput);
 
-            var addBtn = new Button("Ekle", leftX + 190, y, 80, 34);
+            var addBtn = new Button("Ekle", 322, 12, 110, 34);
+            addBtn.ToolTipText = "Metni listeye ekle\n(Veri sekmesinde görünür)";
             addBtn.ClickAction = () =>
             {
                 string val = (_nameInput?.Text ?? "").Trim();
@@ -54,122 +132,122 @@ namespace HolmiumOS.GUI.Apps
                     BumpProgress(10);
                 }
             };
-            Window.AddControl(addBtn);
+            page.AddControl(addBtn);
 
-            // 3. ComboBox
-            _themeCombo = new ComboBox(rightX + 35, y, 175);
+            // Label + ComboBox
+            page.AddControl(new Label("Tema:", 12, 66));
+
+            _themeCombo = new ComboBox(70, 58, 200);
             _themeCombo.Items.Add("Dark Slate");
             _themeCombo.Items.Add("Midnight Blue");
             _themeCombo.Items.Add("High Contrast");
             _themeCombo.SelectedIndex = 0;
-            _themeCombo.OnSelectedIndexChanged = (item) =>
-            {
-                UpdateStatus($"Tema: {item}");
-            };
-            Window.AddControl(_themeCombo);
+            _themeCombo.ToolTipText = "Renk temasını seç";
+            _themeCombo.OnSelectedIndexChanged = item => UpdateStatus($"Tema: {item}");
+            page.AddControl(_themeCombo);
 
-            y += 46;
+            // RichTextBox
+            _notesInput = new RichTextBox(12, 100, 420, 120);
+            _notesInput.Text = "Notlar...\nSatir 2";
+            _notesInput.ToolTipText = "Çok satırlı not alanı";
+            page.AddControl(_notesInput);
 
-            // 4. ListBox
-            _itemsList = new ListBox(leftX, y, 220, 145);
+            // CheckBox
+            _autoSaveCheck = new CheckBox("Otomatik kaydet", 12, 232);
+            _autoSaveCheck.Checked = true;
+            _autoSaveCheck.ToolTipText = "Notları değiştikçe otomatik kaydet";
+            page.AddControl(_autoSaveCheck);
+        }
+
+        // ---------------- Sekme 2: Veri ----------------
+        private void BuildDataTab(TabPage page)
+        {
+            // ListBox
+            _itemsList = new ListBox(12, 12, 200, 110);
             _itemsList.AddItem("Cosmos Gen 3 Canvas");
             _itemsList.AddItem("AA Rounded Cache");
             _itemsList.AddItem("Window Manager");
             _itemsList.SelectIndex(0);
-            _itemsList.OnSelectedIndexChanged += (idx, item) =>
-            {
-                UpdateStatus($"Secili: {item}");
-            };
-            Window.AddControl(_itemsList);
+            _itemsList.ToolTipText = "Öğeler (Girdi sekmesinden eklenir)";
+            _itemsList.OnSelectedIndexChanged += (idx, item) => UpdateStatus($"Secili: {item}");
+            page.AddControl(_itemsList);
 
-            // 5. RichTextBox
-            _notesInput = new RichTextBox(rightX, y, 210, 145);
-            _notesInput.Text = "Notlar...\nSatir 2";
-            Window.AddControl(_notesInput);
+            // TreeView
+            var tree = new TreeView(222, 12, 210, 110);
+            tree.AddNode("Proje");
+            tree.AddNode("GUI", 1);
+            tree.AddNode("Controls", 1);
+            tree.AddNode("Resources", 1);
+            tree.ToolTipText = "Proje yapısı";
+            tree.OnSelectedIndexChanged = (index, node) => UpdateStatus($"Agac: {node.Text}");
+            page.AddControl(tree);
 
-            y += 156;
+            // DataGrid
+            var grid = new DataGrid(12, 134, 420, 110);
+            grid.Columns.Add("Kontrol");
+            grid.Columns.Add("Durum");
+            grid.AddRow("Slider", "Hazir");
+            grid.AddRow("DataGrid", "Hazir");
+            grid.AddRow("DatePicker", "Hazir");
+            grid.AddRow("TreeView", "Hazir");
+            grid.ToolTipText = "Kontrollerin durum tablosu";
+            grid.OnSelectedRowChanged = row => UpdateStatus($"Tablo satiri: {row + 1}");
+            page.AddControl(grid);
+        }
 
-            // 6. CheckBox & RadioButton
-            _autoSaveCheck = new CheckBox("Otomatik kaydet", leftX, y);
-            _autoSaveCheck.Checked = true;
-            Window.AddControl(_autoSaveCheck);
+        // ---------------- Sekme 3: Görünüm ----------------
+        private void BuildVisualTab(TabPage page)
+        {
+            // Slider
+            page.AddControl(new Label("Deger:", 12, 14));
+            var slider = new Slider(70, 12, 200);
+            slider.Value = 65;
+            slider.ToolTipText = "Sürükleyerek değeri ayarla";
+            slider.OnValueChanged = value => UpdateStatus($"Slider: {value}");
+            page.AddControl(slider);
 
-            _modeFastRadio = new RadioButton(Window, "Hizli", "RenderMode", rightX, y);
-            _modeFastRadio.Checked = true;
-            Window.AddControl(_modeFastRadio);
+            // DatePicker
+            var datePicker = new DatePicker(290, 8, 140);
+            datePicker.ToolTipText = "Tarih seç";
+            datePicker.OnValueChanged = value => UpdateStatus($"Tarih: {value.Day:D2}.{value.Month:D2}");
+            page.AddControl(datePicker);
 
-            _modeBalancedRadio = new RadioButton(Window, "Dengeli", "RenderMode", rightX + 105, y);
-            _modeBalancedRadio.Checked = false;
-            Window.AddControl(_modeBalancedRadio);
+            page.AddControl(new Separator(12, 56, 420));
 
-            y += 38;
+            // ColorPicker
+            page.AddControl(new Label("Renk:", 12, 78));
+            var colorPicker = new ColorPicker(70, 70, 120);
+            colorPicker.ToolTipText = "Tıklayarak renkleri değiştir";
+            colorPicker.OnColorChanged = color => UpdateStatus("Renk secildi");
+            page.AddControl(colorPicker);
 
-            // 7. ProgressBar + Aksiyon Butonlari
-            _progressBar = new ProgressBar(leftX, y, 270, 22);
+            // ProgressBar
+            _progressBar = new ProgressBar(12, 130, 300, 22);
             _progressBar.Value = 35;
             _progressBar.BarColor = Color.FromArgb(53, 132, 228);
             _progressBar.BackgroundColor = Color.FromArgb(48, 48, 52);
-            Window.AddControl(_progressBar);
+            _progressBar.ToolTipText = "Genel ilerleme";
+            page.AddControl(_progressBar);
 
-            var stepBtn = new Button("+15%", rightX + 35, y - 4, 65, 30);
+            var stepBtn = new Button("+15%", 322, 126, 110, 30);
+            stepBtn.ToolTipText = "İlerlemeyi %15 artır";
             stepBtn.ClickAction = () =>
             {
                 BumpProgress(15);
                 UpdateStatus($"Ilerleme: {_progressBar?.Value ?? 0}%");
             };
-            Window.AddControl(stepBtn);
+            page.AddControl(stepBtn);
 
-            var notifyBtn = new Button("Bildirim", rightX + 108, y - 4, 102, 30);
+            // Bildirim butonu
+            var notifyBtn = new Button("Bildirim", 12, 176, 140, 34);
+            notifyBtn.ToolTipText = "Girdi sekmesindeki metinle\nbir bildirim gönder";
             notifyBtn.ClickAction = () =>
             {
                 string infoText = _nameInput?.Text ?? "Test mesaji";
                 SendNotification("Kontrol Vitrini", infoText, NotificationType.Info, 4);
                 UpdateStatus("Bildirim gonderildi");
             };
-            Window.AddControl(notifyBtn);
-
-            // 8. Yeni görsel kontroller
-            y += 44;
-            Window.AddControl(new Separator(leftX, y, 444));
-            y += 14;
-
-            var slider = new Slider(leftX, y, 190);
-            slider.Value = 65;
-            slider.OnValueChanged = value => UpdateStatus($"Slider: {value}");
-            Window.AddControl(slider);
-
-            var datePicker = new DatePicker(rightX, y, 140);
-            datePicker.OnValueChanged = value => UpdateStatus($"Tarih: {value.Day:D2}.{value.Month:D2}");
-            Window.AddControl(datePicker);
-
-            y += 42;
-            var colorPicker = new ColorPicker(leftX, y, 120);
-            colorPicker.OnColorChanged = color => UpdateStatus("Renk seçildi");
-            Window.AddControl(colorPicker);
-            Window.AddControl(new ToolTip("Tıklayarak renkleri değiştir", leftX + 132, y));
-
-            y += 45;
-            var tree = new TreeView(leftX, y, 190, 112);
-            tree.AddNode("Proje");
-            tree.AddNode("GUI", 1);
-            tree.AddNode("Controls", 1);
-            tree.AddNode("Resources", 1);
-            tree.OnSelectedIndexChanged = (index, node) => UpdateStatus($"Ağaç: {node.Text}");
-            Window.AddControl(tree);
-
-            var grid = new DataGrid(rightX, y, 210, 112);
-            grid.Columns.Add("Kontrol");
-            grid.Columns.Add("Durum");
-            grid.AddRow("Slider", "Hazır");
-            grid.AddRow("DataGrid", "Hazır");
-            grid.AddRow("DatePicker", "Hazır");
-            grid.OnSelectedRowChanged = row => UpdateStatus($"Tablo satırı: {row + 1}");
-            Window.AddControl(grid);
-
-            y += 124;
-            Window.AddControl(new StatusBar("8 yeni kontrol Showcase içinde etkin", leftX, y, 444));
-
-            Window.UpdateSize();
+            page.AddControl(notifyBtn);
         }
 
         private void BumpProgress(int delta)

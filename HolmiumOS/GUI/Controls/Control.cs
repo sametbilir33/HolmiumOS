@@ -22,10 +22,10 @@ namespace HolmiumOS.GUI.Controls
         public bool Hovered = false;
         public bool Pressed = false;
 
+        public CursorType? Cursor { get; set; }
+        public string? ToolTipText { get; set; }
         protected Canvas? _cache;
         protected bool _cacheDirty = true;
-
-        public CursorType? Cursor { get; set; }
 
         protected Control(int x, int y, int width, int height)
         {

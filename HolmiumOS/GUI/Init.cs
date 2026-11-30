@@ -1,7 +1,5 @@
-using System;
 using System.Drawing;
-using System.IO;
-using System.Threading;
+using HolmiumOS.GUI.Controls;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
@@ -15,7 +13,7 @@ namespace HolmiumOS.GUI
 
         private static Png? wallpaper;
         private static bool _useCustomDesktopBackground;
-        private static System.Drawing.Color _desktopBackground = System.Drawing.Color.FromArgb(20, 20, 24);
+        private static Color _desktopBackground = Color.FromArgb(20, 20, 24);
         private static Canvas? _sceneCache;
         private static bool _sceneDirty = true;
         private static bool _fullSceneDirty = true;
@@ -258,6 +256,7 @@ namespace HolmiumOS.GUI
                 Taskbar.Draw(target);
 
             NotificationManager.Draw(target);
+            ToolTip.DrawOverlay(target);
             CursorManager.Draw(target);
         }
 

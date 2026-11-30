@@ -14,6 +14,13 @@ namespace HolmiumOS.GUI
         private static bool wasLeftPressed = false;
         private static bool wasRightPressed = false;
 
+        private static Control? hoveredControl;
+        private static Control? tipControl;
+        private static long hoverStartMs;
+        private static int tipMouseX, tipMouseY;
+        private const int ToolTipDelayMs = 500;
+        private const int ToolTipMoveTolerance = 3;
+
         public static void Add(Window window)
         {
             windows.Add(window);
@@ -153,6 +160,7 @@ namespace HolmiumOS.GUI
         {
             Tick();
             UpdateControlCursor();
+            UpdateToolTip();
 
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
@@ -345,9 +353,42 @@ namespace HolmiumOS.GUI
             wasRightPressed = isRightPressed;
         }
 
+        private static void UpdateToolTip()
+        {
+            Control? c = hoveredControl;
+            int mx = (int)MouseManager.X;
+            int my = (int)MouseManager.Y;
+
+            if (c == null || string.IsNullOrEmpty(c.ToolTipText) || MouseManager.LeftButton)
+            {
+                tipControl = null;
+                ToolTip.Hide();
+                return;
+            }
+
+            long now = Environment.TickCount64;
+            bool moved =
+                Math.Abs(mx - tipMouseX) > ToolTipMoveTolerance ||
+                Math.Abs(my - tipMouseY) > ToolTipMoveTolerance;
+
+            if (c != tipControl || moved)
+            {
+                tipControl = c;
+                tipMouseX = mx;
+                tipMouseY = my;
+                hoverStartMs = now;
+                ToolTip.Hide();
+                return;
+            }
+
+            if (!ToolTip.IsVisible && now - hoverStartMs >= ToolTipDelayMs)
+                ToolTip.Show(c.ToolTipText!, mx, my, (int)Init.canvas.Width, (int)Init.canvas.Height);
+        }
+
         private static void UpdateControlCursor()
         {
             CursorManager.Reset();
+            hoveredControl = null;
 
             for (int w = 0; w < windows.Count; w++)
             {
@@ -407,6 +448,7 @@ namespace HolmiumOS.GUI
                             {
                                 pageCtrl.Hovered = true;
                                 pageCtrl.Pressed = MouseManager.LeftButton;
+                                hoveredControl = pageCtrl;
                                 if (pageCtrl.Cursor.HasValue)
                                     CursorManager.Set(pageCtrl.Cursor.Value);
                                 return;
@@ -426,6 +468,7 @@ namespace HolmiumOS.GUI
 
                 control.Hovered = true;
                 control.Pressed = MouseManager.LeftButton;
+                hoveredControl = control;
 
                 if (control.Cursor.HasValue)
                 {
@@ -475,7 +518,7 @@ namespace HolmiumOS.GUI
                     richTextBox.KeyPressed(keyEvent);
                     return;
                 }
-                
+
                 if (control is TabControl tabControl && tabControl.Visible)
                 {
                     TabPage? page = tabControl.SelectedTab;

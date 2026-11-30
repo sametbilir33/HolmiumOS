@@ -53,7 +53,22 @@ namespace HolmiumOS.GUI.Apps
         {
             Button button = new Button(text, x, y, width, height);
             button.ClickAction = () => ProcessInput(text);
+            button.ToolTipText = GetToolTip(text);
             Window?.AddControl(button);
+        }
+
+        private static string? GetToolTip(string key)
+        {
+            switch (key)
+            {
+                case "C": return "Temizle";
+                case "=": return "Hesapla";
+                case "+": return "Topla";
+                case "-": return "Çıkar";
+                case "*": return "Çarp";
+                case "/": return "Böl";
+                default: return null; // rakamlarda tooltip yok
+            }
         }
 
         private void ProcessInput(string val)

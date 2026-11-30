@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Input;
 
 namespace HolmiumOS.GUI.Controls
 {
@@ -15,6 +14,10 @@ namespace HolmiumOS.GUI.Controls
         private float _hue = .57f;
         private float _saturation = .67f;
         private float _value = .94f;
+        private bool _isDraggingSpectrum;
+        private bool _isDraggingBrightness;
+        private int _lastMouseX;
+        private int _lastMouseY;
 
         public bool IsOpen { get; private set; }
         public int PopupWidth => Math.Max(260, Width);
@@ -33,22 +36,31 @@ namespace HolmiumOS.GUI.Controls
             return mouseX >= X && mouseX <= right && mouseY >= Y && mouseY <= bottom;
         }
 
-        private int _lastMouseX;
-        private int _lastMouseY;
-
         public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
         {
             _lastMouseX = mouseX;
             _lastMouseY = mouseY;
             base.UpdateInput(mouseX, mouseY, leftDown);
-            if (!IsOpen || !leftDown) return;
-            UpdateFromPopupPoint(mouseX, mouseY);
+
+            if (!IsOpen || !leftDown)
+            {
+                _isDraggingSpectrum = false;
+                _isDraggingBrightness = false;
+                return;
+            }
+
+            if (!_isDraggingSpectrum && !_isDraggingBrightness)
+            {
+                BeginDragAtPoint(mouseX, mouseY);
+            }
+
+            ApplyDrag(mouseX, mouseY);
         }
 
         public override void Click()
         {
-            int mouseX = _lastMouseX;
-            int mouseY = _lastMouseY;
+            if (_isDraggingSpectrum || _isDraggingBrightness)
+                return;
 
             if (!IsOpen)
             {
@@ -56,7 +68,11 @@ namespace HolmiumOS.GUI.Controls
                 return;
             }
 
-            if (UpdateFromPopupPoint(mouseX, mouseY)) return;
+            if (BeginDragAtPoint(_lastMouseX, _lastMouseY))
+            {
+                ApplyDrag(_lastMouseX, _lastMouseY);
+                return;
+            }
 
             IsOpen = false;
         }
@@ -64,25 +80,25 @@ namespace HolmiumOS.GUI.Controls
         public override void Draw(Canvas canvas)
         {
             if (!Visible) return;
-            if (IsOpen && !Focused) IsOpen = false;
+            if (IsOpen && !Focused)
+            {
+                IsOpen = false;
+                _isDraggingSpectrum = false;
+                _isDraggingBrightness = false;
+            }
 
-            ControlVisuals.Box(canvas, X, Y, Width, Height,
-                Hovered ? ControlVisuals.SurfaceHover : ControlVisuals.Surface,
-                Focused || IsOpen ? ControlVisuals.Accent : ControlVisuals.Border);
+            ControlVisuals.Box(canvas, X, Y, Width, Height, Hovered ? ControlVisuals.SurfaceHover : ControlVisuals.Surface, Focused || IsOpen ? ControlVisuals.Accent : ControlVisuals.Border);
             ControlVisuals.Box(canvas, X + 7, Y + 7, 18, 18, SelectedColor, Color.White, 4f);
-            ControlVisuals.TextAt(canvas, "Renk seç", ControlVisuals.Text, X + 35,
-                Y + (Height - ControlVisuals.TextHeight()) / 2);
+            ControlVisuals.TextAt(canvas, "Renk seç", ControlVisuals.Text, X + 35, Y + (Height - ControlVisuals.TextHeight()) / 2);
             DrawChevron(canvas, X + Width - 17, Y + Height / 2, IsOpen);
 
             if (!IsOpen) return;
 
             int popupY = Y + Height + 4;
             int popupWidth = PopupWidth;
-            ControlVisuals.Box(canvas, X, popupY, popupWidth, PopupHeight,
-                ControlVisuals.Surface, ControlVisuals.Border, 8f);
+            ControlVisuals.Box(canvas, X, popupY, popupWidth, PopupHeight, ControlVisuals.Surface, ControlVisuals.Border, 8f);
             DrawSpectrum(canvas, X + Padding, popupY + Padding, popupWidth - Padding * 2, SpectrumHeight);
-            DrawBrightness(canvas, X + Padding, popupY + Padding + SpectrumHeight + 12,
-                popupWidth - Padding * 2, BrightnessHeight);
+            DrawBrightness(canvas, X + Padding, popupY + Padding + SpectrumHeight + 12, popupWidth - Padding * 2, BrightnessHeight);
         }
 
         private void DrawSpectrum(Canvas canvas, int x, int y, int width, int height)
@@ -93,8 +109,7 @@ namespace HolmiumOS.GUI.Controls
                 for (int px = 0; px < width; px++)
                 {
                     float hue = px / (float)Math.Max(1, width - 1);
-                    if (IsRoundedPixel(px, py, width, height, 6f))
-                        canvas.DrawPoint(FromHsv(hue, saturation, 1f), x + px, y + py);
+                    if (IsRoundedPixel(px, py, width, height, 6f)) canvas.DrawPoint(FromHsv(hue, saturation, 1f), x + px, y + py);
                 }
             }
 
@@ -110,8 +125,7 @@ namespace HolmiumOS.GUI.Controls
                 Color color = FromHsv(_hue, _saturation, px / (float)Math.Max(1, width - 1));
                 for (int py = 0; py < height; py++)
                 {
-                    if (IsRoundedPixel(px, py, width, height, 5f))
-                        canvas.DrawPoint(color, x + px, y + py);
+                    if (IsRoundedPixel(px, py, width, height, 5f)) canvas.DrawPoint(color, x + px, y + py);
                 }
             }
 
@@ -126,28 +140,46 @@ namespace HolmiumOS.GUI.Controls
             if (notify) OnColorChanged?.Invoke(SelectedColor);
         }
 
-        private bool UpdateFromPopupPoint(int mouseX, int mouseY)
+        private bool BeginDragAtPoint(int mouseX, int mouseY)
         {
             int spectrumX = X + Padding;
             int spectrumY = Y + Height + Padding + 4;
             int spectrumWidth = PopupWidth - Padding * 2;
-            if (mouseY >= spectrumY && mouseY < spectrumY + SpectrumHeight)
+            if (mouseX >= spectrumX && mouseX < spectrumX + spectrumWidth && mouseY >= spectrumY && mouseY < spectrumY + SpectrumHeight)
             {
-                _hue = Clamp((mouseX - spectrumX) / (float)Math.Max(1, spectrumWidth - 1));
-                _saturation = 1f - Clamp((mouseY - spectrumY) / (float)Math.Max(1, SpectrumHeight - 1));
-                UpdateSelectedColor(true);
+                _isDraggingSpectrum = true;
+                _isDraggingBrightness = false;
                 return true;
             }
 
             int brightnessY = spectrumY + SpectrumHeight + 12;
-            if (mouseY >= brightnessY && mouseY < brightnessY + BrightnessHeight)
+            if (mouseX >= spectrumX && mouseX < spectrumX + spectrumWidth && mouseY >= brightnessY && mouseY < brightnessY + BrightnessHeight)
             {
-                _value = Clamp((mouseX - spectrumX) / (float)Math.Max(1, spectrumWidth - 1));
-                UpdateSelectedColor(true);
+                _isDraggingBrightness = true;
+                _isDraggingSpectrum = false;
                 return true;
             }
 
             return false;
+        }
+
+        private void ApplyDrag(int mouseX, int mouseY)
+        {
+            int spectrumX = X + Padding;
+            int spectrumY = Y + Height + Padding + 4;
+            int spectrumWidth = PopupWidth - Padding * 2;
+
+            if (_isDraggingSpectrum)
+            {
+                _hue = Clamp((mouseX - spectrumX) / (float)Math.Max(1, spectrumWidth - 1));
+                _saturation = 1f - Clamp((mouseY - spectrumY) / (float)Math.Max(1, SpectrumHeight - 1));
+                UpdateSelectedColor(true);
+            }
+            else if (_isDraggingBrightness)
+            {
+                _value = Clamp((mouseX - spectrumX) / (float)Math.Max(1, spectrumWidth - 1));
+                UpdateSelectedColor(true);
+            }
         }
 
         private static bool IsRoundedPixel(int x, int y, int width, int height, float radius)

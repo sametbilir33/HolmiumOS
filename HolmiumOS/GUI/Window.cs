@@ -1359,6 +1359,7 @@ namespace HolmiumOS.GUI
 
                 int originalX = popupControl.X;
                 int originalY = popupControl.Y;
+                popupControl.Focused = true; 
                 popupControl.X = popupX;
                 popupControl.Y = popupY;
                 popupControl.Click();

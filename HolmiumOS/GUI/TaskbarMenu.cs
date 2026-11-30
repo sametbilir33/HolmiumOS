@@ -118,7 +118,6 @@ namespace HolmiumOS.GUI
             new MenuItem("Takvim & Saat", "Araçlar", LaunchCalendarClock),
             new MenuItem("Kronometre", "Araçlar", LaunchStopwatch),
             new MenuItem("Sayı Tahmin", "Eğlence", LaunchNumberGuess),
-            new MenuItem("Bad Apple!!", "Eğlence", LaunchBadApple),
             new MenuItem("Kontrol Vitrini", "Eğlence", LaunchShowcase)
         };
 
@@ -146,7 +145,6 @@ namespace HolmiumOS.GUI
             AppManager.Run(app);
         }
 
-        private static void LaunchBadApple() => AppManager.Run<Apps.BadApple>(40, 40);
         private static void LaunchTaskManager() => AppManager.Run<Apps.TaskManager>(80, 60);
 
         private static void Reboot() => Power.Reboot();
