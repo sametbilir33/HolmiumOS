@@ -270,17 +270,17 @@ namespace HolmiumOS.GUI
                         return;
                     }
 
-                    if (window.Contains(mx, my))
+                    bool inOpenPicker = window.ContainsOpenPickerPopup(mx, my);
+                    if (inOpenPicker || window.Contains(mx, my))
                     {
                         Focus(window);
 
-                        if (window.TitleContains(mx, my))
+                        if (!inOpenPicker && window.TitleContains(mx, my))
                         {
                             window.StartDrag(mx, my);
                         }
                         else
                         {
-
                             window.CheckControlsClick(mx, my);
                         }
 

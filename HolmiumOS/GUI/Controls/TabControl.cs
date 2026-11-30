@@ -184,6 +184,28 @@ namespace HolmiumOS.GUI.Controls
                 SelectedIndex = tabHit;
         }
 
+        public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
+        {
+            base.UpdateInput(mouseX, mouseY, leftDown);
+
+            TabPage? page = SelectedTab;
+            if (page == null) return;
+
+            int bodyAbsY = Y + TabHeaderHeight;
+            for (int i = 0; i < page.Controls.Count; i++)
+            {
+                var pc = page.Controls[i];
+                if (pc == null || !pc.Visible) continue;
+
+                int ox = pc.X, oy = pc.Y;
+                pc.X = X + ox;
+                pc.Y = bodyAbsY + oy;
+                pc.UpdateInput(mouseX, mouseY, leftDown);
+                pc.X = ox;
+                pc.Y = oy;
+            }
+        }
+
         public void Update()
         {
             if (!Visible) return;

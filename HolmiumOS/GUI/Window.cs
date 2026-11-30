@@ -1281,9 +1281,133 @@ namespace HolmiumOS.GUI
             _snapPreviewRect = Rectangle.Empty;
         }
 
+        public bool ContainsOpenPickerPopup(int mx, int my)
+        {
+            if (IsMinimized) return false;
+            int contentTop = ContentTop;
+
+            for (int i = Controls.Count - 1; i >= 0; i--)
+            {
+                var c = Controls[i];
+                if (c == null || !c.Visible) continue;
+
+                if (c is ColorPicker cp && cp.IsOpen)
+                {
+                    int absX = X + cp.X;
+                    int absY = Y + TitleBarHeight + contentTop + cp.Y;
+                    if (mx >= absX && mx <= absX + cp.PopupWidth &&
+                        my >= absY && my <= absY + cp.Height + 156)
+                        return true;
+                }
+                else if (c is DatePicker dp && dp.IsOpen)
+                {
+                    int absX = X + dp.X;
+                    int absY = Y + TitleBarHeight + contentTop + dp.Y;
+                    if (mx >= absX && mx <= absX + dp.PopupWidth &&
+                        my >= absY && my <= absY + dp.Height + DatePicker.PopupHeight + 4)
+                        return true;
+                }
+                else if (c is TabControl tc && tc.SelectedTab != null)
+                {
+                    int tabAbsX = X + tc.X;
+                    int bodyAbsY = Y + TitleBarHeight + contentTop + tc.Y + TabControl.TabHeaderHeight;
+                    var page = tc.SelectedTab;
+                    for (int j = page.Controls.Count - 1; j >= 0; j--)
+                    {
+                        var pc = page.Controls[j];
+                        if (pc == null || !pc.Visible) continue;
+
+                        if (pc is ColorPicker tcp && tcp.IsOpen)
+                        {
+                            int pAbsX = tabAbsX + tcp.X;
+                            int pAbsY = bodyAbsY + tcp.Y;
+                            if (mx >= pAbsX && mx <= pAbsX + tcp.PopupWidth &&
+                                my >= pAbsY && my <= pAbsY + tcp.Height + 156)
+                                return true;
+                        }
+                        else if (pc is DatePicker tdp && tdp.IsOpen)
+                        {
+                            int pAbsX = tabAbsX + tdp.X;
+                            int pAbsY = bodyAbsY + tdp.Y;
+                            if (mx >= pAbsX && mx <= pAbsX + tdp.PopupWidth &&
+                                my >= pAbsY && my <= pAbsY + tdp.Height + DatePicker.PopupHeight + 4)
+                                return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void ClearAllFocus()
+        {
+            for (int i = 0; i < Controls.Count; i++)
+            {
+                if (Controls[i] == null) continue;
+                Controls[i].Focused = false;
+                if (Controls[i] is TabControl tcClear)
+                {
+                    foreach (var page in tcClear.Tabs)
+                    {
+                        foreach (var pageCtrl in page.Controls)
+                        {
+                            if (pageCtrl != null)
+                                pageCtrl.Focused = false;
+                        }
+                    }
+                }
+            }
+        }
+
         public void CheckControlsClick(int mx, int my)
         {
             int contentTop = ContentTop;
+
+            for (int i = Controls.Count - 1; i >= 0; i--)
+            {
+                if (Controls[i] is not TabControl tc || !tc.Visible) continue;
+
+                TabPage? page = tc.SelectedTab;
+                if (page == null) continue;
+
+                int tabAbsX = X + tc.X;
+                int tabAbsY = Y + TitleBarHeight + contentTop + tc.Y;
+                int bodyAbsY = tabAbsY + TabControl.TabHeaderHeight;
+
+                for (int j = page.Controls.Count - 1; j >= 0; j--)
+                {
+                    var pc = page.Controls[j];
+                    if (pc == null || !pc.Visible) continue;
+                    if (pc is not DatePicker && pc is not ColorPicker) continue;
+
+                    int pAbsX = tabAbsX + pc.X;
+                    int pAbsY = bodyAbsY + pc.Y;
+
+                    bool contains = mx >= pAbsX && mx <= pAbsX + pc.Width &&
+                                    my >= pAbsY && my <= pAbsY + pc.Height;
+
+                    if (pc is ColorPicker cp && cp.IsOpen)
+                        contains = mx >= pAbsX && mx <= pAbsX + cp.PopupWidth &&
+                                   my >= pAbsY && my <= pAbsY + pc.Height + 156;
+                    else if (pc is DatePicker dp && dp.IsOpen)
+                        contains = mx >= pAbsX && mx <= pAbsX + dp.PopupWidth &&
+                                   my >= pAbsY && my <= pAbsY + dp.Height + DatePicker.PopupHeight + 4;
+
+                    if (!contains) continue;
+
+                    ClearAllFocus();
+                    pc.Focused = true;
+
+                    int ox = pc.X, oy = pc.Y;
+                    pc.X = pAbsX;
+                    pc.Y = pAbsY;
+                    pc.Click();
+                    pc.X = ox;
+                    pc.Y = oy;
+                    return;
+                }
+            }
 
             // Açık ComboBox listesi dışına tıklandıysa kapat
             for (int i = Controls.Count - 1; i >= 0; i--)
@@ -1300,24 +1424,7 @@ namespace HolmiumOS.GUI
             }
 
             // Tüm odakları temizle
-            for (int i = 0; i < Controls.Count; i++)
-            {
-                if (Controls[i] != null)
-                {
-                    Controls[i].Focused = false;
-                    if (Controls[i] is TabControl tcClear)
-                    {
-                        foreach (var page in tcClear.Tabs)
-                        {
-                            foreach (var pageCtrl in page.Controls)
-                            {
-                                if (pageCtrl != null)
-                                    pageCtrl.Focused = false;
-                            }
-                        }
-                    }
-                }
-            }
+            ClearAllFocus();
 
             int count = Controls.Count;
 
@@ -1414,6 +1521,7 @@ namespace HolmiumOS.GUI
                         int ox = tabControl.X, oy = tabControl.Y;
                         tabControl.X = absX;
                         tabControl.Y = absY;
+
                         tabControl.Click();
 
                         int bodyAbsY = absY + TabControl.TabHeaderHeight;
