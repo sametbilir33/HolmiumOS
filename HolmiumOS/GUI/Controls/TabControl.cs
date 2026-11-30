@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
 
 namespace HolmiumOS.GUI.Controls
@@ -30,8 +29,6 @@ namespace HolmiumOS.GUI.Controls
     {
         public List<TabPage> Tabs { get; } = new List<TabPage>();
         public Action<int>? SelectedIndexChanged;
-
-        // Kapatma ("x") butonuna basıldığında tetiklenir; kapanma/kapatmama kararını uygulama verir.
         public Action<int, TabPage>? OnTabCloseRequested;
 
         private int _selectedIndex = 0;
@@ -98,17 +95,11 @@ namespace HolmiumOS.GUI.Controls
             Tabs.RemoveAt(index);
 
             if (Tabs.Count == 0)
-            {
                 _selectedIndex = 0;
-            }
             else if (_selectedIndex >= Tabs.Count)
-            {
                 _selectedIndex = Tabs.Count - 1;
-            }
             else if (index < _selectedIndex)
-            {
                 _selectedIndex--;
-            }
 
             SyncTabVisibility();
             SelectedIndexChanged?.Invoke(_selectedIndex);
@@ -128,31 +119,10 @@ namespace HolmiumOS.GUI.Controls
             }
         }
 
-        private static int Measure(string text)
-        {
-            Font font = FontManager.UiFont;
-            if (font is TrueTypeFont ttf) return ttf.MeasureString(text ?? "", FontManager.UiFontSize);
-            return (text ?? "").Length * font.Width;
-        }
-
-        private static int FontH()
-        {
-            Font font = FontManager.UiFont;
-            if (font is TrueTypeFont ttf) return ttf.GetLineHeight(FontManager.UiFontSize);
-            return font.Height;
-        }
-
-        private static void DrawText(Canvas canvas, string text, Color color, int x, int y)
-        {
-            Font font = FontManager.UiFont;
-            if (font is TrueTypeFont ttf) canvas.DrawString(text ?? "", ttf, FontManager.UiFontSize, color, x, y);
-            else canvas.DrawString(text ?? "", font, color, x, y);
-        }
-
         private int GetTabWidth(TabPage page)
         {
             int rightPad = page.ShowCloseButton ? TabPadRightWithClose : TabPadRightNoClose;
-            return Math.Max(78, Measure(page.Title) + TabPadLeft + rightPad);
+            return Math.Max(78, ControlVisuals.TextWidth(page.Title) + TabPadLeft + rightPad);
         }
 
         private Rectangle GetTabHeaderRect(int index)
@@ -211,9 +181,7 @@ namespace HolmiumOS.GUI.Controls
 
             int tabHit = HitTestTab(mx, my);
             if (tabHit >= 0)
-            {
                 SelectedIndex = tabHit;
-            }
         }
 
         public void Update()
@@ -249,137 +217,88 @@ namespace HolmiumOS.GUI.Controls
             TriggerCloseOrSelect(mx, my);
         }
 
-        // ---------- AA Rounded Yardımcıları ----------
+        // ---------- Sayfa içi tıklama (picker'lar öncelikli) ----------
 
-        private static float Clamp01(float value)
+        /// <summary>
+        /// Sayfa içindeki bir kontrole mutlak koordinatla tıklama.
+        /// DatePicker/ColorPicker her zaman önce işlenir; onların popup'ları da kapsanır.
+        /// Dönüş: tıklama bir kontrole gittiyse true.
+        /// </summary>
+        public bool ClickPageControlAt(int absX, int absY, int mx, int my)
         {
-            if (value < 0f) return 0f;
-            if (value > 1f) return 1f;
-            return value;
-        }
+            TabPage? page = SelectedTab;
+            if (page == null) return false;
 
-        private static Color BlendAlpha(Color src, float coverage)
-        {
-            float clamped = Clamp01(coverage);
-            int alpha = (int)(src.A * clamped);
-            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
-            return Color.FromArgb(alpha, src.R, src.G, src.B);
-        }
+            int bodyAbsY = absY + TabHeaderHeight;
 
-        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
-
-            for (int py = minY; py <= maxY; py++)
+            // 1) DatePicker / ColorPicker — en üst katman
+            for (int j = page.Controls.Count - 1; j >= 0; j--)
             {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+                var pc = page.Controls[j];
+                if (pc == null || !pc.Visible) continue;
+                if (pc is not DatePicker && pc is not ColorPicker) continue;
 
-                    if (dx <= 0f || dy <= 0f) continue;
+                int pAbsX = absX + pc.X;
+                int pAbsY = bodyAbsY + pc.Y;
 
-                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-                    float coverage = Clamp01(radius - dist + 0.5f);
+                bool contains = mx >= pAbsX && mx <= pAbsX + pc.Width &&
+                                my >= pAbsY && my <= pAbsY + pc.Height;
 
-                    Color pt = BlendAlpha(color, coverage);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
+                if (pc is ColorPicker cp && cp.IsOpen)
+                    contains = mx >= pAbsX && mx <= pAbsX + cp.PopupWidth &&
+                               my >= pAbsY && my <= pAbsY + pc.Height + 156;
+                else if (pc is DatePicker dp && dp.IsOpen)
+                    contains = mx >= pAbsX && mx <= pAbsX + dp.PopupWidth &&
+                               my >= pAbsY && my <= pAbsY + pc.Height + DatePicker.PopupHeight + 4;
 
-        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
+                if (!contains) continue;
 
-            for (int py = minY; py <= maxY; py++)
-            {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+                pc.Focused = true;
 
-                    if (dx <= -1f || dy <= -1f) continue;
-
-                    float posDx = Math.Max(0f, dx);
-                    float posDy = Math.Max(0f, dy);
-                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
-
-                    float outerCov = Clamp01(outerR - dist + 0.5f);
-                    float innerCov = innerR > 0f ? Clamp01(dist - innerR + 0.5f) : 1f;
-                    float cov = Math.Min(outerCov, innerCov);
-
-                    Color pt = BlendAlpha(color, cov);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
-
-        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
-            if (radius <= 0.5f)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
+                int ox = pc.X, oy = pc.Y;
+                pc.X = pAbsX;
+                pc.Y = pAbsY;
+                pc.Click();
+                pc.X = ox;
+                pc.Y = oy;
+                return true;
             }
 
-            int rCeil = (int)Math.Ceiling(radius);
-
-            int midX = x + rCeil;
-            int midW = width - rCeil * 2;
-            if (midW > 0)
-                canvas.DrawFilledRectangle(color, midX, y, midW, height);
-
-            int midY = y + rCeil;
-            int midH = height - rCeil * 2;
-            if (midH > 0)
+            // 2) Normal kontroller
+            for (int j = page.Controls.Count - 1; j >= 0; j--)
             {
-                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
-                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
+                var pc = page.Controls[j];
+                if (pc == null || !pc.Visible) continue;
+                if (pc is DatePicker || pc is ColorPicker) continue;
+
+                int pAbsX = absX + pc.X;
+                int pAbsY = bodyAbsY + pc.Y;
+
+                if (mx < pAbsX || mx > pAbsX + pc.Width || my < pAbsY || my > pAbsY + pc.Height)
+                    continue;
+
+                pc.Focused = true;
+
+                int ox = pc.X, oy = pc.Y;
+                pc.X = pAbsX;
+                pc.Y = pAbsY;
+
+                if (pc is ListBox pageListBox)
+                    pageListBox.HandleAbsoluteClick(mx, my, pAbsX, pAbsY);
+                else if (pc is RichTextBox pageRtb)
+                    pageRtb.Click();
+                else
+                    pc.Click();
+
+                pc.X = ox;
+                pc.Y = oy;
+                return true;
             }
 
-            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
-            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
+            return false;
         }
 
-        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius, float thickness = 1f)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, height) / 2f));
-            float innerR = Math.Max(0f, radius - thickness);
-            int rCeil = (int)Math.Ceiling(radius);
-
-            if (width - rCeil * 2 > 0)
-            {
-                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
-                canvas.DrawLine(color, x + rCeil, y + height - 1, x + width - rCeil - 1, y + height - 1);
-            }
-
-            if (height - rCeil * 2 > 0)
-            {
-                canvas.DrawLine(color, x, y + rCeil, x, y + height - rCeil - 1);
-                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + height - rCeil - 1);
-            }
-
-            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
-            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
-            DrawCornerRingAA(canvas, color, x + radius, y + height - radius, radius, innerR, -1, 1);
-            DrawCornerRingAA(canvas, color, x + width - radius, y + height - radius, radius, innerR, 1, 1);
-        }
+        // ---------- Çizim ----------
 
         public override void Draw(Canvas canvas)
         {
@@ -388,6 +307,7 @@ namespace HolmiumOS.GUI.Controls
             int bodyY = Y + TabHeaderHeight;
             int bodyH = Math.Max(1, Height - TabHeaderHeight);
 
+            // RichTextBox otomatik boyutlandırma
             if (SelectedTab != null)
             {
                 for (int c = 0; c < SelectedTab.Controls.Count; c++)
@@ -402,11 +322,11 @@ namespace HolmiumOS.GUI.Controls
                 }
             }
 
+            // Başlık çubuğu + gövde (cache'li)
             canvas.DrawFilledRectangle(BarBackground, X, Y, Width, TabHeaderHeight);
-            FillRoundedRectAA(canvas, BodyBackground, X, bodyY, Width, bodyH, BodyRadius);
-            DrawRoundedOutlineAA(canvas, BorderColor, X, bodyY, Width, bodyH, BodyRadius, 1f);
+            ControlVisuals.BoxCached(canvas, X, bodyY, Width, bodyH, BodyBackground, BorderColor, BodyRadius);
 
-            int fh = FontH();
+            int fh = ControlVisuals.TextHeight();
 
             for (int i = 0; i < Tabs.Count; i++)
             {
@@ -419,20 +339,15 @@ namespace HolmiumOS.GUI.Controls
                 Color outline = selected ? ActiveAccent : BorderColor;
 
                 if (selected || hovered)
-                {
-                    FillRoundedRectAA(canvas, fill, r.X, r.Y, r.Width, r.Height, TabRadius);
-                    DrawRoundedOutlineAA(canvas, outline, r.X, r.Y, r.Width, r.Height, TabRadius, 1f);
-                }
+                    ControlVisuals.BoxCached(canvas, r.X, r.Y, r.Width, r.Height, fill, outline, TabRadius);
 
                 if (selected)
-                {
                     canvas.DrawFilledRectangle(ActiveAccent, r.X + 8, r.Y + r.Height - 3, Math.Max(1, r.Width - 16), 2);
-                }
 
                 string title = page.Title;
                 int tx = r.X + TabPadLeft;
                 int ty = r.Y + (r.Height - fh) / 2;
-                DrawText(canvas, title, selected ? TextColor : MutedTextColor, tx, ty);
+                ControlVisuals.TextAt(canvas, title, selected ? TextColor : MutedTextColor, tx, ty);
 
                 if (page.ShowCloseButton)
                 {
@@ -440,9 +355,7 @@ namespace HolmiumOS.GUI.Controls
                     bool closeHovered = i == _hoveredCloseTabIndex;
 
                     if (closeHovered)
-                    {
-                        FillRoundedRectAA(canvas, CloseHoverFill, closeRect.X, closeRect.Y, closeRect.Width, closeRect.Height, CloseBtnRadius);
-                    }
+                        ControlVisuals.BoxCached(canvas, closeRect.X, closeRect.Y, closeRect.Width, closeRect.Height, CloseHoverFill, CloseHoverFill, CloseBtnRadius);
 
                     Color xCol = closeHovered ? Color.White : (selected ? TextColor : MutedTextColor);
                     int x1 = closeRect.X + 4;
@@ -454,13 +367,34 @@ namespace HolmiumOS.GUI.Controls
                 }
             }
 
+            // Sayfa içi kontroller: normal → en son picker'lar
             TabPage? activePage = SelectedTab;
             if (activePage != null)
             {
+                // 1) Normal kontroller (DatePicker / ColorPicker hariç)
                 for (int i = 0; i < activePage.Controls.Count; i++)
                 {
                     var ctrl = activePage.Controls[i];
                     if (ctrl == null || !ctrl.Visible) continue;
+                    if (ctrl is DatePicker || ctrl is ColorPicker) continue;
+
+                    int ox = ctrl.X;
+                    int oy = ctrl.Y;
+                    ctrl.X = X + ox;
+                    ctrl.Y = bodyY + oy;
+
+                    ctrl.Draw(canvas);
+
+                    ctrl.X = ox;
+                    ctrl.Y = oy;
+                }
+
+                // 2) DatePicker / ColorPicker EN ÜSTTE
+                for (int i = 0; i < activePage.Controls.Count; i++)
+                {
+                    var ctrl = activePage.Controls[i];
+                    if (ctrl == null || !ctrl.Visible) continue;
+                    if (ctrl is not DatePicker && ctrl is not ColorPicker) continue;
 
                     int ox = ctrl.X;
                     int oy = ctrl.Y;

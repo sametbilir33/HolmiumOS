@@ -893,11 +893,13 @@ namespace HolmiumOS.GUI
             int count = Controls.Count;
             int contentTop = ContentTop;
 
+            // 1) Normal kontroller (DatePicker, ColorPicker, açık ComboBox hariç)
             for (int i = 0; i < count; i++)
             {
                 var c = Controls[i];
-
                 if (c == null || !c.Visible) continue;
+                if (c is DatePicker || c is ColorPicker) continue;
+                if (c is ComboBox cb && cb.IsDropped) continue;
 
                 int originalX = c.X;
                 int originalY = c.Y;
@@ -911,46 +913,49 @@ namespace HolmiumOS.GUI
                 c.Y = originalY;
             }
 
+            // 2) Açık ComboBox'lar
             for (int i = 0; i < count; i++)
             {
-                if (Controls[i] is ComboBox cb && cb.IsDropped)
-                {
-                    int originalX = cb.X;
-                    int originalY = cb.Y;
+                var c = Controls[i];
+                if (c == null || !c.Visible) continue;
+                if (c is not ComboBox cb || !cb.IsDropped) continue;
 
-                    cb.X = X + originalX;
-                    cb.Y = Y + TitleBarHeight + contentTop + originalY;
+                int originalX = c.X;
+                int originalY = c.Y;
 
-                    cb.Draw(canvas);
+                c.X = X + originalX;
+                c.Y = Y + TitleBarHeight + contentTop + originalY;
 
-                    cb.X = originalX;
-                    cb.Y = originalY;
-                }
-            }
+                c.Draw(canvas);
 
-            // Açılır seçim yüzeyleri, içerik ve diğer kontrollerden sonra çizilir.
-            // ComboBox ile aynı z-katmanında kalmaları için ayrı geçiş kullanılır.
-            for (int i = 0; i < count; i++)
-            {
-                Control? popupControl = null;
-                if (Controls[i] is ColorPicker picker && picker.IsOpen) popupControl = picker;
-                else if (Controls[i] is DatePicker datePicker && datePicker.IsOpen) popupControl = datePicker;
-                if (popupControl == null) continue;
-
-                int originalX = popupControl.X;
-                int originalY = popupControl.Y;
-                popupControl.X = X + originalX;
-                popupControl.Y = Y + TitleBarHeight + contentTop + originalY;
-                popupControl.Draw(canvas);
-                popupControl.X = originalX;
-                popupControl.Y = originalY;
+                c.X = originalX;
+                c.Y = originalY;
             }
 
             if (Menu != null && Menu.Visible)
             {
                 SyncMenu();
                 Menu.Draw(canvas);
-                Menu.DrawPopups(canvas);   // en son: her şeyin üstünde
+                Menu.DrawPopups(canvas);
+            }
+
+            // 3) DatePicker / ColorPicker EN ÜSTTE
+            for (int i = 0; i < count; i++)
+            {
+                var c = Controls[i];
+                if (c == null || !c.Visible) continue;
+                if (c is not DatePicker && c is not ColorPicker) continue;
+
+                int originalX = c.X;
+                int originalY = c.Y;
+
+                c.X = X + originalX;
+                c.Y = Y + TitleBarHeight + contentTop + originalY;
+
+                c.Draw(canvas);
+
+                c.X = originalX;
+                c.Y = originalY;
             }
         }
 
@@ -1280,7 +1285,8 @@ namespace HolmiumOS.GUI
         {
             int contentTop = ContentTop;
 
-            for (int i = 0; i < Controls.Count; i++)
+            // Açık ComboBox listesi dışına tıklandıysa kapat
+            for (int i = Controls.Count - 1; i >= 0; i--)
             {
                 if (Controls[i] is ComboBox cb && cb.IsDropped)
                 {
@@ -1293,6 +1299,7 @@ namespace HolmiumOS.GUI
                 }
             }
 
+            // Tüm odakları temizle
             for (int i = 0; i < Controls.Count; i++)
             {
                 if (Controls[i] != null)
@@ -1314,7 +1321,38 @@ namespace HolmiumOS.GUI
 
             int count = Controls.Count;
 
-            for (int i = 0; i < count; i++)
+            // ===== EN ÜST KATMAN: DatePicker ve ColorPicker (popup'larıyla birlikte) =====
+            for (int i = count - 1; i >= 0; i--)
+            {
+                var c = Controls[i];
+                if (c == null || !c.Visible) continue;
+                if (c is not DatePicker && c is not ColorPicker) continue;
+
+                int absX = X + c.X;
+                int absY = Y + TitleBarHeight + contentTop + c.Y;
+
+                bool contains = mx >= absX && mx <= absX + c.Width && my >= absY && my <= absY + c.Height;
+
+                if (c is ColorPicker cp && cp.IsOpen)
+                    contains = mx >= absX && mx <= absX + cp.PopupWidth && my >= absY && my <= absY + c.Height + 156;
+                else if (c is DatePicker dp && dp.IsOpen)
+                    contains = mx >= absX && mx <= absX + dp.PopupWidth && my >= absY && my <= absY + c.Height + DatePicker.PopupHeight + 4;
+
+                if (!contains) continue;
+
+                c.Focused = true;
+
+                int ox = c.X, oy = c.Y;
+                c.X = absX;
+                c.Y = absY;
+                c.Click();
+                c.X = ox;
+                c.Y = oy;
+                return;
+            }
+
+            // ===== Açık ComboBox listesine tıklama =====
+            for (int i = count - 1; i >= 0; i--)
             {
                 if (Controls[i] is ComboBox comboBox && comboBox.IsDropped)
                 {
@@ -1331,48 +1369,13 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            // Popup yüzeyleri normal kontrollerden önce tıklamayı alır.
-            for (int i = 0; i < count; i++)
-            {
-                Control? popupControl = null;
-                int popupHeight = 0;
-                int popupWidth = 0;
-                if (Controls[i] is ColorPicker picker && picker.IsOpen)
-                {
-                    popupControl = picker;
-                    popupHeight = 156;
-                    popupWidth = picker.PopupWidth;
-                }
-                else if (Controls[i] is DatePicker datePicker && datePicker.IsOpen)
-                {
-                    popupControl = datePicker;
-                    popupHeight = DatePicker.PopupHeight + 4;
-                    popupWidth = datePicker.PopupWidth;
-                }
-
-                if (popupControl == null) continue;
-
-                int popupX = X + popupControl.X;
-                int popupY = Y + TitleBarHeight + contentTop + popupControl.Y;
-                if (mx < popupX || mx > popupX + popupWidth || my < popupY || my > popupY + popupControl.Height + popupHeight)
-                    continue;
-
-                int originalX = popupControl.X;
-                int originalY = popupControl.Y;
-                popupControl.Focused = true; 
-                popupControl.X = popupX;
-                popupControl.Y = popupY;
-                popupControl.Click();
-                popupControl.X = originalX;
-                popupControl.Y = originalY;
-                return;
-            }
-
+            // ===== Normal kontroller =====
             for (int i = count - 1; i >= 0; i--)
             {
                 var c = Controls[i];
 
                 if (c == null || !c.Visible) continue;
+                if (c is DatePicker || c is ColorPicker) continue; // üst katmanda ele alındı
 
                 int absX = X + c.X;
                 int absY = Y + TitleBarHeight + contentTop + c.Y;
@@ -1413,34 +1416,9 @@ namespace HolmiumOS.GUI
                         tabControl.Y = absY;
                         tabControl.Click();
 
-                        TabPage? activePage = tabControl.SelectedTab;
                         int bodyAbsY = absY + TabControl.TabHeaderHeight;
-
-                        if (activePage != null && my >= bodyAbsY)
-                        {
-                            for (int j = activePage.Controls.Count - 1; j >= 0; j--)
-                            {
-                                var pc = activePage.Controls[j];
-                                if (pc == null || !pc.Visible) continue;
-
-                                int pAbsX = absX + pc.X;
-                                int pAbsY = bodyAbsY + pc.Y;
-
-                                if (mx >= pAbsX && mx <= pAbsX + pc.Width && my >= pAbsY && my <= pAbsY + pc.Height)
-                                {
-                                    pc.Focused = true;
-
-                                    if (pc is ListBox pageListBox)
-                                        pageListBox.HandleAbsoluteClick(mx, my, pAbsX, pAbsY);
-                                    else if (pc is RichTextBox pageRtb)
-                                        pageRtb.Click();
-                                    else
-                                        pc.Click();
-
-                                    break;
-                                }
-                            }
-                        }
+                        if (my >= bodyAbsY)
+                            tabControl.ClickPageControlAt(absX, absY, mx, my);
 
                         tabControl.X = ox;
                         tabControl.Y = oy;
@@ -1449,26 +1427,6 @@ namespace HolmiumOS.GUI
 
                     if (c is RichTextBox richTextBox)
                         richTextBox.Click();
-                    else if (c is ColorPicker picker)
-                    {
-                        int originalX = picker.X;
-                        int originalY = picker.Y;
-                        picker.X = absX;
-                        picker.Y = absY;
-                        picker.Click();
-                        picker.X = originalX;
-                        picker.Y = originalY;
-                    }
-                    else if (c is DatePicker datePickerControl)
-                    {
-                        int originalX = datePickerControl.X;
-                        int originalY = datePickerControl.Y;
-                        datePickerControl.X = absX;
-                        datePickerControl.Y = absY;
-                        datePickerControl.Click();
-                        datePickerControl.X = originalX;
-                        datePickerControl.Y = originalY;
-                    }
                     else
                         c.Click();
 

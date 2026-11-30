@@ -60,7 +60,7 @@ namespace HolmiumOS.GUI.Controls
             DrawCorner(canvas, color, x + width - radius, y + height - radius, radius, 1, 1, true, innerRadius);
         }
 
-        private static void DrawCorner(Canvas canvas, Color color, float centerX, float centerY, float radius, int directionX, int directionY, bool ring, float innerRadius = 0f)
+        internal static void DrawCorner(Canvas canvas, Color color, float centerX, float centerY, float radius, int directionX, int directionY, bool ring, float innerRadius = 0f)
         {
             int minX = (int)Math.Floor(centerX - radius - 1f);
             int maxX = (int)Math.Ceiling(centerX + radius + 1f);
