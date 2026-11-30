@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
 
 namespace HolmiumOS.GUI.Controls
@@ -318,185 +317,35 @@ namespace HolmiumOS.GUI.Controls
             }
         }
 
-        private static int Measure(string text)
-        {
-            Font font = FontManager.UiFont;
-            if (font is TrueTypeFont ttf) return ttf.MeasureString(text ?? "", FontManager.UiFontSize);
-            return (text ?? "").Length * font.Width;
-        }
-
-        private static int FontH()
-        {
-            Font font = FontManager.UiFont;
-            if (font is TrueTypeFont ttf) return ttf.GetLineHeight(FontManager.UiFontSize);
-            return font.Height;
-        }
-
-        private static void DrawText(Canvas canvas, string text, Color color, int x, int y)
-        {
-            Font font = FontManager.UiFont;
-            if (font is TrueTypeFont ttf) canvas.DrawString(text ?? "", ttf, FontManager.UiFontSize, color, x, y);
-            else canvas.DrawString(text ?? "", font, color, x, y);
-        }
-
-        // ---------- AA Rounded Yardımcıları ----------
-
-        private static float Clamp01(float value)
-        {
-            if (value < 0f) return 0f;
-            if (value > 1f) return 1f;
-            return value;
-        }
-
-        private static Color BlendAlpha(Color src, float coverage)
-        {
-            float clamped = Clamp01(coverage);
-            int alpha = (int)(src.A * clamped);
-            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
-            return Color.FromArgb(alpha, src.R, src.G, src.B);
-        }
-
-        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
-
-            for (int py = minY; py <= maxY; py++)
-            {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
-
-                    if (dx <= 0f || dy <= 0f) continue;
-
-                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-                    float coverage = Clamp01(radius - dist + 0.5f);
-
-                    Color pt = BlendAlpha(color, coverage);
-                    if (pt.A > 0) canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
-
-        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
-
-            for (int py = minY; py <= maxY; py++)
-            {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
-
-                    if (dx <= -1f || dy <= -1f) continue;
-
-                    float posDx = Math.Max(0f, dx);
-                    float posDy = Math.Max(0f, dy);
-                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
-
-                    float outerCov = Clamp01(outerR - dist + 0.5f);
-                    float innerCov = innerR > 0f ? Clamp01(dist - innerR + 0.5f) : 1f;
-                    float cov = Math.Min(outerCov, innerCov);
-
-                    Color pt = BlendAlpha(color, cov);
-                    if (pt.A > 0) canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
-
-        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
-            if (radius <= 0.5f)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
-            }
-
-            int rCeil = (int)Math.Ceiling(radius);
-
-            int midX = x + rCeil;
-            int midW = width - rCeil * 2;
-            if (midW > 0) canvas.DrawFilledRectangle(color, midX, y, midW, height);
-
-            int midY = y + rCeil;
-            int midH = height - rCeil * 2;
-            if (midH > 0)
-            {
-                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
-                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
-            }
-
-            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
-            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
-        }
-
-        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius, float thickness = 1f)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, height) / 2f));
-            float innerR = Math.Max(0f, radius - thickness);
-            int rCeil = (int)Math.Ceiling(radius);
-
-            if (width - rCeil * 2 > 0)
-            {
-                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
-                canvas.DrawLine(color, x + rCeil, y + height - 1, x + width - rCeil - 1, y + height - 1);
-            }
-
-            if (height - rCeil * 2 > 0)
-            {
-                canvas.DrawLine(color, x, y + rCeil, x, y + height - rCeil - 1);
-                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + height - rCeil - 1);
-            }
-
-            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
-            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
-            DrawCornerRingAA(canvas, color, x + radius, y + height - radius, radius, innerR, -1, 1);
-            DrawCornerRingAA(canvas, color, x + width - radius, y + height - radius, radius, innerR, 1, 1);
-        }
-
         public override void Draw(Canvas canvas)
         {
             if (!Visible || canvas == null || Width <= 0 || Height <= 0) return;
 
             EnsureCellsAligned();
 
-            FillRoundedRectAA(canvas, PanelBg, X, Y, Width, Height, OuterRadius);
-            DrawRoundedOutlineAA(canvas, PanelBorder, X, Y, Width, Height, OuterRadius, 1f);
+            ControlVisuals.FillRoundedRectAA(canvas, PanelBg, X, Y, Width, Height, OuterRadius);
+            ControlVisuals.DrawRoundedOutlineAA(canvas, PanelBorder, X, Y, Width, Height, OuterRadius);
 
-            int fh = FontH();
+            int fh = ControlVisuals.TextHeight();
 
             // Ay / Yil Basligi ve Onceki / Sonraki Ay Butonlari
             Rectangle hb = GetHeaderBarBounds();
-            FillRoundedRectAA(canvas, HeaderBg, hb.X, hb.Y, hb.Width, hb.Height, CellRadius);
+            ControlVisuals.FillRoundedRectAA(canvas, HeaderBg, hb.X, hb.Y, hb.Width, hb.Height, CellRadius);
 
             Rectangle prevBtn = GetPrevButtonBounds();
             Rectangle nextBtn = GetNextButtonBounds();
 
-            FillRoundedRectAA(canvas, _hoveredHeaderBtn == HeaderButtonHit.Prev ? CellHoverBg : CellNormalBg, prevBtn.X, prevBtn.Y, prevBtn.Width, prevBtn.Height, CellRadius);
-            FillRoundedRectAA(canvas, _hoveredHeaderBtn == HeaderButtonHit.Next ? CellHoverBg : CellNormalBg, nextBtn.X, nextBtn.Y, nextBtn.Width, nextBtn.Height, CellRadius);
+            ControlVisuals.FillRoundedRectAA(canvas, _hoveredHeaderBtn == HeaderButtonHit.Prev ? CellHoverBg : CellNormalBg, prevBtn.X, prevBtn.Y, prevBtn.Width, prevBtn.Height, CellRadius);
+            ControlVisuals.FillRoundedRectAA(canvas, _hoveredHeaderBtn == HeaderButtonHit.Next ? CellHoverBg : CellNormalBg, nextBtn.X, nextBtn.Y, nextBtn.Width, nextBtn.Height, CellRadius);
 
             int arrowY = hb.Y + (hb.Height - fh) / 2;
-            DrawText(canvas, "<", TextNormal, prevBtn.X + (prevBtn.Width - Measure("<")) / 2, arrowY);
-            DrawText(canvas, ">", TextNormal, nextBtn.X + (nextBtn.Width - Measure(">")) / 2, arrowY);
+            ControlVisuals.TextAt(canvas, "<", TextNormal, prevBtn.X + (prevBtn.Width - ControlVisuals.TextWidth("<")) / 2, arrowY);
+            ControlVisuals.TextAt(canvas, ">", TextNormal, nextBtn.X + (nextBtn.Width - ControlVisuals.TextWidth(">")) / 2, arrowY);
 
             string title = GetMonthTitle();
-            int titleX = X + (Width - Measure(title)) / 2;
+            int titleX = X + (Width - ControlVisuals.TextWidth(title)) / 2;
             int titleY = hb.Y + ((hb.Height - fh) / 2);
-            DrawText(canvas, title, TextNormal, titleX, titleY);
+            ControlVisuals.TextAt(canvas, title, TextNormal, titleX, titleY);
 
             // Haftanin Gunleri
             int dayHeaderY = Y + HeaderHeight + 2;
@@ -506,9 +355,9 @@ namespace HolmiumOS.GUI.Controls
             for (int col = 0; col < 7; col++)
             {
                 int dx = X + Pad + col * (cellW + CellGap);
-                int labelX = dx + (cellW - Measure(DayNames[col])) / 2;
+                int labelX = dx + (cellW - ControlVisuals.TextWidth(DayNames[col])) / 2;
                 int labelY = dayHeaderY + (DayHeaderHeight - fh) / 2;
-                DrawText(canvas, DayNames[col], TextHeader, labelX, labelY);
+                ControlVisuals.TextAt(canvas, DayNames[col], TextHeader, labelX, labelY);
             }
 
             // 42 Gun Hucresi
@@ -527,18 +376,18 @@ namespace HolmiumOS.GUI.Controls
                     ? (isSelected ? CellSelectedBg : (isHovered ? CellHoverBg : CellNormalBg))
                     : (isHovered ? CellHoverBg : CellGrayedBg);
 
-                FillRoundedRectAA(canvas, fill, r.X, r.Y, r.Width, r.Height, CellRadius);
+                ControlVisuals.FillRoundedRectAA(canvas, fill, r.X, r.Y, r.Width, r.Height, CellRadius);
 
                 if (isSelected)
-                    DrawRoundedOutlineAA(canvas, SelectedOutline, r.X, r.Y, r.Width, r.Height, CellRadius, 1.5f);
+                    ControlVisuals.DrawRoundedOutlineAA(canvas, SelectedOutline, r.X, r.Y, r.Width, r.Height, CellRadius);
                 else if (isToday)
-                    DrawRoundedOutlineAA(canvas, TodayOutline, r.X, r.Y, r.Width, r.Height, CellRadius, 1.5f);
+                    ControlVisuals.DrawRoundedOutlineAA(canvas, TodayOutline, r.X, r.Y, r.Width, r.Height, CellRadius);
 
                 string dayStr = cell.Date.Day.ToString();
                 Color textCol = cell.IsCurrentMonth ? TextNormal : TextGrayed;
-                int dayX = r.X + (r.Width - Measure(dayStr)) / 2;
+                int dayX = r.X + (r.Width - ControlVisuals.TextWidth(dayStr)) / 2;
                 int dayY = r.Y + (r.Height - fh) / 2;
-                DrawText(canvas, dayStr, textCol, dayX, dayY);
+                ControlVisuals.TextAt(canvas, dayStr, textCol, dayX, dayY);
             }
         }
     }

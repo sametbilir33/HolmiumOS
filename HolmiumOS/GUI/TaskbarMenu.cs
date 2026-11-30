@@ -108,28 +108,19 @@ namespace HolmiumOS.GUI
 
         private static readonly MenuItem[] Items =
         {
-            new MenuItem("Ayarlar", "Sistem", LaunchSettings),
-            new MenuItem("Hakkında", "Sistem", LaunchAbout),
+            new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>(90, 70)),
+            new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>(70, 70)),
             new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
-            new MenuItem("Görev Yöneticisi", "Sistem", LaunchTaskManager),
-            new MenuItem("Hesap Makinesi", "Araçlar", LaunchCalculator),
+            new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>(80, 60)),
+            new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>(50, 50)),
             new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
-            new MenuItem("Tablo (Excel)", "Araçlar", LaunchSpreadsheet),
-            new MenuItem("Takvim & Saat", "Araçlar", LaunchCalendarClock),
-            new MenuItem("Kronometre", "Araçlar", LaunchStopwatch),
-            new MenuItem("Sayı Tahmin", "Eğlence", LaunchNumberGuess),
-            new MenuItem("Kontrol Vitrini", "Eğlence", LaunchShowcase)
+            new MenuItem("Resim Görüntüleyici", "Araçlar", () => AppManager.Run<Apps.ImageViewer>(100, 80)),
+            new MenuItem("Tablo (Excel)", "Araçlar", () => AppManager.Run<Apps.Spreadsheet>(80, 70)),
+            new MenuItem("Takvim & Saat", "Araçlar", () => AppManager.Run<Apps.CalendarClock>(100, 80)),
+            new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
+            new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
+            new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70))
         };
-
-        private static void LaunchSettings() => AppManager.Run<Apps.Settings>(90, 70);
-        private static void LaunchCalendarClock() => AppManager.Run<Apps.CalendarClock>(100, 80);
-        private static void LaunchStopwatch() => AppManager.Run<Apps.Stopwatch>(120, 100);
-        private static void LaunchSpreadsheet() => AppManager.Run<Apps.Spreadsheet>(80, 70);
-        private static void LaunchNumberGuess() => AppManager.Run<Apps.NumberGuess>(140, 120);
-
-        private static void LaunchAbout() => AppManager.Run<Apps.About>(70, 70);
-
-        private static void LaunchShowcase() => AppManager.Run<Apps.Showcase>(70, 70);
 
         private static void LaunchFileManager()
         {
@@ -137,15 +128,12 @@ namespace HolmiumOS.GUI
             AppManager.Run(app);
         }
 
-        private static void LaunchCalculator() => AppManager.Run<Apps.Calculator>(50, 50);
-
         private static void LaunchNotepad()
         {
             var app = new Apps.Notepad(null);
             AppManager.Run(app);
         }
 
-        private static void LaunchTaskManager() => AppManager.Run<Apps.TaskManager>(80, 60);
 
         private static void Reboot() => Power.Reboot();
         private static void Shutdown() => Power.Shutdown();

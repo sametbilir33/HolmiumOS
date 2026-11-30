@@ -31,6 +31,7 @@ namespace HolmiumOS.GUI
         public static void Remove(Window window)
         {
             window.Menu?.Close();
+            window.ContextMenu?.Close();
 
             if (activeWindow == window)
                 activeWindow = null;
@@ -193,6 +194,7 @@ namespace HolmiumOS.GUI
 
             if (isRightPressed && !wasRightPressed)
             {
+                bool handled = false;
                 for (int i = windows.Count - 1; i >= 0; i--)
                 {
                     if (i >= windows.Count)
@@ -205,12 +207,19 @@ namespace HolmiumOS.GUI
                     if (window.Contains(mx, my))
                     {
                         Focus(window);
-
-                        wasLeftPressed = isLeftPressed;
-                        wasRightPressed = isRightPressed;
-                        return;
+                        if (window.HandleRightClick(mx, my, canvas.Width, canvas.Height))
+                            Init.MarkSceneDirty();
+                        handled = true;
+                        break;
                     }
                 }
+
+                if (!handled)
+                    activeWindow?.ContextMenu?.Close();
+
+                wasLeftPressed = isLeftPressed;
+                wasRightPressed = isRightPressed;
+                return;
             }
 
             if (isLeftPressed && !wasLeftPressed && !menuConsumed)
@@ -496,6 +505,9 @@ namespace HolmiumOS.GUI
             }
 
             if (activeWindow == null || activeWindow.IsMinimized)
+                return;
+
+            if (activeWindow.ContextMenu != null && activeWindow.ContextMenu.KeyPressed(keyEvent))
                 return;
 
             if (activeWindow.App != null && activeWindow.App.OnKeyDown(keyEvent))

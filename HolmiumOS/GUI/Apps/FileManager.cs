@@ -463,6 +463,12 @@ namespace HolmiumOS.GUI.Apps
                 scrollOffset = 0;
                 LoadDirectory(resolved);
             }
+            else if (resolved.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                AppManager.Run(new ImageViewer(resolved));
+                SetStatus("Acildi: " + Shorten(ExtractName(resolved), 42));
+                Init.MarkSceneDirty();
+            }
             else
             {
                 AppManager.Run(new Notepad(resolved));

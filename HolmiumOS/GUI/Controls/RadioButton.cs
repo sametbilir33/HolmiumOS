@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Graphics.Fonts;
 
 namespace HolmiumOS.GUI.Controls
 {
@@ -18,13 +17,13 @@ namespace HolmiumOS.GUI.Controls
         private const float BorderThickness = 1.2f;
         private const float CheckedRingRadius = 6.2f;
         private const float CheckedDotRadius = 3.2f;
+        private const int LabelGap = 10;
 
         private static readonly Color BorderColor = Color.FromArgb(110, 110, 116);
         private static readonly Color HoverBorderColor = Color.FromArgb(155, 155, 162);
         private static readonly Color BackgroundColor = Color.FromArgb(42, 42, 46);
         private static readonly Color AccentColor = Color.FromArgb(53, 132, 228);
         private static readonly Color AccentHoverColor = Color.FromArgb(68, 145, 235);
-        private static readonly Color TextColor = Color.FromArgb(246, 245, 244);
         private static readonly Color White = Color.FromArgb(255, 255, 255);
 
         private Canvas? _circleCache;
@@ -33,12 +32,18 @@ namespace HolmiumOS.GUI.Controls
         private bool _lastPressed;
 
         public RadioButton(Window parentWindow, string text, string groupName, int x, int y)
-            : base(x, y, (text ?? "").Length * FontManager.UiFontSize + 40, 32)
+            : base(x, y, 160, 32)
         {
             _parentWindow = parentWindow;
             Text = text ?? "";
             GroupName = groupName ?? "DefaultGroup";
             Checked = false;
+        }
+
+        public override void Invalidate()
+        {
+            _lastChecked = !Checked;
+            base.Invalidate();
         }
 
         private static float Clamp01(float value)
@@ -153,22 +158,12 @@ namespace HolmiumOS.GUI.Controls
             if (_circleCache != null)
                 canvas.DrawCanvas(_circleCache, X, circleY);
 
-            Font font = FontManager.UiFont;
             string label = Text ?? "";
-            int textX = X + CircleSize + 10;
+            int textX = X + CircleSize + LabelGap;
+            int textHeight = ControlVisuals.TextHeight();
+            int textY = Y + (Height - textHeight) / 2;
 
-            if (font is TrueTypeFont trueTypeFont)
-            {
-                int textHeight = trueTypeFont.GetLineHeight(FontManager.UiFontSize);
-                int textY = Y + (Height - textHeight) / 2;
-
-                canvas.DrawString(label, trueTypeFont, FontManager.UiFontSize, TextColor, textX, textY);
-            }
-            else
-            {
-                int textY = Y + (Height - font.Height) / 2;
-                canvas.DrawString(label, font, TextColor, textX, textY);
-            }
+            ControlVisuals.TextAt(canvas, label, ControlVisuals.Text, textX, textY);
         }
 
         public override void Click()
@@ -186,11 +181,15 @@ namespace HolmiumOS.GUI.Controls
                     Control? control = _parentWindow.Controls[i];
 
                     if (control is RadioButton radioButton && radioButton.GroupName == GroupName)
+                    {
                         radioButton.Checked = false;
+                        radioButton.Invalidate();
+                    }
                 }
             }
 
             Checked = true;
+            Invalidate();
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -55,79 +56,6 @@ namespace HolmiumOS.GUI.Controls
         public ScrollBar(int x, int y, int width, int height, bool vertical = true) : base(x, y, width, height)
         {
             Vertical = vertical;
-        }
-
-        // ---------- AA yardımcıları (Button ile aynı) ----------
-
-        private static float Clamp01(float value)
-        {
-            if (value < 0f) return 0f;
-            if (value > 1f) return 1f;
-            return value;
-        }
-
-        private static Color BlendAlpha(Color src, float coverage)
-        {
-            float clamped = Clamp01(coverage);
-            int alpha = (int)(src.A * clamped);
-            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
-            return Color.FromArgb(alpha, src.R, src.G, src.B);
-        }
-
-        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
-
-            for (int py = minY; py <= maxY; py++)
-            {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
-
-                    if (dx <= 0f || dy <= 0f) continue;
-
-                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-                    float coverage = Clamp01(radius - dist + 0.5f);
-
-                    Color pt = BlendAlpha(color, coverage);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
-
-        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
-            if (radius <= 0.5f)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
-            }
-
-            int rCeil = (int)Math.Ceiling(radius);
-
-            int midW = width - rCeil * 2;
-            if (midW > 0)
-                canvas.DrawFilledRectangle(color, x + rCeil, y, midW, height);
-
-            int midH = height - rCeil * 2;
-            if (midH > 0)
-            {
-                canvas.DrawFilledRectangle(color, x, y + rCeil, rCeil, midH);
-                canvas.DrawFilledRectangle(color, x + width - rCeil, y + rCeil, rCeil, midH);
-            }
-
-            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
-            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
         }
 
         // ---------- Geometri ----------
@@ -228,7 +156,7 @@ namespace HolmiumOS.GUI.Controls
         {
             Canvas c = new Canvas(Math.Max(1, w), Math.Max(1, h));
             c.Clear(Color.Transparent);
-            FillRoundedRectAA(c, color, 0, 0, w, h, ThumbRadius);
+            ControlVisuals.FillRoundedRectAA(c, color, 0, 0, w, h, ThumbRadius);
             return c;
         }
 
@@ -238,7 +166,7 @@ namespace HolmiumOS.GUI.Controls
             {
                 _trackCache = new Canvas(Math.Max(1, Width), Math.Max(1, Height));
                 _trackCache.Clear(Color.Transparent);
-                FillRoundedRectAA(_trackCache, TrackColor, 0, 0, Width, Height, ThumbRadius + 1f);
+                ControlVisuals.FillRoundedRectAA(_trackCache, TrackColor, 0, 0, Width, Height, ThumbRadius + 1f);
                 _trackW = Width;
                 _trackH = Height;
             }

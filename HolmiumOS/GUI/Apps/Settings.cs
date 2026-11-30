@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.IO;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
@@ -7,11 +8,19 @@ namespace HolmiumOS.GUI.Apps
     {
         private const int TabX = 12;
         private const int TabY = 12;
-        private const int TabWidth = 460;
-        private const int TabHeight = 380;
+        private const int TabWidth = 468;
+        private const int TabHeight = 424;
 
         private TabControl? _tabs;
         private Label? _statusLabel;
+
+        private readonly (string Title, string Path)[] _wallpapers =
+        {
+            ("Varsayilan", "/cdrom/Resources/Wallpaper.png"),
+            ("Cosmos", "/cdrom/Resources/WallpaperCosmos.png"),
+            ("Holmium", "/cdrom/Resources/WallpaperHolmium.png"),
+            ("Gunbatimi", "/cdrom/Resources/WallpaperSunset.png")
+        };
 
         public Settings() : base("Ayarlar")
         {
@@ -39,59 +48,83 @@ namespace HolmiumOS.GUI.Apps
 
         private void BuildWallpaperTab(TabPage page)
         {
-            page.AddControl(new Label("Low-Poly Duvar Kagitlari:", 14, 14));
+            page.AddControl(new Label("Duvar Kagitlari:", 14, 12));
 
-            int y = 44;
-            AddWallpaperButton(page, "Varsayilan", "/cdrom/Resources/Wallpaper.png", 14, y);
-            AddWallpaperButton(page, "Cosmos Low-Poly", "/cdrom/Resources/WallpaperCosmos.png", 230, y);
+            int cardW = 206;
+            int picH = 82;
+            int btnH = 28;
+            int colGap = 16;
+            int rowGap = 14;
+            int startX = 14;
+            int startY = 34;
 
-            y += 42;
-            AddWallpaperButton(page, "Holmium Low-Poly", "/cdrom/Resources/WallpaperHolmium.png", 14, y);
-            AddWallpaperButton(page, "Gunbatimi Low-Poly", "/cdrom/Resources/WallpaperSunset.png", 230, y);
-
-            y += 54;
-            page.AddControl(new Label("Duz Renk Temalar:", 14, y));
-
-            y += 30;
-            AddColorButton(page, "Koyu Gri", Color.FromArgb(20, 20, 24), 14, y);
-            AddColorButton(page, "Gece Mavisi", Color.FromArgb(18, 28, 48), 160, y);
-            AddColorButton(page, "Zumrut", Color.FromArgb(16, 44, 42), 306, y);
-
-            y += 56;
-            _statusLabel = new Label("Aktif: " + Init.CurrentWallpaperPath, 14, y);
-            page.AddControl(_statusLabel);
-        }
-
-        private void AddWallpaperButton(TabPage page, string title, string path, int x, int y)
-        {
-            var btn = new Button(title, x, y, 204, 34);
-            btn.ClickAction = () =>
+            for (int i = 0; i < _wallpapers.Length; i++)
             {
-                if (Init.SetWallpaper(path))
+                int col = i % 2;
+                int row = i / 2;
+
+                int x = startX + col * (cardW + colGap);
+                int y = startY + row * (picH + btnH + 6 + rowGap);
+
+                string title = _wallpapers[i].Title;
+                string path = _wallpapers[i].Path;
+
+                var pic = new PictureBox(x, y, cardW, picH);
+                pic.SizeMode = PictureBoxSizeMode.Zoom;
+                pic.LoadFromFile(path);
+                page.AddControl(pic);
+
+                var applyBtn = new Button($"{title} Uygula", x, y + picH + 4, cardW, btnH);
+                applyBtn.ClickAction = () =>
                 {
-                    if (_statusLabel != null)
-                        _statusLabel.Text = "Aktif: " + title;
-                    NotificationManager.Add("Ayarlar", title + " duvar kagidi uygulandi.", NotificationType.Success, 3);
-                }
-                else
-                {
-                    NotificationManager.Add("Hata", "Duvar kagidi yuklenemedi: " + path, NotificationType.Error, 4);
-                }
-            };
-            page.AddControl(btn);
+                    if (Init.SetWallpaper(path))
+                    {
+                        SetStatusFileName(path);
+                        Init.MarkSceneDirty();
+                        NotificationManager.Add("Ayarlar", Path.GetFileName(path) + " uygulandi.", NotificationType.Success, 3);
+                    }
+                    else
+                    {
+                        NotificationManager.Add("Hata", "Yuklenemedi: " + Path.GetFileName(path), NotificationType.Error, 4);
+                    }
+                };
+                page.AddControl(applyBtn);
+            }
+
+            int colorSectionY = startY + 2 * (picH + btnH + 6 + rowGap) + 2;
+            page.AddControl(new Label("Duz Renk Temalar:", 14, colorSectionY));
+
+            int colorBtnY = colorSectionY + 24;
+            AddColorButton(page, "Koyu Gri", Color.FromArgb(20, 20, 24), 14, colorBtnY);
+            AddColorButton(page, "Gece Mavisi", Color.FromArgb(18, 28, 48), 162, colorBtnY);
+            AddColorButton(page, "Zumrut", Color.FromArgb(16, 44, 42), 310, colorBtnY);
+
+            _statusLabel = new Label("", 14, colorBtnY + 42);
+            SetStatusFileName(Init.CurrentWallpaperPath);
+            page.AddControl(_statusLabel);
         }
 
         private void AddColorButton(TabPage page, string title, Color color, int x, int y)
         {
-            var btn = new Button(title, x, y, 136, 34);
+            var btn = new Button(title, x, y, 138, 30);
             btn.ClickAction = () =>
             {
                 Init.SetDesktopBackground(color);
                 if (_statusLabel != null)
-                    _statusLabel.Text = "Aktif: " + title + " (Duz Renk)";
+                    _statusLabel.Text = "Aktif: " + title;
+                Init.MarkSceneDirty();
                 NotificationManager.Add("Ayarlar", title + " arka plan uygulandi.", NotificationType.Info, 3);
             };
             page.AddControl(btn);
+        }
+
+        private void SetStatusFileName(string path)
+        {
+            if (_statusLabel == null)
+                return;
+
+            string fileName = string.IsNullOrEmpty(path) ? "Yok" : Path.GetFileName(path);
+            _statusLabel.Text = "Aktif: " + fileName;
         }
     }
 }

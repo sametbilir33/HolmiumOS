@@ -77,7 +77,11 @@ namespace HolmiumOS.GUI
                 if (_active != value)
                 {
                     _active = value;
-                    if (!value) Menu?.Close();
+                    if (!value)
+                    {
+                        Menu?.Close();
+                        ContextMenu?.Close();
+                    }
                     _cacheDirty = true;
                 }
             }
@@ -146,7 +150,7 @@ namespace HolmiumOS.GUI
         private bool _closing;
         public bool IsClosing => _closing;
         public bool CloseFinished { get; private set; }
-
+        public ContextMenu? ContextMenu { get; private set; }
         private static long NowMs() => DateTime.Now.Ticks / TimeSpan.TicksPerMillisecond;
 
         public void BeginClose()
@@ -156,6 +160,7 @@ namespace HolmiumOS.GUI
             _closing = true;
             _animStart = NowMs();
             Menu?.Close();
+            ContextMenu?.Close();
             Init.MarkSceneDirty();
         }
         public void SetMenuBar(MenuBar menu)
@@ -739,6 +744,33 @@ namespace HolmiumOS.GUI
             UpdateSize();
         }
 
+        public void SetContextMenu(ContextMenu menu)
+        {
+            ContextMenu = menu;
+            ContextMenu?.Close();
+        }
+
+        public bool HandleRightClick(int mx, int my, int screenW, int screenH)
+        {
+            if (ContextMenu == null)
+                return false;
+
+            int clientLeft = X + 1;
+            int clientTop = Y + TitleBarHeight + ContentTop;
+            int clientRight = X + Width - 1;
+            int clientBottom = Y + Height - 1;
+
+            bool inClient = mx >= clientLeft && mx < clientRight && my >= clientTop && my < clientBottom;
+            if (inClient)
+            {
+                ContextMenu.Show(mx, my, screenW, screenH);
+                return true;
+            }
+
+            ContextMenu.Close();
+            return false;
+        }
+
         // true dönerse bu karedeki tıklama menü tarafından yutuldu;
         // CheckControlsClick, pencere seçme ve sürüklemeyi atla.
         public bool UpdateInput()
@@ -753,6 +785,18 @@ namespace HolmiumOS.GUI
             int my = (int)MouseManager.Y;
             bool consumed = false;
 
+            bool ctxConsumed = false;
+            if (ContextMenu != null && ContextMenu.Visible && ContextMenu.IsOpen)
+            {
+                bool wasCtxOpen = ContextMenu.IsOpen;
+                ctxConsumed = ContextMenu.Update();
+                if (ContextMenu.IsOpen || wasCtxOpen || ContextMenu.Contains(mx, my))
+                    Init.MarkSceneDirty();
+            }
+
+            consumed = consumed || ctxConsumed;
+            bool inputBlocked = consumed || (Menu?.IsOpen ?? false) || (ContextMenu?.IsOpen ?? false);
+
             if (Menu != null && Menu.Visible)
             {
                 SyncMenu();
@@ -764,8 +808,6 @@ namespace HolmiumOS.GUI
                     Init.MarkSceneDirty();
                 _lastMenuHot = hot;
             }
-
-            bool inputBlocked = consumed || (Menu?.IsOpen ?? false);
 
             for (int i = 0; i < Controls.Count; i++)
             {
@@ -957,6 +999,9 @@ namespace HolmiumOS.GUI
                 c.X = originalX;
                 c.Y = originalY;
             }
+
+            if (ContextMenu != null && ContextMenu.IsOpen && ContextMenu.Visible)
+                ContextMenu.Draw(canvas);
         }
 
         public bool Contains(int mx, int my) =>
@@ -1360,6 +1405,51 @@ namespace HolmiumOS.GUI
             }
         }
 
+        private bool TryClickContainerChildren(IReadOnlyList<Control> children, int containerAbsX, int containerAbsY, int mx, int my)
+        {
+            for (int j = children.Count - 1; j >= 0; j--)
+            {
+                Control child = children[j];
+                if (child == null || !child.Visible) continue;
+
+                int childAbsX = containerAbsX + child.X;
+                int childAbsY = containerAbsY + child.Y;
+
+                if (child is Panel innerPanel && mx >= childAbsX && mx <= childAbsX + innerPanel.Width && my >= childAbsY && my <= childAbsY + innerPanel.Height)
+                {
+                    if (TryClickContainerChildren(innerPanel.Children, childAbsX, childAbsY, mx, my))
+                        return true;
+                }
+
+                if (mx >= childAbsX && mx <= childAbsX + child.Width && my >= childAbsY && my <= childAbsY + child.Height)
+                {
+                    ClearAllFocus();
+                    child.Focused = true;
+
+                    if (child is ListBox listBox)
+                    {
+                        listBox.HandleAbsoluteClick(mx, my, childAbsX, childAbsY);
+                        child.Focused = true;
+                        return true;
+                    }
+
+                    int ox = child.X, oy = child.Y;
+                    child.X = childAbsX;
+                    child.Y = childAbsY;
+
+                    if (child is CalendarControl cal)
+                        cal.RebuildCells();
+
+                    child.Click();
+                    child.X = ox;
+                    child.Y = oy;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public void CheckControlsClick(int mx, int my)
         {
             int contentTop = ContentTop;
@@ -1531,6 +1621,22 @@ namespace HolmiumOS.GUI
                         tabControl.X = ox;
                         tabControl.Y = oy;
                         return;
+                    }
+
+                    if (c is GroupBox gb)
+                    {
+                        if (TryClickContainerChildren(gb.Children, absX, absY, mx, my))
+                            return;
+                        c.Click();
+                        break;
+                    }
+
+                    if (c is Panel pnl)
+                    {
+                        if (TryClickContainerChildren(pnl.Children, absX, absY, mx, my))
+                            return;
+                        c.Click();
+                        break;
                     }
 
                     if (c is RichTextBox richTextBox)

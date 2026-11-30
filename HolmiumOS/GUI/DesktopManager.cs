@@ -465,6 +465,8 @@ namespace HolmiumOS.GUI
 
             if (icon.IsDirectory)
                 AppManager.Run(new FileManager(icon.Path));
+            else if (!string.IsNullOrEmpty(icon.Path) && icon.Path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                AppManager.Run(new ImageViewer(icon.Path));
             else
                 AppManager.Run(new Notepad(icon.Path));
         }
