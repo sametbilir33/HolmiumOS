@@ -33,17 +33,22 @@ namespace HolmiumOS.GUI.Controls
             return mouseX >= X && mouseX <= right && mouseY >= Y && mouseY <= bottom;
         }
 
+        private int _lastMouseX;
+        private int _lastMouseY;
+
         public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
         {
+            _lastMouseX = mouseX;
+            _lastMouseY = mouseY;
             base.UpdateInput(mouseX, mouseY, leftDown);
-            if (!IsOpen || !leftDown || !MouseManager.LeftButton) return;
+            if (!IsOpen || !leftDown) return;
             UpdateFromPopupPoint(mouseX, mouseY);
         }
 
         public override void Click()
         {
-            int mouseX = (int)MouseManager.X;
-            int mouseY = (int)MouseManager.Y;
+            int mouseX = _lastMouseX;
+            int mouseY = _lastMouseY;
 
             if (!IsOpen)
             {
@@ -59,6 +64,7 @@ namespace HolmiumOS.GUI.Controls
         public override void Draw(Canvas canvas)
         {
             if (!Visible) return;
+            if (IsOpen && !Focused) IsOpen = false;
 
             ControlVisuals.Box(canvas, X, Y, Width, Height,
                 Hovered ? ControlVisuals.SurfaceHover : ControlVisuals.Surface,

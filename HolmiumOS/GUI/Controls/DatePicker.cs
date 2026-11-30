@@ -31,10 +31,20 @@ namespace HolmiumOS.GUI.Controls
             return mouseX >= X && mouseX <= right && mouseY >= Y && mouseY <= bottom;
         }
 
+        private int _lastMouseX;
+        private int _lastMouseY;
+
+        public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
+        {
+            _lastMouseX = mouseX;
+            _lastMouseY = mouseY;
+            base.UpdateInput(mouseX, mouseY, leftDown);
+        }
+
         public override void Click()
         {
-            int mouseX = (int)MouseManager.X;
-            int mouseY = (int)MouseManager.Y;
+            int mouseX = _lastMouseX;
+            int mouseY = _lastMouseY;
 
             if (!IsOpen)
             {
@@ -48,6 +58,12 @@ namespace HolmiumOS.GUI.Controls
             {
                 if (mouseX < X + 34) _displayMonth = _displayMonth.AddMonths(-1);
                 else if (mouseX > X + PopupWidth - 34) _displayMonth = _displayMonth.AddMonths(1);
+                else
+                {
+                    DateTime today = DateTime.Now.AddHours(3).Date;
+                    Value = today;
+                    _displayMonth = new DateTime(today.Year, today.Month, 1);
+                }
                 return;
             }
 
@@ -74,6 +90,7 @@ namespace HolmiumOS.GUI.Controls
         public override void Draw(Canvas canvas)
         {
             if (!Visible) return;
+            if (IsOpen && !Focused) IsOpen = false;
 
             ControlVisuals.Box(canvas, X, Y, Width, Height,
                 Hovered ? ControlVisuals.SurfaceHover : ControlVisuals.Surface,

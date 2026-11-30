@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -38,6 +38,7 @@ namespace HolmiumOS.Shell
         public static void NotifyChanged()
         {
             changePending = true;
+            HolmiumOS.GUI.DesktopManager.RefreshIcons();
         }
 
         // Ana döngüde / Draw içinde her karede bir kez çağrılır

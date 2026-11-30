@@ -138,26 +138,47 @@ namespace HolmiumOS.GUI.Apps
                 }
             }
 
-            char[] ops = { '+', '-', '*', '/' };
-            for (int i = 0; i < ops.Length; i++)
+            try
             {
-                int idx = expr.IndexOf(ops[i]);
-                if (idx > 0)
+                string resolved = ResolveCellReferences(expr, depth + 1);
+                double result = Calculator.Evaluate(resolved);
+                return result.ToString();
+            }
+            catch
+            {
+                return "#ERR";
+            }
+        }
+
+        private string ResolveCellReferences(string expr, int depth)
+        {
+            var sb = new System.Text.StringBuilder();
+            int i = 0;
+            while (i < expr.Length)
+            {
+                if (i + 1 < expr.Length && char.IsLetter(expr[i]) && char.IsDigit(expr[i + 1]))
                 {
-                    double a = ResolveOperand(expr.Substring(0, idx).Trim(), depth + 1);
-                    double b = ResolveOperand(expr.Substring(idx + 1).Trim(), depth + 1);
-                    return ops[i] switch
+                    int start = i;
+                    i++;
+                    while (i < expr.Length && char.IsDigit(expr[i])) i++;
+                    string token = expr.Substring(start, i - start);
+                    if (TryParseRef(token, out int rr, out int cc))
                     {
-                        '+' => (a + b).ToString(),
-                        '-' => (a - b).ToString(),
-                        '*' => (a * b).ToString(),
-                        '/' => b != 0 ? (a / b).ToString() : "#DIV0",
-                        _ => "#ERR"
-                    };
+                        string v = EvaluateCell(rr, cc, depth);
+                        sb.Append(double.TryParse(v, out double d) ? d.ToString() : "0");
+                    }
+                    else
+                    {
+                        sb.Append(token);
+                    }
+                }
+                else
+                {
+                    sb.Append(expr[i]);
+                    i++;
                 }
             }
-
-            return raw;
+            return sb.ToString();
         }
 
         private double ResolveOperand(string token, int depth)

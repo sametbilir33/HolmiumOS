@@ -42,6 +42,17 @@ namespace HolmiumOS.GUI.Controls
         public virtual void Invalidate()
         {
             _cacheDirty = true;
+            Init.MarkDirtyRect(X, Y, Width, Height);
+        }
+
+        protected Canvas EnsureCache(int width, int height)
+        {
+            int w = System.Math.Max(1, width);
+            int h = System.Math.Max(1, height);
+            if (_cache == null || _cache.Width != w || _cache.Height != h)
+                _cache = new Canvas(w, h);
+            _cache.Clear(System.Drawing.Color.Transparent);
+            return _cache;
         }
 
         public abstract void Draw(Canvas canvas);

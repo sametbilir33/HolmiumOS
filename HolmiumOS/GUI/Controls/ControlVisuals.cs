@@ -111,5 +111,23 @@ namespace HolmiumOS.GUI.Controls
             while (value.Length > 1 && TextWidth(value) > available) value = value.Substring(0, value.Length - 1);
             return value;
         }
+
+        private static readonly Dictionary<(int w, int h, int r, int fill, int border), Canvas> _aaBoxCache
+            = new Dictionary<(int, int, int, int, int), Canvas>();
+
+        internal static void BoxCached(Canvas target, int x, int y, int width, int height, Color fill, Color border, float radius = 7f)
+        {
+            if (width <= 0 || height <= 0) return;
+            var key = (width, height, (int)(radius * 10f), fill.ToArgb(), border.ToArgb());
+            if (!_aaBoxCache.TryGetValue(key, out Canvas? cached))
+            {
+                if (_aaBoxCache.Count > 128) _aaBoxCache.Clear();
+                cached = new Canvas(width, height);
+                cached.Clear(Color.Transparent);
+                Box(cached, 0, 0, width, height, fill, border, radius);
+                _aaBoxCache[key] = cached;
+            }
+            target.DrawCanvas(cached, x, y);
+        }
     }
 }

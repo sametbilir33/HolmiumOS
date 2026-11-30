@@ -238,7 +238,7 @@ namespace HolmiumOS.GUI.Controls
 
             if (clicked)
             {
-                TriggerCloseOrSelect(mx, my);
+                // Click() handles tab selection and close
             }
         }
 
@@ -387,6 +387,20 @@ namespace HolmiumOS.GUI.Controls
 
             int bodyY = Y + TabHeaderHeight;
             int bodyH = Math.Max(1, Height - TabHeaderHeight);
+
+            if (SelectedTab != null)
+            {
+                for (int c = 0; c < SelectedTab.Controls.Count; c++)
+                {
+                    if (SelectedTab.Controls[c] is RichTextBox rtb)
+                    {
+                        rtb.X = 8;
+                        rtb.Y = 8;
+                        rtb.Width = Math.Max(100, Width - 16);
+                        rtb.Height = Math.Max(80, bodyH - 16);
+                    }
+                }
+            }
 
             canvas.DrawFilledRectangle(BarBackground, X, Y, Width, TabHeaderHeight);
             FillRoundedRectAA(canvas, BodyBackground, X, bodyY, Width, bodyH, BodyRadius);

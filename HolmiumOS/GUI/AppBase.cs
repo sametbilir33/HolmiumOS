@@ -1,4 +1,6 @@
-﻿namespace HolmiumOS.GUI
+using Cosmos.Kernel.System.Input;
+
+namespace HolmiumOS.GUI
 {
     public abstract class AppBase
     {
@@ -22,6 +24,11 @@
 
         public virtual void Close()
         { }
+
+        public virtual bool OnKeyDown(KeyEvent keyEvent)
+        {
+            return false;
+        }
 
         public void SendNotification(string title, string message, NotificationType type = NotificationType.Info, int durationSeconds = 5)
         {

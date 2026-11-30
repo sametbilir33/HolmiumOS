@@ -50,7 +50,7 @@
                    IsoPath="Resources/WallpaperHolmium.png" />
     <CosmosIsoFile Include="Resources/WallpaperSunset.png"
                    IsoPath="Resources/WallpaperSunset.png" />
-    <!-- <CosmosIsoFile Include="Resources/bad_apple.bad"
-                   IsoPath="Resources/bad_apple.bad" /> -->
+    <CosmosIsoFile Include="Resources/bad_apple.bad"
+                   IsoPath="Resources/bad_apple.bad" />
   </ItemGroup>
 </Project>

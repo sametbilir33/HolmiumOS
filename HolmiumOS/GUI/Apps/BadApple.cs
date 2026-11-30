@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using Cosmos.Kernel.System.Graphics;
@@ -20,24 +20,49 @@ namespace HolmiumOS.GUI.Apps
                 return;
             }
 
-            this.Window.Title =
-                "Bad Apple!! Player";
+            this.Window.Title = "Bad Apple!! Player";
+            this.Window.SetSize(660, 560);
 
-            byte[]? videoData =
-                LoadVideoData();
+            byte[]? videoData = LoadVideoData();
 
             if (videoData is null)
             {
                 return;
             }
 
-            VideoPlayerControl player =
-                new VideoPlayerControl(
-                    5,
-                    5,
-                    videoData);
+            VideoPlayerControl player = new VideoPlayerControl(10, 10, videoData)
+            {
+                Width = 640,
+                Height = 440
+            };
+
+            var playPauseBtn = new Button("Duraklat", 10, 462, 100, 32);
+            playPauseBtn.ClickAction = () =>
+            {
+                player.IsPlaying = !player.IsPlaying;
+                playPauseBtn.Text = player.IsPlaying ? "Duraklat" : "Oynat";
+                Init.MarkSceneDirty();
+            };
+
+            var restartBtn = new Button("Basa Sar", 118, 462, 100, 32);
+            restartBtn.ClickAction = () =>
+            {
+                player.Restart();
+                Init.MarkSceneDirty();
+            };
+
+            var progressSlider = new Slider(230, 464, 420)
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0
+            };
+            player.ProgressSlider = progressSlider;
 
             this.Window.AddControl(player);
+            this.Window.AddControl(playPauseBtn);
+            this.Window.AddControl(restartBtn);
+            this.Window.AddControl(progressSlider);
         }
 
         private static byte[]? LoadVideoData()
@@ -83,6 +108,19 @@ namespace HolmiumOS.GUI.Apps
         private Color[]? pixelBuffer;
 
         private bool isLoaded;
+        public bool IsPlaying { get; set; } = true;
+        public Slider? ProgressSlider { get; set; }
+        private long _lastFrameTickMs;
+
+        public void Restart()
+        {
+            if (!isLoaded || pixelBuffer == null) return;
+            fileOffset = 9;
+            Array.Fill(pixelBuffer, Color.Black);
+            IsPlaying = true;
+            _lastFrameTickMs = Environment.TickCount64;
+            if (ProgressSlider != null) ProgressSlider.Value = 0;
+        }
 
         public VideoPlayerControl(
             int x,
@@ -234,38 +272,58 @@ namespace HolmiumOS.GUI.Apps
 
         public override void Draw(Canvas canvas)
         {
-            ReadNextFrame();
+            if (IsPlaying && fileOffset < fileData.Length)
+            {
+                long now = Environment.TickCount64;
+                int frameDelayMs = 1000 / Math.Max(1, (int)fps);
+                if (now - _lastFrameTickMs >= frameDelayMs)
+                {
+                    _lastFrameTickMs = now;
+                    ReadNextFrame();
+                    if (ProgressSlider != null && fileData.Length > 9)
+                        ProgressSlider.Value = (int)((long)(fileOffset - 9) * 100 / (fileData.Length - 9));
+                }
+                Init.MarkSceneDirty();
+            }
 
-            if (!isLoaded ||
-                pixelBuffer is null)
+            if (!isLoaded || pixelBuffer is null)
             {
                 return;
             }
 
             int startX = X;
             int startY = Y;
+            int destW = Math.Max(1, Width);
+            int destH = Math.Max(1, Height);
 
-            for (int py = 0;
-                 py < height;
-                 py++)
+            // Bilinear scaling for smooth output
+            for (int dy = 0; dy < destH; dy++)
             {
-                int rowOffset =
-                    py * width;
+                float fy = (float)dy * (height - 1) / Math.Max(1, destH - 1);
+                int y0 = (int)fy;
+                int y1 = Math.Min(height - 1, y0 + 1);
+                float wy = fy - y0;
+                int row0 = y0 * width;
+                int row1 = y1 * width;
+                int screenY = startY + dy;
 
-                int screenY =
-                    startY + py;
-
-                for (int px = 0;
-                     px < width;
-                     px++)
+                for (int dx = 0; dx < destW; dx++)
                 {
-                    Color pixelColor =
-                        pixelBuffer[rowOffset + px];
+                    float fx = (float)dx * (width - 1) / Math.Max(1, destW - 1);
+                    int x0 = (int)fx;
+                    int x1 = Math.Min(width - 1, x0 + 1);
+                    float wx = fx - x0;
 
-                    canvas.DrawPoint(
-                        pixelColor,
-                        startX + px,
-                        screenY);
+                    byte c00 = pixelBuffer[row0 + x0].R;
+                    byte c10 = pixelBuffer[row0 + x1].R;
+                    byte c01 = pixelBuffer[row1 + x0].R;
+                    byte c11 = pixelBuffer[row1 + x1].R;
+
+                    float top = c00 + (c10 - c00) * wx;
+                    float bot = c01 + (c11 - c01) * wx;
+                    byte val = (byte)Math.Clamp((int)(top + (bot - top) * wy), 0, 255);
+
+                    canvas.DrawPoint(Color.FromArgb(val, val, val), startX + dx, screenY);
                 }
             }
         }

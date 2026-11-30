@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Drawing;
@@ -61,8 +61,8 @@ namespace HolmiumOS.GUI
 
         private const int IconStartX = 30;
         private const int IconStartY = 30;
-        private const int IconSpacingX = 110;
-        private const int IconSpacingY = 115;
+        private static int IconSpacingX => Init.canvas != null ? Math.Clamp((int)Init.canvas.Width / 12, 92, 128) : 110;
+        private static int IconSpacingY => Init.canvas != null ? Math.Clamp(((int)Init.canvas.Height - Taskbar.Height) / 7, 96, 128) : 115;
         private const int MaxColumns = 12;
         private const int DoubleClickMilliseconds = 450;
         private const int IconWidth = 100;
@@ -91,7 +91,7 @@ namespace HolmiumOS.GUI
         private static readonly Color SelectionBoxBorder = Color.FromArgb(96, 205, 255);
         private static readonly Color IconSelectionFill = Color.FromArgb(65, 53, 132, 228);
         private static readonly Color IconSelectionBorder = Color.FromArgb(96, 205, 255);
-        private static readonly Color IconHoverFill = Color.FromArgb(42, 255, 255, 255);
+        private static readonly Color IconHoverFill = Color.FromArgb(65, 59, 130, 246);
 
         private static readonly Color FolderColor = Color.FromArgb(245, 196, 81);
         private static readonly Color FolderLightColor = Color.FromArgb(255, 218, 125);
@@ -512,7 +512,7 @@ namespace HolmiumOS.GUI
             if (icon.Selected && _iconSelectCache != null)
                 canvas.DrawCanvas(_iconSelectCache, icon.X, icon.Y);
             else if (icon.Hovered)
-                FillRoundedRectAA(canvas, IconHoverFill, icon.X, icon.Y, icon.Width, icon.Height, IconSelectRadius);
+                Controls.ControlVisuals.BoxCached(canvas, icon.X, icon.Y, icon.Width, icon.Height, IconHoverFill, Color.FromArgb(140, 96, 165, 250), 8f);
 
             int iconX = icon.X + 28;
             int iconY = icon.Y + 5;
@@ -575,6 +575,19 @@ namespace HolmiumOS.GUI
 
         public static void UpdateMouse(Canvas canvas)
         {
+            if (Taskbar.MenuOpen)
+            {
+                isSelecting = false;
+                return;
+            }
+
+            if ((int)MouseManager.Y >= canvas.Height - Taskbar.Height)
+            {
+                isSelecting = false;
+                wasLeftPressed = MouseManager.LeftButton;
+                wasRightPressed = MouseManager.RightButton;
+                return;
+            }
             if (!UserManager.IsLoggedIn)
                 return;
 
@@ -918,6 +931,8 @@ namespace HolmiumOS.GUI
                             if (FileSystemManager.FileExists(contextIcon.Path))
                                 FileSystemManager.DeleteFile(contextIcon.Path);
                         }
+                        RefreshIcons();
+                        Init.MarkSceneDirty();
                     }
                     catch
                     {

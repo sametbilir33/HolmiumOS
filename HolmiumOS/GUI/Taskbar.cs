@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -14,6 +14,7 @@ namespace HolmiumOS.GUI
         public static Window? SelectedWindow;
 
         private static bool lastPressed;
+        private static bool lastRightPressed;
         private static bool startHover;
         private static bool clockHover;
 
@@ -526,6 +527,18 @@ namespace HolmiumOS.GUI
                 TaskbarMenu.UpdateHover(mx, my);
 
             bool pressed = MouseManager.LeftButton;
+            bool rightPressed = MouseManager.RightButton;
+
+            if (rightPressed && !lastRightPressed && my >= canvas.Height - Height)
+            {
+                // Placeholder: Taskbar ayarları sağ tık menüsü
+                MenuOpen = false;
+                Init.MarkSceneDirty();
+                lastRightPressed = rightPressed;
+                lastPressed = pressed;
+                return;
+            }
+            lastRightPressed = rightPressed;
 
             if (pressed && !lastPressed)
             {

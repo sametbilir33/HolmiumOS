@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Shell;
@@ -71,6 +71,7 @@ namespace HolmiumOS.GUI.Apps
                 dosyaMenu.Add(new MenuItem("Yeni Klasor", CreateNewFolder));
                 dosyaMenu.Add(new MenuItem("Yeni Dosya", CreateNewFile));
                 dosyaMenu.Add(new MenuItem("Ac", OpenSelectedItem));
+                dosyaMenu.Add(new MenuItem("Yeniden Adlandir", RenameSelectedItem));
                 dosyaMenu.Add(new MenuItem("Sil", DeleteSelectedItem));
                 dosyaMenu.Add(MenuItem.Separator());
                 dosyaMenu.Add(new MenuItem("Kapat", () => AppManager.Close(this)));
@@ -586,6 +587,54 @@ namespace HolmiumOS.GUI.Apps
                 SetStatus("Dosya olusturulamadi.");
                 ShowAlert("Hata", "Dosya olusturma penceresi acilamadi.");
             }
+        }
+
+        private void RenameSelectedItem()
+        {
+            if (selectedIndex < 0 || selectedIndex >= visibleItems.Count)
+            {
+                SetStatus("Yeniden adlandirmak icin bir oge secin.");
+                ShowAlert("Secim Yapilmadi", "Lutfen yeniden adlandirmak icin bir dosya veya klasor secin.");
+                return;
+            }
+
+            ItemEntry target = visibleItems[selectedIndex];
+            string targetPath = FileSystemManager.ResolvePath(target.Path);
+            string targetName = ExtractName(targetPath);
+
+            AppManager.Run(new MessageBox(
+                title: "Yeniden Adlandir",
+                message: $"'{Shorten(targetName, 26)}' icin yeni ad:",
+                defaultInput: targetName,
+                showInput: true,
+                confirmBtnText: "Kaydet",
+                cancelBtnText: "Iptal",
+                onConfirm: (newName) =>
+                {
+                    if (string.IsNullOrWhiteSpace(newName)) return;
+                    string cleanName = newName.Trim();
+                    if (cleanName == targetName) return;
+
+                    try
+                    {
+                        string parentDir = System.IO.Path.GetDirectoryName(targetPath) ?? currentPath;
+                        string newPath = CombinePath(parentDir, cleanName);
+
+                        if (target.IsDirectory)
+                            System.IO.Directory.Move(targetPath, newPath);
+                        else
+                            System.IO.File.Move(targetPath, newPath);
+
+                        DesktopManager.RefreshIcons();
+                        LoadDirectory(currentPath);
+                        SetStatus("Yeniden adlandirildi: " + Shorten(cleanName, 42));
+                    }
+                    catch (Exception ex)
+                    {
+                        SetStatus("Yeniden adlandirma basarisiz.");
+                        ShowAlert("Hata", "Yeniden adlandirilamadi: " + ex.Message);
+                    }
+                }));
         }
 
         private void DeleteSelectedItem()

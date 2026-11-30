@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -283,7 +283,10 @@ namespace HolmiumOS.GUI
                     }
                 }
 
-                ClearFocus();
+                bool onTaskbar = my >= canvas.Height - Taskbar.Height;
+                bool onStartMenu = Taskbar.MenuOpen && TaskbarMenu.IsInside(mx, my);
+                if (!onTaskbar && !onStartMenu)
+                    ClearFocus();
             }
 
             // 3. Sol tuş basılı tutulurken (Resize / Drag)
@@ -452,32 +455,8 @@ namespace HolmiumOS.GUI
             if (activeWindow == null || activeWindow.IsMinimized)
                 return;
 
-            bool ctrlDown = KeyboardManager.ControlPressed || (keyEvent.Modifiers & ConsoleModifiers.Control) != 0;
-            char lowerChar = char.ToLowerInvariant(keyEvent.KeyChar);
-
-            if (activeWindow.App is Notepad notepad)
-            {
-                bool isC = keyEvent.Key == Key.C || lowerChar == 'c' || keyEvent.KeyChar == '\x03';
-                bool isX = keyEvent.Key == Key.X || lowerChar == 'x' || keyEvent.KeyChar == '\x18';
-                bool isV = keyEvent.Key == Key.V || lowerChar == 'v' || keyEvent.KeyChar == '\x16';
-                bool isA = keyEvent.Key == Key.A || lowerChar == 'a' || keyEvent.KeyChar == '\x01';
-                bool isN = keyEvent.Key == Key.N || lowerChar == 'n' || keyEvent.KeyChar == '\x0E';
-                bool isO = keyEvent.Key == Key.O || lowerChar == 'o' || keyEvent.KeyChar == '\x0F';
-                bool isS = keyEvent.Key == Key.S || lowerChar == 's' || keyEvent.KeyChar == '\x13';
-
-                if (ctrlDown || keyEvent.KeyChar == '\x03' || keyEvent.KeyChar == '\x18' ||
-                    keyEvent.KeyChar == '\x16' || keyEvent.KeyChar == '\x01' ||
-                    keyEvent.KeyChar == '\x0E' || keyEvent.KeyChar == '\x0F' || keyEvent.KeyChar == '\x13')
-                {
-                    if (isC) { notepad.CopyClick(); return; }
-                    if (isX) { notepad.CutClick(); return; }
-                    if (isV) { notepad.PasteClick(); return; }
-                    if (isA) { notepad.SelectAllClick(); return; }
-                    if (isN) { notepad.NewClick(); return; }
-                    if (isO) { notepad.OpenClick(); return; }
-                    if (isS) { notepad.SaveClick(); return; }
-                }
-            }
+            if (activeWindow.App != null && activeWindow.App.OnKeyDown(keyEvent))
+                return;
 
             int count = activeWindow.Controls.Count;
 

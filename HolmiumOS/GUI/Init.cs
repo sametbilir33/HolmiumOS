@@ -35,6 +35,7 @@ namespace HolmiumOS.GUI
         {
             _sceneDirty = true;
             _fullSceneDirty = true;
+            DirtyRectManager.MarkFullRedraw();
         }
 
         public static void MarkDirtyRect(int x, int y, int width, int height)
@@ -49,6 +50,7 @@ namespace HolmiumOS.GUI
 
             if (canvas != null)
             {
+                DirtyRectManager.Add(rect, (int)canvas.Width, (int)canvas.Height);
                 Rectangle screen = new Rectangle(0, 0, (int)canvas.Width, (int)canvas.Height);
                 rect = Rectangle.Intersect(rect, screen);
                 if (rect.IsEmpty)
@@ -57,6 +59,14 @@ namespace HolmiumOS.GUI
 
             _dirtyRect = _dirtyRect.IsEmpty ? rect : Rectangle.Union(_dirtyRect, rect);
             _sceneDirty = true;
+        }
+
+        public static void MarkMovedRect(Rectangle oldRect, Rectangle newRect)
+        {
+            if (canvas != null)
+                DirtyRectManager.AddMove(oldRect, newRect, (int)canvas.Width, (int)canvas.Height);
+            MarkDirtyRect(oldRect);
+            MarkDirtyRect(newRect);
         }
 
         public static string CurrentWallpaperPath { get; private set; } = "/cdrom/Resources/Wallpaper.png";
@@ -177,7 +187,8 @@ namespace HolmiumOS.GUI
                 if (isLoggedIn)
                     Taskbar.UpdateMouse(canvas);
 
-                DesktopManager.UpdateMouse(canvas);
+                if (!Taskbar.MenuOpen)
+                    DesktopManager.UpdateMouse(canvas);
                 WindowManager.UpdateMouse(canvas);
                 if (WindowManager.activeWindow != null && WindowManager.activeWindow.Dragging)
                     CursorManager.Set(CursorType.Move);
@@ -210,9 +221,12 @@ namespace HolmiumOS.GUI
                     continue;
                 }
 
+                long renderStart = Environment.TickCount64;
+                DirtyRectManager.BeginFrame((int)canvas.Width, (int)canvas.Height);
                 RenderScene(_sceneCache, isLoggedIn);
                 canvas.DrawCanvas(_sceneCache, 0, 0);
                 canvas.Display();
+                DirtyRectManager.EndFrame(Environment.TickCount64 - renderStart);
                 _sceneDirty = false;
                 _fullSceneDirty = false;
                 _dirtyRect = Rectangle.Empty;

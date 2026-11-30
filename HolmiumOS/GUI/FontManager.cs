@@ -9,8 +9,8 @@ namespace HolmiumOS.GUI
         private const string UiFontPath = "/cdrom/Resources/Fonts/IBMPlexSans-Regular.ttf";
         private const string MonoFontPath = "/cdrom/Resources/Fonts/IBMPlexMono-Regular.ttf";
 
-        private static Font _uiFont = FontManager.UiFont;
-        private static Font _monoFont = FontManager.UiFont;
+        private static Font _uiFont = PCScreenFont.DefaultFont;
+        private static Font _monoFont = PCScreenFont.DefaultFont;
         private static bool _initialized;
 
         public static Font UiFont => _uiFont;
@@ -34,7 +34,7 @@ namespace HolmiumOS.GUI
                 }
                 catch
                 {
-                    _uiFont = FontManager.UiFont;
+                    _uiFont = PCScreenFont.DefaultFont;
                 }
             }
 
@@ -46,7 +46,7 @@ namespace HolmiumOS.GUI
                 }
                 catch
                 {
-                    _monoFont = FontManager.UiFont;
+                    _monoFont = PCScreenFont.DefaultFont;
                 }
             }
         }

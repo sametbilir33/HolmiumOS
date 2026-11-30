@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
@@ -98,7 +98,7 @@ namespace HolmiumOS.GUI.Apps
             displayTextBox.Text = currentExpression;
         }
 
-        private double Evaluate(string expr)
+        public static double Evaluate(string expr)
         {
             expr = expr.Replace(" ", "");
 

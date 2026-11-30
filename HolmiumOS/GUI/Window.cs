@@ -423,14 +423,16 @@ namespace HolmiumOS.GUI
             int winY = ShadowPadTop;
             float radius = IsMaximized ? 0f : WinRadius;
 
-            const int shadowLayers = 5;
+            const int shadowLayers = 6;
             const int shadowOffsetY = 3;
-            int layerAlpha = Active ? 16 : 8;
+            float maxAlpha = Active ? 14f : 7f;
 
             // gölge: maksimizede döngü çalışmaz
             {
                 for (int i = IsMaximized ? 0 : shadowLayers; i >= 1; i--)
                 {
+                    float t = 1f - (float)(i - 1) / shadowLayers;
+                    int layerAlpha = Math.Max(1, (int)(maxAlpha * t * t));
                     FillRoundedRectAA(
                                 _frameCache,
                                 Color.FromArgb(layerAlpha, 0, 0, 0),
@@ -438,7 +440,7 @@ namespace HolmiumOS.GUI
                                 winY + shadowOffsetY - i,
                                 Width + i * 2,
                                 Height + i * 2,
-                                WinRadius + i);
+                                WinRadius + i * 0.85f);
                 }
 
                 FillRoundedRectAA(_frameCache, WindowColor, winX, winY, Width, Height, radius);
@@ -858,9 +860,6 @@ namespace HolmiumOS.GUI
                 {
                     DrawSnapPreview(canvas, _snapPreviewRect);
                 }
-
-                DrawRoundedOutlineAA(canvas, ActiveBorderColor, dragX, dragY, Width, Height, WinRadius, 1f);
-                return;
             }
 
             if (_cacheDirty || _frameCache == null)
@@ -1181,6 +1180,15 @@ namespace HolmiumOS.GUI
             };
         }
 
+        public void SetSize(int width, int height)
+        {
+            Width = Math.Max(160, width);
+            Height = Math.Max(120, height);
+            ScaleControlsToWindow();
+            _cacheDirty = true;
+            Init.MarkSceneDirty();
+        }
+
         public void StartDrag(int mx, int my)
         {
             Menu?.Close();
@@ -1200,6 +1208,7 @@ namespace HolmiumOS.GUI
                 X = newX;
                 Y = newY;
                 _hasRestoreBounds = false;
+                ScaleControlsToWindow();
                 _cacheDirty = true;
             }
 
@@ -1229,6 +1238,8 @@ namespace HolmiumOS.GUI
 
             dragX = targetX;
             dragY = targetY;
+            X = targetX;
+            Y = targetY;
 
             _activeSnap = DetectSnapTarget(mx, my, screenWidth, workHeight);
             _snapPreviewRect = _activeSnap != SnapTarget.None

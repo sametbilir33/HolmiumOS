@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using HolmiumOS.GUI.Controls;
 
@@ -95,11 +95,21 @@ namespace HolmiumOS.GUI.Apps
 
         private void PreviousMonth()
         {
+            if (_calendar != null && _calendar.DisplayYear <= 1 && _calendar.DisplayMonth <= 1)
+            {
+                SendNotification("Takvim", "En bas burasi! 0001 yilindan onceye gidilemez.", NotificationType.Warning);
+                return;
+            }
             _calendar?.PreviousMonth();
         }
 
         private void NextMonth()
         {
+            if (_calendar != null && _calendar.DisplayYear >= 9999 && _calendar.DisplayMonth >= 12)
+            {
+                SendNotification("Takvim", "En son burasi! 9999 yilindan sonrasina gidilemez.", NotificationType.Warning);
+                return;
+            }
             _calendar?.NextMonth();
         }
 

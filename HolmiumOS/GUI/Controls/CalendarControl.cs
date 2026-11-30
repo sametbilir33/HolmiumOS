@@ -111,6 +111,9 @@ namespace HolmiumOS.GUI.Controls
 
         public void PreviousMonth()
         {
+            if (_displayYear <= 1 && _displayMonth <= 1)
+                return;
+
             if (_displayMonth == 1)
                 SetViewMonth(Math.Max(1, _displayYear - 1), 12);
             else
@@ -119,6 +122,9 @@ namespace HolmiumOS.GUI.Controls
 
         public void NextMonth()
         {
+            if (_displayYear >= 9999 && _displayMonth >= 12)
+                return;
+
             if (_displayMonth == 12)
                 SetViewMonth(Math.Min(9999, _displayYear + 1), 1);
             else
