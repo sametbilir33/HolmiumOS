@@ -132,6 +132,7 @@ namespace HolmiumOS.GUI.Controls
 
             _hoveredItem = null;
             _lastItemCount = -1;
+            _lastLeftDown = MouseManager.LeftButton;
             IsOpen = true;
             Visible = true;
             Invalidate();

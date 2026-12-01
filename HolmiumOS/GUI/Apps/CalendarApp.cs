@@ -4,20 +4,16 @@ using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
 {
-    public class CalendarClock : AppBase
+    public class CalendarApp : AppBase
     {
-        private Label? _clockTitleLabel;
-        private Label? _timeLabel;
-        private Label? _dateLabel;
         private Label? _selectedLabel;
         private Button? _prevMonthButton;
         private Button? _nextMonthButton;
         private Button? _todayButton;
         private Button? _goToDateButton;
-        private Button? _refreshClockButton;
         private CalendarControl? _calendar;
 
-        public CalendarClock() : base("Sistem Saat ve Takvimi")
+        public CalendarApp() : base("Takvim")
         {
         }
 
@@ -26,12 +22,11 @@ namespace HolmiumOS.GUI.Apps
             if (Window == null)
                 return;
 
-            Window.Title = "Sistem Saat ve Takvimi";
+            Window.Title = "Takvim";
 
-            var menuBar = new MenuBar(0, 0, 720, 26);
+            var menuBar = new MenuBar(0, 0, 460, 26);
 
             var takvimMenu = new MenuItem("Takvim");
-            takvimMenu.Add(new MenuItem("Saati Yenile", UpdateClock));
             takvimMenu.Add(new MenuItem("Bugune Git", GoToCurrentDate));
             takvimMenu.Add(MenuItem.Separator());
             takvimMenu.Add(new MenuItem("Kapat", () => AppManager.Close(this)));
@@ -45,52 +40,34 @@ namespace HolmiumOS.GUI.Apps
             menuBar.AddMenu(gezintiMenu);
             Window.SetMenuBar(menuBar);
 
-            // Sol Panel: Saat ve Tarih Bilgisi
-            _clockTitleLabel = new Label("Sistem Saati", 16, 16);
-            _timeLabel = new Label("--:--:--", 16, 48);
-            _dateLabel = new Label("--/--/----", 16, 82);
-            _selectedLabel = new Label("Secili: --/--/----", 16, 122);
+            _selectedLabel = new Label("Secili: --/--/----", 16, 14);
 
-            _prevMonthButton = new Button("< Onceki Ay", 16, 165, 102, 34);
+            _prevMonthButton = new Button("< Onceki Ay", 16, 48, 102, 34);
             _prevMonthButton.ClickAction = PreviousMonth;
 
-            _nextMonthButton = new Button("Sonraki Ay >", 124, 165, 102, 34);
+            _nextMonthButton = new Button("Sonraki Ay >", 124, 48, 102, 34);
             _nextMonthButton.ClickAction = NextMonth;
 
-            _todayButton = new Button("Bugun", 16, 206, 102, 34);
+            _todayButton = new Button("Bugun", 16, 90, 102, 34);
             _todayButton.ClickAction = GoToCurrentDate;
 
-            _goToDateButton = new Button("Tarihe Git", 124, 206, 102, 34);
+            _goToDateButton = new Button("Tarihe Git", 124, 90, 102, 34);
             _goToDateButton.ClickAction = PromptGoToDate;
 
-            _refreshClockButton = new Button("Saati Guncelle", 16, 248, 210, 34);
-            _refreshClockButton.ClickAction = UpdateClock;
-
-            // Sag Panel: Aylik Takvim Kontrolu
-            _calendar = new CalendarControl(242, 14, 420, 330);
+            _calendar = new CalendarControl(16, 136, 420, 330);
             _calendar.DateSelected = OnCalendarDateSelected;
             _calendar.DisplayMonthChanged = () => Init.MarkSceneDirty();
 
-            Window.AddControl(_clockTitleLabel);
-            Window.AddControl(_timeLabel);
-            Window.AddControl(_dateLabel);
             Window.AddControl(_selectedLabel);
             Window.AddControl(_prevMonthButton);
             Window.AddControl(_nextMonthButton);
             Window.AddControl(_todayButton);
             Window.AddControl(_goToDateButton);
-            Window.AddControl(_refreshClockButton);
             Window.AddControl(_calendar);
 
-            UpdateClock();
             GoToCurrentDate();
             Window.UpdateSize();
             Init.MarkSceneDirty();
-        }
-
-        public void RefreshClock()
-        {
-            UpdateClock();
         }
 
         private void PreviousMonth()
@@ -116,7 +93,6 @@ namespace HolmiumOS.GUI.Apps
         private void GoToCurrentDate()
         {
             DateTime now = DateTime.Now;
-            UpdateClock();
             _calendar?.GoToDate(now.Date);
             UpdateSelectedLabel(now.Date);
         }
@@ -181,18 +157,6 @@ namespace HolmiumOS.GUI.Apps
         {
             if (_selectedLabel != null)
                 _selectedLabel.Text = $"Secili: {date.Day:D2}/{date.Month:D2}/{date.Year:D4}";
-        }
-
-        private void UpdateClock()
-        {
-            if (_dateLabel == null || _timeLabel == null)
-                return;
-
-            DateTime now = DateTime.Now;
-
-            _timeLabel.Text = $"{now.Hour:D2}:{now.Minute:D2}:{now.Second:D2}";
-            _dateLabel.Text = $"{now.Day:D2}/{now.Month:D2}/{now.Year:D4}";
-            Init.MarkSceneDirty();
         }
 
         public override void Close()

@@ -10,7 +10,7 @@ namespace HolmiumOS.GUI.Controls
     {
         private struct DayCell
         {
-            public DateTime Date;
+            public DateTime? Date;
             public bool IsCurrentMonth;
             public Rectangle Bounds;
         }
@@ -188,21 +188,23 @@ namespace HolmiumOS.GUI.Controls
 
             DateTime firstOfMonth = new DateTime(_displayYear, _displayMonth, 1);
             int leadingDays = MondayBasedDayOfWeek(firstOfMonth.DayOfWeek);
-            DateTime startDate = firstOfMonth.AddDays(-leadingDays);
 
             for (int row = 0; row < 6; row++)
             {
                 for (int col = 0; col < 7; col++)
                 {
                     int idx = row * 7 + col;
-                    DateTime d = startDate.AddDays(idx);
+                    long ticks = firstOfMonth.Ticks + (long)(idx - leadingDays) * TimeSpan.TicksPerDay;
+                    DateTime? date = ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks
+                        ? new DateTime(ticks)
+                        : null;
                     int cx = X + Pad + col * (cellW + CellGap);
                     int cy = gridTop + row * (cellH + CellGap);
 
                     _cells.Add(new DayCell
                     {
-                        Date = d.Date,
-                        IsCurrentMonth = (d.Year == _displayYear && d.Month == _displayMonth),
+                        Date = date,
+                        IsCurrentMonth = date.HasValue && date.Value.Year == _displayYear && date.Value.Month == _displayMonth,
                         Bounds = new Rectangle(cx, cy, cellW, cellH)
                     });
                 }
@@ -221,6 +223,9 @@ namespace HolmiumOS.GUI.Controls
 
             for (int i = 0; i < _cells.Count; i++)
             {
+                if (!_cells[i].Date.HasValue)
+                    continue;
+
                 Rectangle r = _cells[i].Bounds;
                 if (mx >= r.X && mx < r.X + r.Width && my >= r.Y && my < r.Y + r.Height)
                     return i;
@@ -270,12 +275,15 @@ namespace HolmiumOS.GUI.Controls
                 if (hover >= 0 && hover < _cells.Count)
                 {
                     DayCell cell = _cells[hover];
+                    if (cell.Date is not DateTime selectedDate)
+                        return;
+
                     if (!cell.IsCurrentMonth)
                     {
-                        _displayYear = cell.Date.Year;
-                        _displayMonth = cell.Date.Month;
+                        _displayYear = selectedDate.Year;
+                        _displayMonth = selectedDate.Month;
                     }
-                    _selectedDate = cell.Date;
+                    _selectedDate = selectedDate;
                     RebuildCells();
                     DateSelected?.Invoke(_selectedDate);
                     DisplayMonthChanged?.Invoke();
@@ -307,9 +315,12 @@ namespace HolmiumOS.GUI.Controls
             if (hit >= 0 && hit < _cells.Count)
             {
                 DayCell cell = _cells[hit];
-                _displayYear = cell.Date.Year;
-                _displayMonth = cell.Date.Month;
-                _selectedDate = cell.Date;
+                if (cell.Date is not DateTime selectedDate)
+                    return;
+
+                _displayYear = selectedDate.Year;
+                _displayMonth = selectedDate.Month;
+                _selectedDate = selectedDate;
                 RebuildCells();
                 DateSelected?.Invoke(_selectedDate);
                 DisplayMonthChanged?.Invoke();
@@ -368,8 +379,8 @@ namespace HolmiumOS.GUI.Controls
                 DayCell cell = _cells[i];
                 Rectangle r = cell.Bounds;
 
-                bool isSelected = cell.Date == _selectedDate;
-                bool isToday = cell.Date == today;
+                bool isSelected = cell.Date.HasValue && cell.Date.Value == _selectedDate;
+                bool isToday = cell.Date.HasValue && cell.Date.Value == today;
                 bool isHovered = i == _hoveredCellIndex;
 
                 Color fill = cell.IsCurrentMonth
@@ -383,7 +394,10 @@ namespace HolmiumOS.GUI.Controls
                 else if (isToday)
                     ControlVisuals.DrawRoundedOutlineAA(canvas, TodayOutline, r.X, r.Y, r.Width, r.Height, CellRadius);
 
-                string dayStr = cell.Date.Day.ToString();
+                if (!cell.Date.HasValue)
+                    continue;
+
+                string dayStr = cell.Date.Value.Day.ToString();
                 Color textCol = cell.IsCurrentMonth ? TextNormal : TextGrayed;
                 int dayX = r.X + (r.Width - ControlVisuals.TextWidth(dayStr)) / 2;
                 int dayY = r.Y + (r.Height - fh) / 2;

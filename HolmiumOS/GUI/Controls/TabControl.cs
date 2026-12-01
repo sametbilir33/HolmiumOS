@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
+using HolmiumOS.GUI;
 
 namespace HolmiumOS.GUI.Controls
 {
@@ -32,6 +33,11 @@ namespace HolmiumOS.GUI.Controls
         public Action<int, TabPage>? OnTabCloseRequested;
 
         private int _selectedIndex = 0;
+        private const int SelectionAnimationDurationMs = AnimationTiming.TransitionDurationMs;
+        private long _selectionAnimationStartedAt = -1;
+        private int _selectionFromX;
+        private int _selectionFromWidth;
+        private Canvas? _pageContentCache;
         public int SelectedIndex
         {
             get => _selectedIndex;
@@ -40,7 +46,11 @@ namespace HolmiumOS.GUI.Controls
                 int clamped = Tabs.Count == 0 ? 0 : Math.Clamp(value, 0, Tabs.Count - 1);
                 if (_selectedIndex != clamped)
                 {
+                    Rectangle previousRect = Tabs.Count > 0
+                        ? GetTabHeaderRect(_selectedIndex)
+                        : Rectangle.Empty;
                     _selectedIndex = clamped;
+                    BeginSelectionAnimation(previousRect);
                     SyncTabVisibility();
                     SelectedIndexChanged?.Invoke(_selectedIndex);
                     Init.MarkSceneDirty();
@@ -92,6 +102,10 @@ namespace HolmiumOS.GUI.Controls
         {
             if (index < 0 || index >= Tabs.Count) return;
 
+            int previousIndex = _selectedIndex;
+            Rectangle previousRect = Tabs.Count > 0
+                ? GetTabHeaderRect(_selectedIndex)
+                : Rectangle.Empty;
             Tabs.RemoveAt(index);
 
             if (Tabs.Count == 0)
@@ -100,6 +114,9 @@ namespace HolmiumOS.GUI.Controls
                 _selectedIndex = Tabs.Count - 1;
             else if (index < _selectedIndex)
                 _selectedIndex--;
+
+            if (Tabs.Count > 0 && index <= previousIndex)
+                BeginSelectionAnimation(previousRect);
 
             SyncTabVisibility();
             SelectedIndexChanged?.Invoke(_selectedIndex);
@@ -133,6 +150,27 @@ namespace HolmiumOS.GUI.Controls
 
             int w = (index >= 0 && index < Tabs.Count) ? GetTabWidth(Tabs[index]) : 78;
             return new Rectangle(cx, Y + 2, w, TabHeaderHeight - 2);
+        }
+
+        private void BeginSelectionAnimation(Rectangle previousRect)
+        {
+            if (previousRect.IsEmpty)
+                return;
+
+            _selectionFromX = previousRect.X - X;
+            _selectionFromWidth = previousRect.Width;
+            _selectionAnimationStartedAt = AnimationTiming.NowMs;
+        }
+
+        private float GetSelectionProgress()
+        {
+            if (_selectionAnimationStartedAt < 0)
+                return 1f;
+
+            return Math.Clamp(
+                (AnimationTiming.NowMs - _selectionAnimationStartedAt) / (float)SelectionAnimationDurationMs,
+                0f,
+                1f);
         }
 
         private Rectangle GetCloseButtonRect(int tabIndex)
@@ -280,7 +318,7 @@ namespace HolmiumOS.GUI.Controls
                 int ox = pc.X, oy = pc.Y;
                 pc.X = pAbsX;
                 pc.Y = pAbsY;
-                pc.Click();
+                pc.ClickAt(mx, my);
                 pc.X = ox;
                 pc.Y = oy;
                 return true;
@@ -305,15 +343,85 @@ namespace HolmiumOS.GUI.Controls
                 pc.X = pAbsX;
                 pc.Y = pAbsY;
 
+                if (pc is Panel panel &&
+                    TryClickContainerChildren(panel.Children, pAbsX, pAbsY, mx, my))
+                {
+                    pc.Focused = false;
+                    pc.X = ox;
+                    pc.Y = oy;
+                    return true;
+                }
+
+                if (pc is GroupBox groupBox &&
+                    TryClickContainerChildren(groupBox.Children, pAbsX, pAbsY, mx, my))
+                {
+                    pc.Focused = false;
+                    pc.X = ox;
+                    pc.Y = oy;
+                    return true;
+                }
+
                 if (pc is ListBox pageListBox)
                     pageListBox.HandleAbsoluteClick(mx, my, pAbsX, pAbsY);
                 else if (pc is RichTextBox pageRtb)
-                    pageRtb.Click();
+                    pageRtb.ClickAt(mx, my);
                 else
-                    pc.Click();
+                    pc.ClickAt(mx, my);
 
                 pc.X = ox;
                 pc.Y = oy;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryClickContainerChildren(
+            IReadOnlyList<Control> children,
+            int containerAbsX,
+            int containerAbsY,
+            int mx,
+            int my)
+        {
+            for (int i = children.Count - 1; i >= 0; i--)
+            {
+                Control child = children[i];
+                if (child == null || !child.Visible)
+                    continue;
+
+                int childAbsX = containerAbsX + child.X;
+                int childAbsY = containerAbsY + child.Y;
+                bool contains = mx >= childAbsX && mx <= childAbsX + child.Width &&
+                                my >= childAbsY && my <= childAbsY + child.Height;
+                if (!contains)
+                    continue;
+
+                if (child is Panel panel &&
+                    TryClickContainerChildren(panel.Children, childAbsX, childAbsY, mx, my))
+                    return true;
+
+                if (child is GroupBox groupBox &&
+                    TryClickContainerChildren(groupBox.Children, childAbsX, childAbsY, mx, my))
+                    return true;
+
+                child.Focused = true;
+                int oldX = child.X;
+                int oldY = child.Y;
+                child.X = childAbsX;
+                child.Y = childAbsY;
+
+                if (child is ListBox listBox)
+                    listBox.HandleAbsoluteClick(mx, my, childAbsX, childAbsY);
+                else if (child is CalendarControl calendar)
+                {
+                    calendar.RebuildCells();
+                    calendar.ClickAt(mx, my);
+                }
+                else
+                    child.ClickAt(mx, my);
+
+                child.X = oldX;
+                child.Y = oldY;
                 return true;
             }
 
@@ -363,9 +471,6 @@ namespace HolmiumOS.GUI.Controls
                 if (selected || hovered)
                     ControlVisuals.BoxCached(canvas, r.X, r.Y, r.Width, r.Height, fill, outline, TabRadius);
 
-                if (selected)
-                    canvas.DrawFilledRectangle(ActiveAccent, r.X + 8, r.Y + r.Height - 3, Math.Max(1, r.Width - 16), 2);
-
                 string title = page.Title;
                 int tx = r.X + TabPadLeft;
                 int ty = r.Y + (r.Height - fh) / 2;
@@ -389,44 +494,69 @@ namespace HolmiumOS.GUI.Controls
                 }
             }
 
+            if (SelectedTab != null)
+            {
+                Rectangle selectedRect = GetTabHeaderRect(_selectedIndex);
+                float eased = AnimationTiming.Ease(GetSelectionProgress());
+                int targetX = selectedRect.X - X;
+                int markerX = X + (int)Math.Round(
+                    _selectionFromX + (targetX - _selectionFromX) * eased) + 8;
+                int markerWidth = (int)Math.Round(
+                    _selectionFromWidth + (selectedRect.Width - _selectionFromWidth) * eased) - 16;
+                canvas.DrawFilledRectangle(
+                    ActiveAccent,
+                    markerX,
+                    selectedRect.Y + selectedRect.Height - 3,
+                    Math.Max(1, markerWidth),
+                    2);
+            }
+
             // Sayfa içi kontroller: normal → en son picker'lar
             TabPage? activePage = SelectedTab;
             if (activePage != null)
             {
-                // 1) Normal kontroller (DatePicker / ColorPicker hariç)
-                for (int i = 0; i < activePage.Controls.Count; i++)
+                float progress = GetSelectionProgress();
+                if (progress < 1f)
                 {
-                    var ctrl = activePage.Controls[i];
-                    if (ctrl == null || !ctrl.Visible) continue;
-                    if (ctrl is DatePicker || ctrl is ColorPicker) continue;
+                    if (_pageContentCache == null ||
+                        _pageContentCache.Width != Width ||
+                        _pageContentCache.Height != bodyH)
+                        _pageContentCache = new Canvas(Width, bodyH);
 
-                    int ox = ctrl.X;
-                    int oy = ctrl.Y;
-                    ctrl.X = X + ox;
-                    ctrl.Y = bodyY + oy;
+                    _pageContentCache.Clear(Color.Transparent);
+                    DrawPageControls(_pageContentCache, activePage, 0, 0);
 
-                    ctrl.Draw(canvas);
-
-                    ctrl.X = ox;
-                    ctrl.Y = oy;
+                    byte opacity = (byte)Math.Clamp((int)(255f * AnimationTiming.Ease(progress)), 0, 255);
+                    canvas.DrawCanvas(_pageContentCache, X, bodyY, opacity);
+                    Init.MarkSceneDirty();
                 }
+                else
+                    DrawPageControls(canvas, activePage, X, bodyY);
+            }
+        }
 
-                // 2) DatePicker / ColorPicker EN ÜSTTE
-                for (int i = 0; i < activePage.Controls.Count; i++)
+        private static void DrawPageControls(Canvas canvas, TabPage page, int originX, int originY)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool drawPickers = pass == 1;
+                for (int i = 0; i < page.Controls.Count; i++)
                 {
-                    var ctrl = activePage.Controls[i];
-                    if (ctrl == null || !ctrl.Visible) continue;
-                    if (ctrl is not DatePicker && ctrl is not ColorPicker) continue;
+                    Control? control = page.Controls[i];
+                    if (control == null || !control.Visible)
+                        continue;
 
-                    int ox = ctrl.X;
-                    int oy = ctrl.Y;
-                    ctrl.X = X + ox;
-                    ctrl.Y = bodyY + oy;
+                    bool isPicker = control is DatePicker || control is ColorPicker;
+                    if (isPicker != drawPickers)
+                        continue;
 
-                    ctrl.Draw(canvas);
-
-                    ctrl.X = ox;
-                    ctrl.Y = oy;
+                    int oldX = control.X;
+                    int oldY = control.Y;
+                    control.X = originX + oldX;
+                    control.Y = originY + oldY;
+                    control.Draw(canvas);
+                    control.X = oldX;
+                    control.Y = oldY;
                 }
             }
         }

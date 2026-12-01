@@ -43,6 +43,7 @@ namespace HolmiumOS.GUI.Controls
 
         private bool _isDraggingSelection;
         private bool _wasLeftDown;
+        private int _scrollLineOffset;
 
         public RichTextBox(int x, int y, int width, int height) : base(x, y, width, height)
         {
@@ -66,7 +67,11 @@ namespace HolmiumOS.GUI.Controls
 
         public void DeleteSelection()
         {
-            DeleteSelectionIfAny();
+            if (!DeleteSelectionIfAny())
+                return;
+
+            EnsureCaretVisible();
+            Invalidate();
         }
 
         public void InsertTextAtCaret(string value)
@@ -79,11 +84,18 @@ namespace HolmiumOS.GUI.Controls
             DeleteSelectionIfAny();
 
             int allowed = Math.Max(0, MaxLength - Text.Length);
-            if (allowed <= 0) return;
+            if (allowed <= 0)
+            {
+                EnsureCaretVisible();
+                Invalidate();
+                return;
+            }
 
             string toInsert = value.Length > allowed ? value.Substring(0, allowed) : value;
             Text = Text.Insert(CaretIndex, toInsert);
             CaretIndex += toInsert.Length;
+            EnsureCaretVisible();
+            Invalidate();
         }
 
         public void SelectAll()
@@ -93,12 +105,16 @@ namespace HolmiumOS.GUI.Controls
             {
                 ClearSelection();
                 CaretIndex = 0;
+                _scrollLineOffset = 0;
+                Invalidate();
                 return;
             }
 
             SelectionStart = 0;
             SelectionEnd = Text.Length;
             CaretIndex = Text.Length;
+            EnsureCaretVisible();
+            Invalidate();
         }
 
         private bool DeleteSelectionIfAny()
@@ -125,14 +141,11 @@ namespace HolmiumOS.GUI.Controls
             int startX = X + Padding;
             int startY = Y + Padding;
             int maxRight = X + Width - Padding;
-            int maxBottom = Y + Height - Padding - charHeight;
-
             if (Text.Length == 0) return 0;
 
-            int row = Math.Max(0, (mouseY - startY) / Math.Max(1, charHeight));
+            int row = Math.Max(0, (mouseY - startY) / Math.Max(1, charHeight)) + _scrollLineOffset;
             int currRow = 0;
             int currX = startX;
-            int currY = startY;
 
             int lineStartIndex = 0;
             int bestIndex = Text.Length;
@@ -151,10 +164,9 @@ namespace HolmiumOS.GUI.Controls
 
                     currRow++;
                     currX = startX;
-                    currY += charHeight;
                     lineStartIndex = i + 1;
-
-                    if (currY > maxBottom) break;
+                    if (currRow > row)
+                        return lineStartIndex;
                     continue;
                 }
 
@@ -169,10 +181,9 @@ namespace HolmiumOS.GUI.Controls
 
                     currRow++;
                     currX = startX;
-                    currY += charHeight;
                     lineStartIndex = i;
-
-                    if (currY > maxBottom) break;
+                    if (currRow > row)
+                        return lineStartIndex;
                 }
 
                 if (currRow == row)
@@ -187,6 +198,119 @@ namespace HolmiumOS.GUI.Controls
 
             if (row > currRow) return Text.Length;
             return Math.Clamp(bestIndex, lineStartIndex, Text.Length);
+        }
+
+        private int GetVisualLineCount(Font font, int fontSize)
+        {
+            Text ??= "";
+            int startX = X + Padding;
+            int maxRight = X + Width - Padding;
+            int currX = startX;
+            int lineCount = 1;
+
+            for (int i = 0; i < Text.Length; i++)
+            {
+                char character = Text[i];
+                if (character == '\n')
+                {
+                    lineCount++;
+                    currX = startX;
+                    continue;
+                }
+
+                int charWidth = GetCharacterWidth(font, character, fontSize);
+                if (currX + charWidth > maxRight)
+                {
+                    lineCount++;
+                    currX = startX;
+                }
+
+                currX += charWidth;
+            }
+
+            return lineCount;
+        }
+
+        private int GetVisibleLineCount(int charHeight)
+        {
+            return Math.Max(1, (Height - Padding * 2) / Math.Max(1, charHeight));
+        }
+
+        private void ClampScrollOffset(Font font, int fontSize, int charHeight)
+        {
+            int maxOffset = Math.Max(0, GetVisualLineCount(font, fontSize) - GetVisibleLineCount(charHeight));
+            _scrollLineOffset = Math.Clamp(_scrollLineOffset, 0, maxOffset);
+        }
+
+        private int GetCaretVisualLine(Font font, int fontSize)
+        {
+            Text ??= "";
+            int line = 0;
+            int startX = X + Padding;
+            int maxRight = X + Width - Padding;
+            int currX = startX;
+            int end = Math.Clamp(CaretIndex, 0, Text.Length);
+
+            for (int i = 0; i < end; i++)
+            {
+                char character = Text[i];
+                if (character == '\n')
+                {
+                    line++;
+                    currX = startX;
+                    continue;
+                }
+
+                int charWidth = GetCharacterWidth(font, character, fontSize);
+                if (currX + charWidth > maxRight)
+                {
+                    line++;
+                    currX = startX;
+                }
+
+                currX += charWidth;
+            }
+
+            return line;
+        }
+
+        private void EnsureCaretVisible()
+        {
+            Font font = FontManager.UiFont;
+            int fontSize = FontManager.UiFontSize;
+            int charHeight = ControlVisuals.TextHeight();
+            int visibleLines = GetVisibleLineCount(charHeight);
+            int caretLine = GetCaretVisualLine(font, fontSize);
+
+            if (caretLine < _scrollLineOffset)
+                _scrollLineOffset = caretLine;
+            else if (caretLine >= _scrollLineOffset + visibleLines)
+                _scrollLineOffset = caretLine - visibleLines + 1;
+
+            ClampScrollOffset(font, fontSize, charHeight);
+        }
+
+        public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
+        {
+            base.UpdateInput(mouseX, mouseY, leftDown);
+
+            int delta = MouseManager.ScrollDelta;
+            if (!Hovered || delta == 0)
+                return;
+
+            Font font = FontManager.UiFont;
+            int fontSize = FontManager.UiFontSize;
+            int charHeight = ControlVisuals.TextHeight();
+            if (GetVisualLineCount(font, fontSize) <= GetVisibleLineCount(charHeight))
+                return;
+
+            int previousOffset = _scrollLineOffset;
+            _scrollLineOffset += delta * 3;
+            ClampScrollOffset(font, fontSize, charHeight);
+            MouseManager.ResetScrollDelta();
+
+            if (_scrollLineOffset != previousOffset)
+                Invalidate();
         }
 
         // Pencere her karede (ekran koordinatına çevrilmiş X/Y ile) çağırabilir.
@@ -261,6 +385,7 @@ namespace HolmiumOS.GUI.Controls
             Font font = FontManager.UiFont;
             int fontSize = FontManager.UiFontSize;
             int charHeight = ControlVisuals.TextHeight();
+            ClampScrollOffset(font, fontSize, charHeight);
 
             Color border = Focused ? FocusBorderColor : BorderColor;
 
@@ -279,8 +404,9 @@ namespace HolmiumOS.GUI.Controls
             int selMin = hasSel ? SelectionMin : -1;
             int selMax = hasSel ? SelectionMax : -1;
 
+            int firstVisibleY = Y + Padding;
             int currX = X + Padding;
-            int currY = Y + Padding;
+            int currY = firstVisibleY - _scrollLineOffset * charHeight;
             int maxRight = X + Width - Padding;
             int maxBottom = Y + Height - Padding - charHeight;
 
@@ -303,13 +429,14 @@ namespace HolmiumOS.GUI.Controls
 
                 if (c == '\n')
                 {
-                    if (hasSel && i >= selMin && i < selMax)
+                    if (hasSel && i >= selMin && i < selMax &&
+                        currY >= firstVisibleY && currY <= maxBottom)
                         canvas.DrawFilledRectangle(SelectionColor, currX, currY, Math.Max(6, GetCharacterWidth(font, ' ', fontSize)), charHeight);
 
                     currX = X + Padding;
                     currY += charHeight;
 
-                    if (currY > maxBottom) break;
+                    if (currY > maxBottom && currY >= firstVisibleY) break;
                     continue;
                 }
 
@@ -327,23 +454,28 @@ namespace HolmiumOS.GUI.Controls
                         caretPlaced = true;
                     }
 
-                    if (currY > maxBottom) break;
+                    if (currY > maxBottom && currY >= firstVisibleY) break;
                 }
 
                 bool isSelected = hasSel && i >= selMin && i < selMax;
-                if (isSelected)
+                bool rowVisible = currY >= firstVisibleY && currY <= maxBottom;
+                if (isSelected && rowVisible)
                     canvas.DrawFilledRectangle(SelectionColor, currX, currY, charWidth, charHeight);
 
-                Color drawColor = isSelected ? SelectedTextColor : TextColor;
-                if (font is TrueTypeFont ttf)
-                    canvas.DrawString(c.ToString(), ttf, fontSize, drawColor, currX, currY);
-                else
-                    canvas.DrawString(c.ToString(), font, drawColor, currX, currY);
+                if (rowVisible)
+                {
+                    Color drawColor = isSelected ? SelectedTextColor : TextColor;
+                    if (font is TrueTypeFont ttf)
+                        canvas.DrawString(c.ToString(), ttf, fontSize, drawColor, currX, currY);
+                    else
+                        canvas.DrawString(c.ToString(), font, drawColor, currX, currY);
+                }
 
                 currX += charWidth;
             }
 
-            if (Focused && !hasSel && DateTime.Now.Second % 2 == 0 && caretDrawY <= maxBottom && caretDrawX <= maxRight)
+            if (Focused && !hasSel && DateTime.Now.Second % 2 == 0 &&
+                caretDrawY >= firstVisibleY && caretDrawY <= maxBottom && caretDrawX <= maxRight)
             {
                 canvas.DrawLine(CursorColor, caretDrawX, caretDrawY + 1, caretDrawX, caretDrawY + charHeight - 2);
             }
@@ -361,6 +493,8 @@ namespace HolmiumOS.GUI.Controls
             int idx = HitTestCharIndex(mouseX, mouseY);
             CaretIndex = idx;
             ClearSelection();
+            EnsureCaretVisible();
+            Invalidate();
         }
 
         public void KeyPressed(KeyEvent keyEvent)
@@ -373,7 +507,11 @@ namespace HolmiumOS.GUI.Controls
             if (keyEvent.Key == Key.Backspace)
             {
                 if (DeleteSelectionIfAny())
+                {
+                    EnsureCaretVisible();
+                    Invalidate();
                     return;
+                }
 
                 if (CaretIndex > 0)
                 {
@@ -399,6 +537,9 @@ namespace HolmiumOS.GUI.Controls
                     CaretIndex++;
                 }
             }
+
+            EnsureCaretVisible();
+            Invalidate();
         }
     }
 }

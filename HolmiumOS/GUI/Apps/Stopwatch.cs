@@ -7,9 +7,12 @@ namespace HolmiumOS.GUI.Apps
     {
         private Label? _timeLabel;
         private Button? _startStopBtn;
+        private ListBox? _lapsList;
         private bool _running;
         private DateTime _startTime;
         private TimeSpan _elapsed = TimeSpan.Zero;
+        private TimeSpan _lastLapTime = TimeSpan.Zero;
+        private int _lapCount;
 
         public Stopwatch() : base("Kronometre")
         {
@@ -22,16 +25,23 @@ namespace HolmiumOS.GUI.Apps
 
             Window.Title = "Kronometre";
 
-            _timeLabel = new Label("00:00:00", 90, 28);
+            _timeLabel = new Label("00:00:00.00", 18, 24);
             Window.AddControl(_timeLabel);
 
-            _startStopBtn = new Button("Baslat", 24, 72, 110, 34);
+            _startStopBtn = new Button("Baslat", 16, 68, 96, 34);
             _startStopBtn.ClickAction = Toggle;
             Window.AddControl(_startStopBtn);
 
-            var resetBtn = new Button("Sifirla", 146, 72, 110, 34);
+            var resetBtn = new Button("Sifirla", 120, 68, 96, 34);
             resetBtn.ClickAction = Reset;
             Window.AddControl(resetBtn);
+
+            var lapBtn = new Button("Tur", 224, 68, 76, 34);
+            lapBtn.ClickAction = RecordLap;
+            Window.AddControl(lapBtn);
+
+            _lapsList = new ListBox(16, 114, 284, 210);
+            Window.AddControl(_lapsList);
 
             Window.UpdateSize();
             Init.MarkSceneDirty();
@@ -62,9 +72,25 @@ namespace HolmiumOS.GUI.Apps
         {
             _running = false;
             _elapsed = TimeSpan.Zero;
+            _lastLapTime = TimeSpan.Zero;
+            _lapCount = 0;
+            _lapsList?.Clear();
             if (_startStopBtn != null)
                 _startStopBtn.Text = "Baslat";
             UpdateDisplay();
+            Init.MarkSceneDirty();
+        }
+
+        private void RecordLap()
+        {
+            if (!_running)
+                return;
+
+            TimeSpan total = _elapsed + (DateTime.Now - _startTime);
+            TimeSpan split = total - _lastLapTime;
+            _lastLapTime = total;
+            _lapCount++;
+            _lapsList?.AddItem($"Tur {_lapCount:D2}  {FormatTime(total)}  (+{FormatTime(split)})");
             Init.MarkSceneDirty();
         }
 
@@ -74,12 +100,18 @@ namespace HolmiumOS.GUI.Apps
                 return;
 
             TimeSpan total = _running ? _elapsed + (DateTime.Now - _startTime) : _elapsed;
-            string formatted = $"{(int)total.TotalHours:D2}:{total.Minutes:D2}:{total.Seconds:D2}";
+            string formatted = FormatTime(total);
             if (_timeLabel.Text != formatted)
             {
                 _timeLabel.Text = formatted;
                 Init.MarkSceneDirty();
             }
+        }
+
+        private static string FormatTime(TimeSpan total)
+        {
+            int centiseconds = total.Milliseconds / 10;
+            return $"{(int)total.TotalHours:D2}:{total.Minutes:D2}:{total.Seconds:D2}.{centiseconds:D2}";
         }
     }
 }

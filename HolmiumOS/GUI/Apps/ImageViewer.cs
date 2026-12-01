@@ -8,7 +8,6 @@ namespace HolmiumOS.GUI.Apps
     {
         private readonly string? _initialPath;
         private string? _currentPath;
-        private bool _promptedOnLoad;
 
         private PictureBox? _pictureBox;
         private Label? _fileLabel;
@@ -76,11 +75,8 @@ namespace HolmiumOS.GUI.Apps
             {
                 OpenPath(_initialPath);
             }
-            else if (!_promptedOnLoad)
-            {
-                _promptedOnLoad = true;
+            else
                 PromptForPath();
-            }
 
             Window.UpdateSize();
             Init.MarkSceneDirty();
@@ -102,35 +98,10 @@ namespace HolmiumOS.GUI.Apps
 
         private void PromptForPath()
         {
-            var box = new MessageBox(
-                title: "Resim Sec",
-                message: "Bir resim secin (PNG dosya yolunu girin):",
-                showInput: true,
-                defaultInput: _currentPath ?? "/cdrom/Resources/Wallpaper.png",
-                onConfirm: input =>
-                {
-                    string path = (input ?? "").Trim();
-                    if (string.IsNullOrEmpty(path))
-                    {
-                        if (_statusLabel != null)
-                            _statusLabel.Text = "Bir resim secin.";
-                        Init.MarkSceneDirty();
-                        return;
-                    }
-
-                    OpenPath(path);
-                },
-                onCancel: () =>
-                {
-                    if (string.IsNullOrEmpty(_currentPath) && _statusLabel != null)
-                        _statusLabel.Text = "Bir resim secin.";
-                    Init.MarkSceneDirty();
-                },
-                confirmBtnText: "Ac",
-                cancelBtnText: "Iptal"
-            );
-
-            AppManager.Run(box);
+            string initialDirectory = string.IsNullOrEmpty(_currentPath)
+                ? "/"
+                : Path.GetDirectoryName(_currentPath) ?? "/";
+            AppManager.Run(new FileManager(initialDirectory, OpenPath));
         }
 
         public void OpenPath(string path)

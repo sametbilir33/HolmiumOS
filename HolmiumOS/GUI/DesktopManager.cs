@@ -34,6 +34,7 @@ namespace HolmiumOS.GUI
 
         private static bool subscribed = false;
         private static bool iconRefreshPending = false;
+        private static bool layoutReadFailureReported;
 
         private static readonly List<DesktopIcon> icons = new List<DesktopIcon>();
         private static readonly List<DesktopMenuItem> contextMenu = new List<DesktopMenuItem>();
@@ -58,15 +59,21 @@ namespace HolmiumOS.GUI
         private static int selectionStartY;
         private static int selectionEndX;
         private static int selectionEndY;
+        private static DesktopIcon? draggedIcon;
+        private static bool isDraggingIcon;
+        private static int dragOffsetX;
+        private static int dragOffsetY;
+        private static int dragStartX;
+        private static int dragStartY;
 
         private const int IconStartX = 30;
         private const int IconStartY = 30;
-        private static int IconSpacingX => Init.canvas != null ? Math.Clamp((int)Init.canvas.Width / 12, 92, 128) : 110;
-        private static int IconSpacingY => Init.canvas != null ? Math.Clamp(((int)Init.canvas.Height - Taskbar.Height) / 7, 96, 128) : 115;
-        private const int MaxColumns = 12;
         private const int DoubleClickMilliseconds = 450;
         private const int IconWidth = 100;
         private const int IconHeight = 100;
+        private const int IconSpacingX = IconWidth + 16;
+        private const int IconSpacingY = IconHeight + 16;
+        private const int IconDragThreshold = 4;
         private const int ContextMenuItemHeight = 36;
         private const int ContextMenuPadding = 14;
 
@@ -367,6 +374,8 @@ namespace HolmiumOS.GUI
             contextMenuVisible = false;
             hoveredMenuItem = -1;
             isSelecting = false;
+            draggedIcon = null;
+            isDraggingIcon = false;
 
             if (!UserManager.IsLoggedIn)
                 return;
@@ -376,6 +385,7 @@ namespace HolmiumOS.GUI
             if (string.IsNullOrEmpty(homeDir) || !FileSystemManager.DirectoryExists(homeDir))
                 return;
 
+            Dictionary<string, Point> savedPositions = LoadIconPositions();
             var entryList = new List<(string Path, string Name, bool IsDirectory)>();
 
             try
@@ -389,7 +399,8 @@ namespace HolmiumOS.GUI
 
                     string dirName = Path.GetFileName(dir.TrimEnd('/', '\\'));
 
-                    if (string.IsNullOrEmpty(dirName))
+                    if (string.IsNullOrEmpty(dirName) ||
+                        dirName.Equals(".config", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     string fullPath = homeDir.TrimEnd('/', '\\') + "/" + dirName;
@@ -427,30 +438,57 @@ namespace HolmiumOS.GUI
                     }
                 }
 
-                int col = 0;
-                int row = 0;
+                var positionedIcons = new List<(DesktopIcon Icon, Point? SavedPosition)>(entryList.Count);
+                int screenWidth = (int)(Init.canvas?.Width ?? 1024);
+                int screenHeight = (int)(Init.canvas?.Height ?? 768);
 
                 foreach (var entry in entryList)
                 {
-                    icons.Add(new DesktopIcon
+                    var icon = new DesktopIcon
                     {
                         Path = entry.Path,
                         Name = entry.Name,
                         IsDirectory = entry.IsDirectory,
-                        X = IconStartX + col * IconSpacingX,
-                        Y = IconStartY + row * IconSpacingY,
                         Width = IconWidth,
                         Height = IconHeight,
                         Selected = false
-                    });
+                    };
 
-                    col++;
+                    if (savedPositions.TryGetValue(entry.Path, out Point savedPosition))
+                        positionedIcons.Add((icon, savedPosition));
+                    else
+                        positionedIcons.Add((icon, null));
+                }
 
-                    if (col >= MaxColumns)
-                    {
-                        col = 0;
-                        row++;
-                    }
+                foreach (var positionedIcon in positionedIcons)
+                {
+                    if (!positionedIcon.SavedPosition.HasValue)
+                        continue;
+
+                    Point position = FindNearestAvailableGridPosition(
+                        positionedIcon.SavedPosition.Value.X,
+                        positionedIcon.SavedPosition.Value.Y,
+                        positionedIcon.Icon,
+                        screenWidth,
+                        screenHeight);
+                    positionedIcon.Icon.X = position.X;
+                    positionedIcon.Icon.Y = position.Y;
+                    icons.Add(positionedIcon.Icon);
+                }
+
+                foreach (var positionedIcon in positionedIcons)
+                {
+                    if (positionedIcon.SavedPosition.HasValue)
+                        continue;
+
+                    Point position = FindFirstAvailablePosition(
+                        positionedIcon.Icon.Width,
+                        positionedIcon.Icon.Height,
+                        screenWidth,
+                        screenHeight);
+                    positionedIcon.Icon.X = position.X;
+                    positionedIcon.Icon.Y = position.Y;
+                    icons.Add(positionedIcon.Icon);
                 }
             }
             catch
@@ -497,7 +535,6 @@ namespace HolmiumOS.GUI
             }
 
             EnsureIconCaches();
-            ArrangeIcons((int)canvas.Mode.Width, (int)canvas.Mode.Height);
 
             if (isSelecting)
                 DrawSelectionBox(canvas);
@@ -577,6 +614,90 @@ namespace HolmiumOS.GUI
 
         public static void UpdateMouse(Canvas canvas)
         {
+            int mouseX = (int)MouseManager.X;
+            int mouseY = (int)MouseManager.Y;
+            bool leftPressed = MouseManager.LeftButton;
+            bool rightPressed = MouseManager.RightButton;
+
+            if (WindowManager.HasPointerCapture)
+            {
+                if (hoveredIcon != null)
+                {
+                    hoveredIcon.Hovered = false;
+                    hoveredIcon = null;
+                    Init.MarkSceneDirty();
+                }
+
+                wasLeftPressed = leftPressed;
+                wasRightPressed = rightPressed;
+                return;
+            }
+
+            if (draggedIcon != null)
+            {
+                if (leftPressed)
+                {
+                    if (!isDraggingIcon &&
+                        (Math.Abs(mouseX - dragStartX) >= IconDragThreshold ||
+                         Math.Abs(mouseY - dragStartY) >= IconDragThreshold))
+                    {
+                        isDraggingIcon = true;
+                        lastClickedIcon = null;
+                    }
+
+                    if (isDraggingIcon)
+                    {
+                        Point position = ClampIconPosition(
+                            mouseX - dragOffsetX,
+                            mouseY - dragOffsetY,
+                            draggedIcon.Width,
+                            draggedIcon.Height,
+                            canvas.Width,
+                            canvas.Height);
+                        if (position.X != draggedIcon.X || position.Y != draggedIcon.Y)
+                        {
+                            draggedIcon.X = position.X;
+                            draggedIcon.Y = position.Y;
+                            Init.MarkSceneDirty();
+                        }
+                    }
+
+                    wasLeftPressed = true;
+                    wasRightPressed = rightPressed;
+                    return;
+                }
+
+                if (wasLeftPressed)
+                {
+                    DesktopIcon releasedIcon = draggedIcon;
+                    bool wasDragging = isDraggingIcon;
+                    draggedIcon = null;
+                    isDraggingIcon = false;
+
+                    if (wasDragging)
+                    {
+                        Point position = FindNearestAvailableGridPosition(
+                            mouseX - dragOffsetX,
+                            mouseY - dragOffsetY,
+                            releasedIcon,
+                            canvas.Width,
+                            canvas.Height);
+                        releasedIcon.X = position.X;
+                        releasedIcon.Y = position.Y;
+                        lastClickedIcon = null;
+                        SaveIconPositions();
+                    }
+                    else if (GetIconAt(mouseX, mouseY) == releasedIcon)
+                    {
+                        HandleIconClick(releasedIcon);
+                    }
+
+                    wasLeftPressed = false;
+                    wasRightPressed = rightPressed;
+                    return;
+                }
+            }
+
             if (Taskbar.MenuOpen)
             {
                 isSelecting = false;
@@ -593,10 +714,19 @@ namespace HolmiumOS.GUI
             if (!UserManager.IsLoggedIn)
                 return;
 
-            int mouseX = (int)MouseManager.X;
-            int mouseY = (int)MouseManager.Y;
-            bool leftPressed = MouseManager.LeftButton;
-            bool rightPressed = MouseManager.RightButton;
+            if (NotificationManager.Contains(mouseX, mouseY, canvas))
+            {
+                wasLeftPressed = leftPressed;
+                wasRightPressed = rightPressed;
+                return;
+            }
+
+            if (WindowManager.ContainsOpenContextMenu(mouseX, mouseY))
+            {
+                wasLeftPressed = leftPressed;
+                wasRightPressed = rightPressed;
+                return;
+            }
 
             DesktopIcon? nextHover = GetIconAt(mouseX, mouseY);
             if (nextHover != hoveredIcon)
@@ -607,14 +737,11 @@ namespace HolmiumOS.GUI
                 Init.MarkSceneDirty();
             }
 
-            foreach (var window in WindowManager.GetWindows())
+            if (WindowManager.GetWindowAtPointer(mouseX, mouseY) != null)
             {
-                if (window != null && window.Contains(mouseX, mouseY))
-                {
-                    wasLeftPressed = leftPressed;
-                    wasRightPressed = rightPressed;
-                    return;
-                }
+                wasLeftPressed = leftPressed;
+                wasRightPressed = rightPressed;
+                return;
             }
 
             if (contextMenuVisible)
@@ -657,6 +784,11 @@ namespace HolmiumOS.GUI
                 if (icon != null)
                 {
                     SelectIcon(icon);
+                    draggedIcon = icon;
+                    dragOffsetX = mouseX - icon.X;
+                    dragOffsetY = mouseY - icon.Y;
+                    dragStartX = mouseX;
+                    dragStartY = mouseY;
                     WindowManager.ClearFocus();
                 }
                 else
@@ -730,6 +862,21 @@ namespace HolmiumOS.GUI
             }
 
             return null;
+        }
+
+        public static bool TryGetToolTipAt(int mouseX, int mouseY, out object? target, out string? text)
+        {
+            DesktopIcon? icon = GetIconAt(mouseX, mouseY);
+            if (icon == null || icon != hoveredIcon || isDraggingIcon)
+            {
+                target = null;
+                text = null;
+                return false;
+            }
+
+            target = icon;
+            text = $"Aç: {icon.Name}";
+            return true;
         }
 
         private static void UpdateBoxSelection()
@@ -997,17 +1144,243 @@ namespace HolmiumOS.GUI
             contextIcon = null;
         }
 
-        private static void ArrangeIcons(int screenWidth, int screenHeight)
+        private static Dictionary<string, Point> LoadIconPositions()
         {
-            int usableWidth = Math.Max(IconWidth, screenWidth - IconStartX * 2);
-            int columns = Math.Min(MaxColumns, Math.Max(1, usableWidth / IconWidth));
-            int spacingX = columns > 1 ? Math.Max(IconWidth, (usableWidth - IconWidth) / (columns - 1)) : IconWidth;
-            int spacingY = Math.Max(IconHeight + 12, Math.Min(132, (Math.Max(IconHeight, screenHeight - Taskbar.Height - IconStartY - 24)) / Math.Max(1, (icons.Count + columns - 1) / columns)));
-            for (int i = 0; i < icons.Count; i++)
+            var positions = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase);
+            string layoutPath = GetLayoutPath();
+
+            try
             {
-                icons[i].X = IconStartX + (i % columns) * spacingX;
-                icons[i].Y = IconStartY + (i / columns) * spacingY;
+                if (!FileSystemManager.FileExists(layoutPath))
+                    return positions;
+
+                string[] lines = FileSystemManager.ReadFile(layoutPath).Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i].TrimEnd('\r');
+                    int firstSeparator = line.IndexOf('|');
+                    int secondSeparator = firstSeparator < 0 ? -1 : line.IndexOf('|', firstSeparator + 1);
+                    if (firstSeparator <= 0 || secondSeparator <= firstSeparator + 1)
+                        continue;
+
+                    if (!int.TryParse(line.Substring(0, firstSeparator), out int x) ||
+                        !int.TryParse(line.Substring(firstSeparator + 1, secondSeparator - firstSeparator - 1), out int y))
+                        continue;
+
+                    string path = line.Substring(secondSeparator + 1);
+                    if (!string.IsNullOrWhiteSpace(path))
+                        positions[FileSystemManager.ResolvePath(path)] = new Point(x, y);
+                }
+
+                layoutReadFailureReported = false;
             }
+            catch (Exception ex)
+            {
+                if (!layoutReadFailureReported)
+                {
+                    NotificationManager.Add(
+                        "Masaustu",
+                        "Ikon yerlesimleri okunamadi: " + ex.Message,
+                        NotificationType.Error,
+                        4);
+                    layoutReadFailureReported = true;
+                }
+            }
+
+            return positions;
+        }
+
+        private static string GetLayoutPath()
+        {
+            return UserManager.HomeDirectory.TrimEnd('/', '\\') + "/.config/desktoplayout";
+        }
+
+        private static void SaveIconPositions()
+        {
+            if (!UserManager.IsLoggedIn)
+                return;
+
+            string configDirectory = UserManager.HomeDirectory.TrimEnd('/', '\\') + "/.config";
+            string layoutPath = GetLayoutPath();
+            var lines = new List<string>(icons.Count);
+
+            foreach (DesktopIcon icon in icons)
+                lines.Add(icon.X + "|" + icon.Y + "|" + icon.Path);
+
+            try
+            {
+                if (!FileSystemManager.DirectoryExists(configDirectory))
+                    FileSystemManager.CreateDirectory(configDirectory);
+
+                FileSystemManager.WriteFile(layoutPath, string.Join(Environment.NewLine, lines));
+            }
+            catch (Exception ex)
+            {
+                NotificationManager.Add(
+                    "Masaustu",
+                    "Ikon yerlesimleri kaydedilemedi: " + ex.Message,
+                    NotificationType.Error,
+                    4);
+            }
+        }
+
+        private static Point FindFirstAvailablePosition(
+            int width,
+            int height,
+            int screenWidth,
+            int screenHeight,
+            DesktopIcon? ignoredIcon = null)
+        {
+            var grid = CalculateGridMetrics(screenWidth, screenHeight);
+            for (int column = 0; column < grid.Columns; column++)
+            {
+                int bottomRow = -1;
+                for (int row = 0; row < grid.Rows; row++)
+                {
+                    Point position = GetGridCellPosition(column, row, grid, width, height, screenWidth, screenHeight);
+                    if (HasIconOverlap(position.X, position.Y, width, height, ignoredIcon))
+                        bottomRow = row;
+                }
+
+                int nextRow = bottomRow + 1;
+                for (int row = nextRow; row < grid.Rows; row++)
+                {
+                    Point position = GetGridCellPosition(column, row, grid, width, height, screenWidth, screenHeight);
+                    if (!HasIconOverlap(position.X, position.Y, width, height, ignoredIcon))
+                        return position;
+                }
+            }
+
+            for (int column = 0; column < grid.Columns; column++)
+            {
+                for (int row = 0; row < grid.Rows; row++)
+                {
+                    Point position = GetGridCellPosition(column, row, grid, width, height, screenWidth, screenHeight);
+                    if (!HasIconOverlap(position.X, position.Y, width, height, ignoredIcon))
+                        return position;
+                }
+            }
+
+            return GetGridCellPosition(
+                grid.Columns - 1,
+                grid.Rows - 1,
+                grid,
+                width,
+                height,
+                screenWidth,
+                screenHeight);
+        }
+
+        private static Point FindNearestAvailableGridPosition(
+            int x,
+            int y,
+            DesktopIcon ignoredIcon,
+            int screenWidth,
+            int screenHeight)
+        {
+            var grid = CalculateGridMetrics(screenWidth, screenHeight);
+            Point nearest = FindFirstAvailablePosition(
+                ignoredIcon.Width,
+                ignoredIcon.Height,
+                screenWidth,
+                screenHeight,
+                ignoredIcon);
+            long nearestDistance = long.MaxValue;
+
+            for (int column = 0; column < grid.Columns; column++)
+            {
+                for (int row = 0; row < grid.Rows; row++)
+                {
+                    Point position = GetGridCellPosition(
+                        column,
+                        row,
+                        grid,
+                        ignoredIcon.Width,
+                        ignoredIcon.Height,
+                        screenWidth,
+                        screenHeight);
+                    if (HasIconOverlap(position.X, position.Y, ignoredIcon.Width, ignoredIcon.Height, ignoredIcon))
+                        continue;
+
+                    long dx = position.X - x;
+                    long dy = position.Y - y;
+                    long distance = dx * dx + dy * dy;
+                    if (distance < nearestDistance)
+                    {
+                        nearest = position;
+                        nearestDistance = distance;
+                    }
+                }
+            }
+
+            return nearest;
+        }
+
+        private static (int Columns, int Rows, int SpacingX, int SpacingY) CalculateGridMetrics(
+            int screenWidth,
+            int screenHeight)
+        {
+            int availableWidth = Math.Max(IconWidth, screenWidth - IconStartX * 2);
+            int availableHeight = Math.Max(
+                IconHeight,
+                screenHeight - Taskbar.Height - IconStartY - 16);
+            int columnSlots = Math.Max(1, availableWidth / IconSpacingX);
+            int rowSlots = Math.Max(1, availableHeight / IconSpacingY);
+            int spacingX = Math.Max(IconWidth, Math.Min(IconWidth + 32, availableWidth / columnSlots));
+            int spacingY = Math.Max(IconHeight, Math.Min(IconHeight + 32, availableHeight / rowSlots));
+            int columns = Math.Max(1, (availableWidth - IconWidth) / spacingX + 1);
+            int rows = Math.Max(1, (availableHeight - IconHeight) / spacingY + 1);
+
+            return (columns, rows, spacingX, spacingY);
+        }
+
+        private static Point GetGridCellPosition(
+            int column,
+            int row,
+            (int Columns, int Rows, int SpacingX, int SpacingY) grid,
+            int width,
+            int height,
+            int screenWidth,
+            int screenHeight)
+        {
+            int x = IconStartX + column * grid.SpacingX;
+            int y = IconStartY + row * grid.SpacingY;
+            return ClampIconPosition(x, y, width, height, screenWidth, screenHeight);
+        }
+
+        private static bool HasIconOverlap(
+            int x,
+            int y,
+            int width,
+            int height,
+            DesktopIcon? ignoredIcon = null)
+        {
+            foreach (DesktopIcon icon in icons)
+            {
+                if (icon == ignoredIcon)
+                    continue;
+
+                if (x < icon.X + icon.Width &&
+                    x + width > icon.X &&
+                    y < icon.Y + icon.Height &&
+                    y + height > icon.Y)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static Point ClampIconPosition(
+            int x,
+            int y,
+            int width,
+            int height,
+            int screenWidth,
+            int screenHeight)
+        {
+            int maxX = Math.Max(0, screenWidth - width);
+            int maxY = Math.Max(0, screenHeight - Taskbar.Height - height);
+            return new Point(Math.Clamp(x, 0, maxX), Math.Clamp(y, 0, maxY));
         }
     }
 }

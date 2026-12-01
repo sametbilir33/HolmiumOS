@@ -11,6 +11,12 @@ namespace HolmiumOS.GUI
     public static class TaskbarMenu
     {
         public static bool MenuOpen => Taskbar.MenuOpen;
+        public static object? ToolTipTarget =>
+            MenuOpen && hoveredIndex >= 0 && hoveredIndex < Items.Length ? Items[hoveredIndex] : null;
+        public static string? ToolTipText =>
+            MenuOpen && hoveredIndex >= 0 && hoveredIndex < Items.Length
+                ? $"Aç: {Items[hoveredIndex].Text}"
+                : null;
 
         private const int menuWidth = 480;
         private const int menuHeight = 620;
@@ -44,6 +50,8 @@ namespace HolmiumOS.GUI
 
         private static float _scrollY = 0f;
         private static float _targetScrollY = 0f;
+        private static float _scrollAnimationStartY;
+        private static long _scrollAnimationStartedAt = -1;
         private static int _maxScrollY = 0;
         private static int _contentHeight = 0;
         private static bool _scrollbarHovered = false;
@@ -55,19 +63,49 @@ namespace HolmiumOS.GUI
         public static void UpdateAnimation()
         {
             if (!MenuOpen)
+            {
+                if (_scrollAnimationStartedAt >= 0)
+                    _scrollY = _targetScrollY;
+                _scrollAnimationStartedAt = -1;
+                return;
+            }
+
+            if (_scrollAnimationStartedAt < 0)
                 return;
 
-            float diff = _targetScrollY - _scrollY;
-            if (Math.Abs(diff) > 0.5f)
+            float progress = Math.Clamp(
+                (AnimationTiming.NowMs - _scrollAnimationStartedAt) /
+                (float)AnimationTiming.TransitionDurationMs,
+                0f,
+                1f);
+            float eased = AnimationTiming.Ease(progress);
+            float nextScrollY = _scrollAnimationStartY +
+                (_targetScrollY - _scrollAnimationStartY) * eased;
+
+            if (Math.Abs(nextScrollY - _scrollY) > 0.2f)
             {
-                _scrollY += diff * 0.25f;
+                _scrollY = nextScrollY;
                 Init.MarkSceneDirty();
             }
-            else if (_scrollY != _targetScrollY)
+
+            if (progress >= 1f)
             {
                 _scrollY = _targetScrollY;
+                _scrollAnimationStartedAt = -1;
                 Init.MarkSceneDirty();
             }
+        }
+
+        private static void AnimateScrollTo(float targetScrollY)
+        {
+            targetScrollY = Math.Clamp(targetScrollY, 0f, Math.Max(0f, _maxScrollY));
+            if (Math.Abs(targetScrollY - _targetScrollY) <= 0.2f)
+                return;
+
+            _scrollAnimationStartY = _scrollY;
+            _targetScrollY = targetScrollY;
+            _scrollAnimationStartedAt = AnimationTiming.NowMs;
+            Init.MarkSceneDirty();
         }
         private static readonly Color BackgroundColor = Color.FromArgb(35, 35, 39);
         private static readonly Color BorderColor = Color.FromArgb(85, 85, 94);
@@ -85,6 +123,9 @@ namespace HolmiumOS.GUI
         private static Canvas? _contentCache;
         private static Canvas? _searchCache;
         private static bool _lastSearchFocused;
+        private static string? _lastContentSearchText;
+        private static int _lastContentScrollY = int.MinValue;
+        private static int _lastContentHoveredTile = int.MinValue;
 
         private static Canvas? _tileNormalCache;
         private static Canvas? _tileHoverCache;
@@ -96,30 +137,33 @@ namespace HolmiumOS.GUI
         {
             public string Text;
             public string Category;
+            public string IconKey;
             public Action Execute;
 
-            public MenuItem(string text, string category, Action execute)
+            public MenuItem(string text, string category, string iconKey, Action execute)
             {
                 Text = text;
                 Category = category;
+                IconKey = iconKey;
                 Execute = execute;
             }
         }
 
         private static readonly MenuItem[] Items =
         {
-            new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>(90, 70)),
-            new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>(70, 70)),
-            new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
-            new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>(80, 60)),
-            new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>(50, 50)),
-            new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
-            new MenuItem("Resim Görüntüleyici", "Araçlar", () => AppManager.Run<Apps.ImageViewer>(100, 80)),
-            new MenuItem("Tablo (Excel)", "Araçlar", () => AppManager.Run<Apps.Spreadsheet>(80, 70)),
-            new MenuItem("Takvim & Saat", "Araçlar", () => AppManager.Run<Apps.CalendarClock>(100, 80)),
-            new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
-            new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
-            new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70))
+            new MenuItem("Ayarlar", "Sistem", "settings", () => AppManager.Run<Apps.Settings>(90, 70)),
+            new MenuItem("Hakkında", "Sistem", "about", () => AppManager.Run<Apps.About>(70, 70)),
+            new MenuItem("Dosya Yöneticisi", "Sistem", "filemanager", LaunchFileManager),
+            new MenuItem("Görev Yöneticisi", "Sistem", "taskmanager", () => AppManager.Run<Apps.TaskManager>(80, 60)),
+            new MenuItem("Hesap Makinesi", "Araçlar", "calculator", () => AppManager.Run<Apps.Calculator>(50, 50)),
+            new MenuItem("Not Defteri", "Araçlar", "notepad", LaunchNotepad),
+            new MenuItem("Resim Görüntüleyici", "Araçlar", "imageviewer", () => AppManager.Run<Apps.ImageViewer>(100, 80)),
+            new MenuItem("Tablo (Excel)", "Araçlar", "spreadsheet", () => AppManager.Run<Apps.Spreadsheet>(80, 70)),
+            new MenuItem("Takvim", "Araçlar", "calendar", () => AppManager.Run<Apps.CalendarApp>(100, 80)),
+            new MenuItem("Saat", "Araçlar", "clock", () => AppManager.Run<Apps.Clock>(100, 80)),
+            new MenuItem("Kronometre", "Araçlar", "stopwatch", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
+            new MenuItem("Sayı Tahmin", "Eğlence", "numberguess", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
+            new MenuItem("Kontrol Vitrini", "Eğlence", "showcase", () => AppManager.Run<Apps.Showcase>(70, 70))
         };
 
         private static void LaunchFileManager()
@@ -494,11 +538,7 @@ namespace HolmiumOS.GUI
             int iconX = x + (tileSize - iconSize) / 2;
             int iconY = y + 12;
 
-            string iconText = item.Text.Length > 0 ? item.Text.Substring(0, 1).ToUpperInvariant() : "?";
-            int iconTextWidth = MeasureText(iconText, font);
-            int fontHeight = GetFontHeight(font);
-
-            DrawText(canvas, iconText, font, TextColor, iconX + (iconSize - iconTextWidth) / 2, iconY + (iconSize - fontHeight) / 2);
+            AppIconLibrary.GetIcon(item.IconKey).Draw(canvas, iconX, iconY, iconSize);
 
             int textWidth = MeasureText(item.Text, font);
             string label = item.Text;
@@ -515,16 +555,18 @@ namespace HolmiumOS.GUI
             DrawText(canvas, label, font, TextColor, x + (tileSize - textWidth) / 2, y + 68);
         }
 
-        private static void DrawPowerButton(Canvas canvas, int x, int y, string symbol, bool hovered, Font font)
+        private static void DrawPowerButton(Canvas canvas, int x, int y, string iconKey, bool hovered)
         {
             Canvas? powerCache = hovered ? _powerHoverCache : _powerNormalCache;
             if (powerCache != null)
                 canvas.DrawCanvas(powerCache, x, y);
 
-            int textWidth = MeasureText(symbol, font);
-            int fontHeight = GetFontHeight(font);
-
-            DrawText(canvas, symbol, font, TextColor, x + (38 - textWidth) / 2, y + (38 - fontHeight) / 2);
+            const int iconSize = 24;
+            AppIconLibrary.GetIcon(iconKey).Draw(
+                canvas,
+                x + (38 - iconSize) / 2,
+                y + (38 - iconSize) / 2,
+                iconSize);
         }
 
         private static string GetUserName()
@@ -565,72 +607,90 @@ namespace HolmiumOS.GUI
             if (viewHeight > 0 && menuWidth > 40)
             {
                 if (_contentCache == null || _contentCache.Mode.Width != menuWidth - 40 || _contentCache.Mode.Height != viewHeight)
+                {
                     _contentCache = new Canvas(menuWidth - 40, viewHeight);
-                _contentCache.Clear(Color.Transparent);
+                    _lastContentSearchText = null;
+                }
             }
 
-            int curY = 0;
-            bool anyDrawn = false;
-            _categoryOffsets[0] = 0;
-
-            for (int c = 1; c < Categories.Length; c++)
+            int renderedScrollY = (int)_scrollY;
+            int hoveredTile = hoveredIndex >= 0 ? hoveredIndex : -1;
+            bool rebuildContent = _contentCache != null &&
+                                  (!string.Equals(_lastContentSearchText, searchText, StringComparison.Ordinal) ||
+                                   _lastContentScrollY != renderedScrollY ||
+                                   _lastContentHoveredTile != hoveredTile);
+            if (rebuildContent)
             {
-                string cat = Categories[c];
-                _categoryOffsets[c] = curY;
+                Canvas contentCache = _contentCache!;
+                contentCache.Clear(Color.Transparent);
 
-                int catCount = 0;
-                for (int i = 0; i < Items.Length; i++)
+                int curY = 0;
+                bool anyDrawn = false;
+                _categoryOffsets[0] = 0;
+
+                for (int c = 1; c < Categories.Length; c++)
                 {
-                    if (Items[i].Category == cat && MatchesSearch(Items[i]))
-                        catCount++;
-                }
+                    string cat = Categories[c];
+                    _categoryOffsets[c] = curY;
 
-                if (catCount == 0)
-                    continue;
+                    int catCount = 0;
+                    for (int i = 0; i < Items.Length; i++)
+                    {
+                        if (Items[i].Category == cat && MatchesSearch(Items[i]))
+                            catCount++;
+                    }
 
-                anyDrawn = true;
-                int headerLocalY = curY - (int)_scrollY;
-                if (_contentCache != null && headerLocalY + fontHeight > 0 && headerLocalY < viewHeight)
-                    DrawText(_contentCache, cat, font, SecondaryTextColor, 2, headerLocalY);
-
-                curY += fontHeight + 8;
-
-                int col = 0;
-                for (int i = 0; i < Items.Length; i++)
-                {
-                    if (Items[i].Category != cat || !MatchesSearch(Items[i]))
+                    if (catCount == 0)
                         continue;
 
-                    int localX = col * (tileSize + tileSpacing);
-                    int localY = curY - (int)_scrollY;
+                    anyDrawn = true;
+                    int headerLocalY = curY - renderedScrollY;
+                    if (headerLocalY + fontHeight > 0 && headerLocalY < viewHeight)
+                        DrawText(contentCache, cat, font, SecondaryTextColor, 2, headerLocalY);
 
-                    if (_contentCache != null && localY + tileSize > 0 && localY < viewHeight)
-                        DrawTile(_contentCache, localX, localY, Items[i], hoveredIndex == i, font);
+                    curY += fontHeight + 8;
 
-                    col++;
-                    if (col >= gridColumns)
+                    int col = 0;
+                    for (int i = 0; i < Items.Length; i++)
                     {
-                        col = 0;
-                        curY += tileSize + tileSpacing;
+                        if (Items[i].Category != cat || !MatchesSearch(Items[i]))
+                            continue;
+
+                        int localX = col * (tileSize + tileSpacing);
+                        int localY = curY - renderedScrollY;
+
+                        if (localY + tileSize > 0 && localY < viewHeight)
+                            DrawTile(contentCache, localX, localY, Items[i], hoveredIndex == i, font);
+
+                        col++;
+                        if (col >= gridColumns)
+                        {
+                            col = 0;
+                            curY += tileSize + tileSpacing;
+                        }
                     }
+
+                    if (col > 0)
+                        curY += tileSize + tileSpacing;
+
+                    curY += 10;
                 }
 
-                if (col > 0)
-                    curY += tileSize + tileSpacing;
+                _contentHeight = curY;
+                _maxScrollY = Math.Max(0, curY - viewHeight);
+                if (_targetScrollY > _maxScrollY) _targetScrollY = _maxScrollY;
+                if (_scrollY > _maxScrollY) _scrollY = _maxScrollY;
 
-                curY += 10;
-            }
+                if (!anyDrawn)
+                {
+                    string noResults = "Sonuç bulunamadı";
+                    int textWidth = MeasureText(noResults, font);
+                    DrawText(contentCache, noResults, font, SecondaryTextColor, (menuWidth - 40 - textWidth) / 2, viewHeight / 2);
+                }
 
-            _contentHeight = curY;
-            _maxScrollY = Math.Max(0, curY - viewHeight);
-            if (_targetScrollY > _maxScrollY) _targetScrollY = _maxScrollY;
-            if (_scrollY > _maxScrollY) _scrollY = _maxScrollY;
-
-            if (!anyDrawn && _contentCache != null)
-            {
-                string noResults = "Sonuç bulunamadı";
-                int textWidth = MeasureText(noResults, font);
-                DrawText(_contentCache, noResults, font, SecondaryTextColor, (menuWidth - 40 - textWidth) / 2, viewHeight / 2);
+                _lastContentSearchText = searchText;
+                _lastContentScrollY = renderedScrollY;
+                _lastContentHoveredTile = hoveredTile;
             }
 
             if (_contentCache != null)
@@ -640,7 +700,7 @@ namespace HolmiumOS.GUI
             {
                 int sbW = (_scrollbarHovered || _draggingScrollbar) ? 8 : 4;
                 int sbX = x + menuWidth - 6 - sbW;
-                int sbH = Math.Max(28, (int)((float)viewHeight * viewHeight / Math.Max(1, curY)));
+                int sbH = Math.Max(28, (int)((float)viewHeight * viewHeight / Math.Max(1, _contentHeight)));
                 int sbMaxScroll = _maxScrollY > 0 ? _maxScrollY : 1;
                 int sbY = viewTop + (int)((Math.Min(_scrollY, sbMaxScroll) / sbMaxScroll) * (viewHeight - sbH));
                 Color sbColor = _draggingScrollbar
@@ -663,8 +723,8 @@ namespace HolmiumOS.GUI
             int shutdownX = x + menuWidth - 54;
             int powerY = footerY + 16;
 
-            DrawPowerButton(canvas, restartX, powerY, "↻", hoveredIndex == -2, font);
-            DrawPowerButton(canvas, shutdownX, powerY, "⏻", hoveredIndex == -3, font);
+            DrawPowerButton(canvas, restartX, powerY, "reboot", hoveredIndex == -2);
+            DrawPowerButton(canvas, shutdownX, powerY, "shutdown", hoveredIndex == -3);
         }
 
         private static bool _lastLeftDown = false;
@@ -690,13 +750,21 @@ namespace HolmiumOS.GUI
             bool leftDown = MouseManager.LeftButton;
             bool leftClick = leftDown && !_lastLeftDown;
 
+            if (WindowManager.ContainsOpenContextMenu(mx, my))
+            {
+                _draggingScrollbar = false;
+                _scrollbarHovered = false;
+                _lastLeftDown = leftDown;
+                return;
+            }
+
             if (IsInside(mx, my))
             {
                 int delta = MouseManager.ScrollDelta;
                 if (delta != 0)
                 {
                     float maxScroll = _maxScrollY > 0 ? _maxScrollY : 0f;
-                    _targetScrollY = Math.Clamp(_targetScrollY + delta * 44f, 0f, maxScroll);
+                    AnimateScrollTo(Math.Clamp(_targetScrollY + delta * 44f, 0f, maxScroll));
                     MouseManager.ResetScrollDelta();
                     Init.MarkSceneDirty();
                 }
@@ -717,6 +785,7 @@ namespace HolmiumOS.GUI
                 if (leftClick && overScrollbar && !_draggingScrollbar)
                 {
                     _draggingScrollbar = true;
+                    _scrollAnimationStartedAt = -1;
                     _dragStartMouseY = my;
                     _dragStartScrollY = _scrollY;
                 }
@@ -731,6 +800,7 @@ namespace HolmiumOS.GUI
                     {
                         _scrollY = next;
                         _targetScrollY = next;
+                        _scrollAnimationStartedAt = -1;
                         Init.MarkSceneDirty();
                     }
                 }
@@ -859,9 +929,9 @@ namespace HolmiumOS.GUI
             {
                 selectedCategory = clickedChip;
                 if (clickedChip == 0)
-                    _targetScrollY = 0f;
+                    AnimateScrollTo(0f);
                 else
-                    _targetScrollY = Math.Min(_maxScrollY, _categoryOffsets[clickedChip]);
+                    AnimateScrollTo(Math.Min(_maxScrollY, _categoryOffsets[clickedChip]));
                 searchFocused = false;
                 hoveredIndex = -1;
                 Init.MarkSceneDirty();
@@ -950,6 +1020,8 @@ namespace HolmiumOS.GUI
             selectedCategory = 0;
             _scrollY = 0f;
             _targetScrollY = 0f;
+            _scrollAnimationStartY = 0f;
+            _scrollAnimationStartedAt = -1;
             _draggingScrollbar = false;
             _scrollbarHovered = false;
         }

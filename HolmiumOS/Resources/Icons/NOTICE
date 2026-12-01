@@ -1,0 +1,31 @@
+The icons in icon-atlas.png are derived from Google Material Design Icons.
+Source: https://github.com/google/material-design-icons
+License: Apache License 2.0; see LICENSE.
+
+The original rounded 24px SVGs were recolored to #F4F5F8, rasterized at
+48x48 pixels, and combined into a 6-column PNG atlas.
+
+Atlas order and source symbols:
+0 settings: src/action/settings
+1 about: src/action/info
+2 clock: src/action/schedule
+3 filemanager: src/file/folder_open
+4 stopwatch: src/image/timer
+5 login: src/action/login
+6 messagebox: src/communication/message
+7 taskmanager: src/action/dashboard
+8 notepad: src/editor/edit_note
+9 calculator: src/editor/functions
+10 showcase: src/device/widgets
+11 wallpaper: src/device/wallpaper
+12 imageviewer: src/image/image
+13 calendar: src/action/calendar_month
+14 spreadsheet: src/editor/table_chart
+15 numberguess: src/device/quiz
+16 disk: src/device/storage
+17 reboot: src/device/restart_alt
+18 shutdown: src/action/power_settings_new
+19 file: src/action/description
+20 folder: src/file/folder
+21 imagefile: src/image/photo
+22 application: src/hardware/devices_other

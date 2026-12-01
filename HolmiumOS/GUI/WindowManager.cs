@@ -4,6 +4,7 @@ using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
 using HolmiumOS.GUI.Controls;
+using HolmiumOS.Shell;
 
 namespace HolmiumOS.GUI
 {
@@ -15,14 +16,10 @@ namespace HolmiumOS.GUI
         private static bool wasRightPressed = false;
 
         private static Control? hoveredControl;
-        private static Control? tipControl;
-        private static long hoverStartMs;
-        private static int tipMouseX, tipMouseY;
-        private const int ToolTipDelayMs = 500;
-        private const int ToolTipMoveTolerance = 3;
 
         public static void Add(Window window)
         {
+            window.BeginOpen();
             windows.Add(window);
             Focus(window);
             Init.MarkSceneDirty();
@@ -118,6 +115,25 @@ namespace HolmiumOS.GUI
                     windows[i].Draw(canvas);
                 }
             }
+
+        }
+
+        public static void DrawContextMenuOverlay(Canvas canvas)
+        {
+            if (activeWindow != null && !activeWindow.IsMinimized)
+                activeWindow.DrawContextMenuOverlay(canvas);
+        }
+
+        public static bool ContainsOpenContextMenu(int mouseX, int mouseY)
+        {
+            for (int i = windows.Count - 1; i >= 0; i--)
+            {
+                Window window = windows[i];
+                if (window != null && !window.IsMinimized && window.ContainsOpenContextMenu(mouseX, mouseY))
+                    return true;
+            }
+
+            return false;
         }
 
         public static void Focus(Window window)
@@ -157,27 +173,44 @@ namespace HolmiumOS.GUI
             return windows;
         }
 
+        public static bool HasPointerCapture
+        {
+            get
+            {
+                for (int i = 0; i < windows.Count; i++)
+                {
+                    Window window = windows[i];
+                    if (window != null && (window.Dragging || window.Resizing))
+                        return true;
+                }
+                return false;
+            }
+        }
+
+        public static Window? GetWindowAtPointer(int mouseX, int mouseY)
+        {
+            for (int i = windows.Count - 1; i >= 0; i--)
+            {
+                Window window = windows[i];
+                if (window != null && !window.IsMinimized &&
+                    (window.Contains(mouseX, mouseY) || window.ResizeContains(mouseX, mouseY)))
+                    return window;
+            }
+            return null;
+        }
+
         public static void UpdateMouse(Canvas canvas)
         {
             Tick();
             UpdateControlCursor();
-            UpdateToolTip();
+            UpdateToolTip(canvas);
 
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
             bool isLeftPressed = MouseManager.LeftButton;
             bool isRightPressed = MouseManager.RightButton;
 
-            Window? hoverTarget = null;
-            for (int i = windows.Count - 1; i >= 0; i--)
-            {
-                Window w = windows[i];
-                if (w != null && !w.IsMinimized && w.Contains(mx, my))
-                {
-                    hoverTarget = w;
-                    break;
-                }
-            }
+            Window? hoverTarget = GetWindowAtPointer(mx, my);
 
             for (int i = 0; i < windows.Count; i++)
             {
@@ -190,6 +223,7 @@ namespace HolmiumOS.GUI
                     w.UpdateCaptionHover(-1000, -1000, false);
             }
 
+            Window? systemMenuOwner = activeWindow?.SystemMenuOpen == true ? activeWindow : null;
             bool menuConsumed = activeWindow != null && activeWindow.UpdateInput();
 
             if (isRightPressed && !wasRightPressed)
@@ -224,9 +258,16 @@ namespace HolmiumOS.GUI
 
             if (isLeftPressed && !wasLeftPressed && !menuConsumed)
             {
+                if (NotificationManager.Contains(mx, my, canvas))
+                {
+                    wasLeftPressed = isLeftPressed;
+                    wasRightPressed = isRightPressed;
+                    return;
+                }
+
                 if (Taskbar.ContainsClock(mx, my, canvas))
                 {
-                    AppManager.Run<Apps.CalendarClock>(50, 50);
+                    AppManager.Run<Apps.CalendarApp>(50, 50);
                     Init.MarkSceneDirty();
                     wasLeftPressed = isLeftPressed;
                     wasRightPressed = isRightPressed;
@@ -242,6 +283,16 @@ namespace HolmiumOS.GUI
 
                     if (window == null || window.IsMinimized)
                         continue;
+
+                    if (window.IconContains(mx, my))
+                    {
+                        Focus(window);
+                        window.HandleIconClick(canvas.Width, canvas.Height, window == systemMenuOwner);
+                        Init.MarkSceneDirty();
+                        wasLeftPressed = isLeftPressed;
+                        wasRightPressed = isRightPressed;
+                        return;
+                    }
 
                     if (window.CloseContains(mx, my))
                     {
@@ -269,7 +320,8 @@ namespace HolmiumOS.GUI
                         return;
                     }
 
-                    if (window.ResizeContains(mx, my))
+                    bool pickerOpen = window.HasOpenPickerPopup;
+                    if (!pickerOpen && window.ResizeContains(mx, my))
                     {
                         Focus(window);
                         window.StartResize(mx, my);
@@ -279,7 +331,7 @@ namespace HolmiumOS.GUI
                         return;
                     }
 
-                    bool inOpenPicker = window.ContainsOpenPickerPopup(mx, my);
+                    bool inOpenPicker = pickerOpen && window.ContainsOpenPickerPopup(mx, my);
                     if (inOpenPicker || window.Contains(mx, my))
                     {
                         Focus(window);
@@ -362,36 +414,61 @@ namespace HolmiumOS.GUI
             wasRightPressed = isRightPressed;
         }
 
-        private static void UpdateToolTip()
+        private static void UpdateToolTip(Canvas canvas)
         {
-            Control? c = hoveredControl;
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
+            object? target = null;
+            string? text = null;
 
-            if (c == null || string.IsNullOrEmpty(c.ToolTipText) || MouseManager.LeftButton)
+            if (!MouseManager.LeftButton &&
+                !WindowManager.ContainsOpenContextMenu(mx, my) &&
+                !NotificationManager.Contains(mx, my, canvas))
             {
-                tipControl = null;
-                ToolTip.Hide();
-                return;
+                Window? hoveredWindow = GetWindowAtPointer(mx, my);
+
+                if (TaskbarMenu.MenuOpen)
+                {
+                    target = TaskbarMenu.ToolTipTarget;
+                    text = TaskbarMenu.ToolTipText;
+                }
+                else if (UserManager.IsLoggedIn && Taskbar.ToolTipTarget != null)
+                {
+                    target = Taskbar.ToolTipTarget;
+                    text = Taskbar.ToolTipText;
+                }
+                else if (hoveredWindow == activeWindow && hoveredControl != null)
+                {
+                    target = hoveredControl;
+                    text = GetToolTipText(hoveredControl);
+                }
+                else
+                {
+                    if (hoveredWindow != null)
+                    {
+                        target = hoveredWindow;
+                        if (hoveredWindow.CloseContains(mx, my))
+                            text = "Pencereyi kapat";
+                        else if (hoveredWindow.MinimizeContains(mx, my))
+                            text = "Pencereyi küçült";
+                        else if (hoveredWindow.MaximizeContains(mx, my))
+                            text = hoveredWindow.IsMaximized ? "Pencereyi geri yükle" : "Pencereyi büyüt";
+                    }
+                    else
+                    {
+                        object? desktopTarget = null;
+                        string? desktopText = null;
+                        if (UserManager.IsLoggedIn &&
+                            DesktopManager.TryGetToolTipAt(mx, my, out desktopTarget, out desktopText))
+                        {
+                            target = desktopTarget;
+                            text = desktopText;
+                        }
+                    }
+                }
             }
 
-            long now = Environment.TickCount64;
-            bool moved =
-                Math.Abs(mx - tipMouseX) > ToolTipMoveTolerance ||
-                Math.Abs(my - tipMouseY) > ToolTipMoveTolerance;
-
-            if (c != tipControl || moved)
-            {
-                tipControl = c;
-                tipMouseX = mx;
-                tipMouseY = my;
-                hoverStartMs = now;
-                ToolTip.Hide();
-                return;
-            }
-
-            if (!ToolTip.IsVisible && now - hoverStartMs >= ToolTipDelayMs)
-                ToolTip.Show(c.ToolTipText!, mx, my, (int)Init.canvas.Width, (int)Init.canvas.Height);
+            ToolTip.UpdateHover(target, text, mx, my, (int)canvas.Width, (int)canvas.Height);
         }
 
         private static void UpdateControlCursor()
@@ -401,16 +478,9 @@ namespace HolmiumOS.GUI
 
             for (int w = 0; w < windows.Count; w++)
             {
-                for (int c = 0; c < windows[w].Controls.Count; c++)
-                {
-                    Control control = windows[w].Controls[c];
-
-                    if (control == null)
-                        continue;
-
-                    control.Hovered = false;
-                    control.Pressed = false;
-                }
+                if (windows[w] == null) continue;
+                foreach (Control control in windows[w].Controls)
+                    ResetControlHover(control);
             }
 
             if (activeWindow == null || activeWindow.IsMinimized)
@@ -419,73 +489,163 @@ namespace HolmiumOS.GUI
             int mx = (int)MouseManager.X;
             int my = (int)MouseManager.Y;
 
-            int count = activeWindow.Controls.Count;
-
-            for (int i = count - 1; i >= 0; i--)
+            for (int i = activeWindow.Controls.Count - 1; i >= 0; i--)
             {
                 Control control = activeWindow.Controls[i];
-
-                if (control == null || !control.Visible)
-                    continue;
+                if (control == null) continue;
 
                 int absX = activeWindow.X + control.X;
                 int absY = activeWindow.Y + Window.TitleBarHeight + activeWindow.ContentTop + control.Y;
+                hoveredControl = FindHoveredControl(control, absX, absY, mx, my);
+                if (hoveredControl == null) continue;
 
-                if (control is TabControl tabControl)
-                {
-                    TabPage? page = tabControl.SelectedTab;
-                    int bodyAbsY = absY + TabControl.TabHeaderHeight;
-
-                    if (page != null)
-                    {
-                        for (int j = page.Controls.Count - 1; j >= 0; j--)
-                        {
-                            Control pageCtrl = page.Controls[j];
-                            if (pageCtrl == null || !pageCtrl.Visible)
-                                continue;
-
-                            int pAbsX = absX + pageCtrl.X;
-                            int pAbsY = bodyAbsY + pageCtrl.Y;
-
-                            bool pageHovered =
-                                mx >= pAbsX &&
-                                mx <= pAbsX + pageCtrl.Width &&
-                                my >= pAbsY &&
-                                my <= pAbsY + pageCtrl.Height;
-
-                            if (pageHovered)
-                            {
-                                pageCtrl.Hovered = true;
-                                pageCtrl.Pressed = MouseManager.LeftButton;
-                                hoveredControl = pageCtrl;
-                                if (pageCtrl.Cursor.HasValue)
-                                    CursorManager.Set(pageCtrl.Cursor.Value);
-                                return;
-                            }
-                        }
-                    }
-                }
-
-                bool isHovered =
-                    mx >= absX &&
-                    mx <= absX + control.Width &&
-                    my >= absY &&
-                    my <= absY + control.Height;
-
-                if (!isHovered)
-                    continue;
-
-                control.Hovered = true;
-                control.Pressed = MouseManager.LeftButton;
-                hoveredControl = control;
-
-                if (control.Cursor.HasValue)
-                {
-                    CursorManager.Set(control.Cursor.Value);
-                }
-
+                if (hoveredControl.Cursor.HasValue)
+                    CursorManager.Set(hoveredControl.Cursor.Value);
                 break;
             }
+        }
+
+        private static void ResetControlHover(Control control)
+        {
+            if (control == null) return;
+            control.Hovered = false;
+            control.Pressed = false;
+
+            if (control is Panel panel)
+            {
+                foreach (Control child in panel.Children)
+                    ResetControlHover(child);
+            }
+            else if (control is GroupBox groupBox)
+            {
+                foreach (Control child in groupBox.Children)
+                    ResetControlHover(child);
+            }
+            else if (control is TabControl tabs)
+            {
+                foreach (TabPage page in tabs.Tabs)
+                {
+                    foreach (Control child in page.Controls)
+                        ResetControlHover(child);
+                }
+            }
+        }
+
+        private static Control? FindHoveredControl(Control control, int absX, int absY, int mx, int my)
+        {
+            if (!control.Visible)
+                return null;
+
+            if (control is TabControl tabs && tabs.SelectedTab is TabPage page)
+            {
+                for (int i = page.Controls.Count - 1; i >= 0; i--)
+                {
+                    Control child = page.Controls[i];
+                    Control? hoveredChild = FindHoveredControl(
+                        child,
+                        absX + child.X,
+                        absY + TabControl.TabHeaderHeight + child.Y,
+                        mx,
+                        my);
+                    if (hoveredChild != null)
+                    {
+                        SetControlHover(control, absX, absY, mx, my);
+                        return hoveredChild;
+                    }
+                }
+            }
+            else if (control is Panel panel)
+            {
+                for (int i = panel.Children.Count - 1; i >= 0; i--)
+                {
+                    Control child = panel.Children[i];
+                    Control? hoveredChild = FindHoveredControl(
+                        child,
+                        absX + child.X,
+                        absY + child.Y,
+                        mx,
+                        my);
+                    if (hoveredChild != null)
+                    {
+                        SetControlHover(control, absX, absY, mx, my);
+                        return hoveredChild;
+                    }
+                }
+            }
+            else if (control is GroupBox groupBox)
+            {
+                for (int i = groupBox.Children.Count - 1; i >= 0; i--)
+                {
+                    Control child = groupBox.Children[i];
+                    Control? hoveredChild = FindHoveredControl(
+                        child,
+                        absX + child.X,
+                        absY + child.Y,
+                        mx,
+                        my);
+                    if (hoveredChild != null)
+                    {
+                        SetControlHover(control, absX, absY, mx, my);
+                        return hoveredChild;
+                    }
+                }
+            }
+
+            return SetControlHover(control, absX, absY, mx, my) ? control : null;
+        }
+
+        private static bool SetControlHover(Control control, int absX, int absY, int mx, int my)
+        {
+            int originalX = control.X;
+            int originalY = control.Y;
+            control.X = absX;
+            control.Y = absY;
+            bool isHovered;
+            try
+            {
+                isHovered = control.Contains(mx, my);
+            }
+            finally
+            {
+                control.X = originalX;
+                control.Y = originalY;
+            }
+
+            if (isHovered)
+            {
+                control.Hovered = true;
+                control.Pressed = MouseManager.LeftButton;
+            }
+            return isHovered;
+        }
+
+        private static string? GetToolTipText(Control control)
+        {
+            if (!string.IsNullOrWhiteSpace(control.ToolTipText))
+                return control.ToolTipText;
+
+            return control switch
+            {
+                Button button when !string.IsNullOrWhiteSpace(button.Text) => $"Tıkla: {button.Text}",
+                CheckBox checkBox when !string.IsNullOrWhiteSpace(checkBox.Text) => $"Seçeneği aç/kapat: {checkBox.Text}",
+                RadioButton radioButton when !string.IsNullOrWhiteSpace(radioButton.Text) => $"Seç: {radioButton.Text}",
+                ToggleSwitch toggleSwitch when !string.IsNullOrWhiteSpace(toggleSwitch.Text) => $"Aç/kapat: {toggleSwitch.Text}",
+                TextBox => "Metin girişi",
+                RichTextBox => "Çok satırlı metin girişi",
+                ComboBox => "Listeden seçim yap",
+                NumericUpDown => "Değeri artır veya azalt",
+                Slider => "Sürükleyerek değeri ayarla",
+                ListBox => "Listeden öğe seç",
+                TreeView => "Ağaç öğelerini genişlet veya daralt",
+                DatePicker => "Tarih seç",
+                CalendarControl => "Takvimde tarih seç",
+                ColorPicker => "Renk seç",
+                ScrollBar => "İçeriği kaydır",
+                TabControl => "Sekmeler arasında geçiş yap",
+                MenuBar => "Menü seçeneklerini aç",
+                DataGrid => "Tablodan satır seç",
+                _ => null
+            };
         }
 
         public static void HandleKeyboard()
@@ -498,6 +658,19 @@ namespace HolmiumOS.GUI
 
             Init.MarkSceneDirty();
 
+            bool altDown = (keyEvent.Modifiers & ConsoleModifiers.Alt) != 0;
+            if (activeWindow != null && !activeWindow.IsMinimized &&
+                altDown && keyEvent.Key == Key.Spacebar)
+            {
+                Canvas? canvas = Init.canvas;
+                if (canvas != null)
+                    activeWindow.ToggleSystemMenu((int)canvas.Width, (int)canvas.Height);
+                return;
+            }
+
+            if (activeWindow?.HandleContextMenuKey(keyEvent) == true)
+                return;
+
             if (Taskbar.MenuOpen)
             {
                 TaskbarMenu.KeyPressed(keyEvent);
@@ -505,9 +678,6 @@ namespace HolmiumOS.GUI
             }
 
             if (activeWindow == null || activeWindow.IsMinimized)
-                return;
-
-            if (activeWindow.ContextMenu != null && activeWindow.ContextMenu.KeyPressed(keyEvent))
                 return;
 
             if (activeWindow.App != null && activeWindow.App.OnKeyDown(keyEvent))

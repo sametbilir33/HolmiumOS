@@ -26,6 +26,7 @@ namespace HolmiumOS.GUI
         private static bool _lastLoggedIn = false;
         private static int _lastSecond = -1;
         private static int _lastMinute = -1;
+        private static long _lastStopwatchUpdateMs;
 
         public static bool isGuiLoopRunning = true;
 
@@ -123,6 +124,7 @@ namespace HolmiumOS.GUI
             DateTime startNow = DateTime.Now;
             _lastSecond = startNow.Second;
             _lastMinute = startNow.Minute;
+            _lastStopwatchUpdateMs = Environment.TickCount64;
 
             while (isGuiLoopRunning)
             {
@@ -169,6 +171,13 @@ namespace HolmiumOS.GUI
                 }
 
                 DateTime now = DateTime.Now;
+                long currentTick = Environment.TickCount64;
+                if (currentTick - _lastStopwatchUpdateMs >= 10)
+                {
+                    _lastStopwatchUpdateMs = currentTick;
+                    UpdateOpenStopwatches();
+                }
+
                 if (now.Second != _lastSecond)
                 {
                     _lastSecond = now.Second;
@@ -182,42 +191,35 @@ namespace HolmiumOS.GUI
                         _sceneDirty = true;
                 }
 
-                if (isLoggedIn)
+                bool overWindowContextMenu = WindowManager.ContainsOpenContextMenu(mx, my);
+                if (isLoggedIn && !overWindowContextMenu)
                     Taskbar.UpdateMouse(canvas);
 
-                if (!Taskbar.MenuOpen)
+                if (!Taskbar.MenuOpen && !overWindowContextMenu)
                     DesktopManager.UpdateMouse(canvas);
                 WindowManager.UpdateMouse(canvas);
                 if (WindowManager.activeWindow != null && WindowManager.activeWindow.Dragging)
                     CursorManager.Set(CursorType.Move);
-                else if (WindowManager.activeWindow != null && WindowManager.activeWindow.Resizing)
+                else if (WindowManager.activeWindow != null &&
+                         WindowManager.activeWindow.Resizing &&
+                         !WindowManager.activeWindow.HasOpenPickerPopup)
                     WindowManager.activeWindow.ApplyResizeCursor();
                 else
                 {
                     CursorType hoverCursor = CursorType.Default;
-                    var windows = WindowManager.GetWindows();
-                    for (int i = windows.Count - 1; i >= 0; i--)
+                    Window? pointerWindow = WindowManager.GetWindowAtPointer(mx, my);
+                    if (pointerWindow != null)
                     {
-                        var w = windows[i];
-                        if (w != null && !w.IsMinimized && mx >= w.X - 6 && mx <= w.X + w.Width + 6 && my >= w.Y - 6 && my <= w.Y + w.Height + 6)
-                        {
-                            hoverCursor = w.GetHoverCursor(mx, my);
-                            break;
-                        }
+                        hoverCursor = pointerWindow.GetHoverCursor(mx, my);
                     }
                     CursorManager.Set(hoverCursor);
                 }
-                NotificationManager.UpdateMouse(canvas);
+                if (!WindowManager.ContainsOpenContextMenu(mx, my))
+                    NotificationManager.UpdateMouse(canvas);
                 WindowManager.HandleKeyboard();
                 NotificationManager.Update();
                 TaskbarMenu.UpdateScrollAndMouse();
                 TaskbarMenu.UpdateAnimation();
-
-                if (!_sceneDirty || _sceneCache == null)
-                {
-                    Thread.Sleep(10);
-                    continue;
-                }
 
                 long renderStart = Environment.TickCount64;
                 DirtyRectManager.BeginFrame((int)canvas.Width, (int)canvas.Height);
@@ -235,9 +237,16 @@ namespace HolmiumOS.GUI
         {
             for (int i = 0; i < AppManager.apps.Count; i++)
             {
-                if (AppManager.apps[i] is CalendarClock clock)
+                if (AppManager.apps[i] is Clock clock)
                     clock.RefreshClock();
-                else if (AppManager.apps[i] is Stopwatch sw)
+            }
+        }
+
+        private static void UpdateOpenStopwatches()
+        {
+            for (int i = 0; i < AppManager.apps.Count; i++)
+            {
+                if (AppManager.apps[i] is Stopwatch sw)
                     sw.UpdateDisplay();
             }
         }
@@ -257,6 +266,7 @@ namespace HolmiumOS.GUI
 
             NotificationManager.Draw(target);
             ToolTip.DrawOverlay(target);
+            WindowManager.DrawContextMenuOverlay(target);
             CursorManager.Draw(target);
         }
 

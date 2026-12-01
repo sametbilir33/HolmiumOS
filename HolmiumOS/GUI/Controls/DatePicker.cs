@@ -56,8 +56,16 @@ namespace HolmiumOS.GUI.Controls
             int popupY = Y + Height + 4;
             if (mouseY < popupY + HeaderHeight)
             {
-                if (mouseX < X + 34) _displayMonth = _displayMonth.AddMonths(-1);
-                else if (mouseX > X + PopupWidth - 34) _displayMonth = _displayMonth.AddMonths(1);
+                if (mouseX < X + 34)
+                {
+                    if (_displayMonth.Year > 1 || _displayMonth.Month > 1)
+                        _displayMonth = _displayMonth.AddMonths(-1);
+                }
+                else if (mouseX > X + PopupWidth - 34)
+                {
+                    if (_displayMonth.Year < 9999 || _displayMonth.Month < 12)
+                        _displayMonth = _displayMonth.AddMonths(1);
+                }
                 else
                 {
                     DateTime today = DateTime.Now.AddHours(3).Date;

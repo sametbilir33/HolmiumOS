@@ -59,6 +59,25 @@ namespace HolmiumOS.GUI
             return Math.Max(MarginRight, screenWidth - NotificationWidth - MarginRight);
         }
 
+        private static void GetNotificationPosition(Notification item, int baseX, int baseY, out int x, out int y)
+        {
+            float progress = item.IsDismissing ? item.DismissProgress : item.EntranceProgress;
+            float offset = item.IsDismissing
+                ? 36f * AnimationTiming.Ease(progress)
+                : 36f * (1f - AnimationTiming.Ease(progress));
+
+            x = baseX + (int)Math.Round(offset);
+            y = baseY;
+        }
+
+        private static byte GetNotificationOpacity(Notification item)
+        {
+            float progress = item.IsDismissing
+                ? 1f - AnimationTiming.Ease(item.DismissProgress)
+                : AnimationTiming.Ease(item.EntranceProgress);
+            return (byte)Math.Clamp((int)(255f * progress), 0, 255);
+        }
+
         private static float Clamp01(float value)
         {
             if (value < 0f) return 0f;
@@ -297,9 +316,19 @@ namespace HolmiumOS.GUI
 
             for (int i = 0; i < visibleCount; i++)
             {
-                int y = MarginTop + i * (NotificationHeight + SpacingY);
+                Notification item = notifications[i];
+                if (item.IsDismissing)
+                    continue;
 
-                if (mx >= x && mx < x + NotificationWidth && my >= y && my < y + NotificationHeight)
+                GetNotificationPosition(
+                    item,
+                    x,
+                    MarginTop + i * (NotificationHeight + SpacingY),
+                    out int notificationX,
+                    out int y);
+
+                if (mx >= notificationX && mx < notificationX + NotificationWidth &&
+                    my >= y && my < y + NotificationHeight)
                     return true;
             }
 
@@ -320,11 +349,21 @@ namespace HolmiumOS.GUI
 
                 for (int i = 0; i < visibleCount; i++)
                 {
-                    int y = MarginTop + i * (NotificationHeight + SpacingY);
+                    Notification item = notifications[i];
+                    if (item.IsDismissing)
+                        continue;
 
-                    if (mx >= x && mx < x + NotificationWidth && my >= y && my < y + NotificationHeight)
+                    GetNotificationPosition(
+                        item,
+                        x,
+                        MarginTop + i * (NotificationHeight + SpacingY),
+                        out int notificationX,
+                        out int notificationY);
+
+                    if (mx >= notificationX && mx < notificationX + NotificationWidth &&
+                        my >= notificationY && my < notificationY + NotificationHeight)
                     {
-                        notifications.RemoveAt(i);
+                        item.BeginDismiss();
                         Init.MarkSceneDirty();
                         break;
                     }
@@ -336,16 +375,33 @@ namespace HolmiumOS.GUI
 
         public static void Update()
         {
+            bool animationActive = false;
+            bool removed = false;
+
             for (int i = notifications.Count - 1; i >= 0; i--)
             {
-                notifications[i].UpdateTimer();
+                Notification item = notifications[i];
+                item.UpdateTimer();
 
-                if (notifications[i].IsExpired)
+                if (!item.IsDismissing && item.IsExpired)
+                    item.BeginDismiss();
+
+                if (item.IsDismissing)
                 {
-                    notifications.RemoveAt(i);
-                    Init.MarkSceneDirty();
+                    if (item.DismissAnimationComplete)
+                    {
+                        notifications.RemoveAt(i);
+                        removed = true;
+                    }
+                    else
+                        animationActive = true;
                 }
+                else if (item.EntranceProgress < 1f)
+                    animationActive = true;
             }
+
+            if (animationActive || removed)
+                Init.MarkSceneDirty();
         }
 
         public static void Draw(Canvas canvas)
@@ -367,11 +423,17 @@ namespace HolmiumOS.GUI
             for (int i = 0; i < visibleCount; i++)
             {
                 Notification item = notifications[i];
-                int y = MarginTop + i * (NotificationHeight + SpacingY);
+                GetNotificationPosition(
+                    item,
+                    x,
+                    MarginTop + i * (NotificationHeight + SpacingY),
+                    out int notificationX,
+                    out int y);
+                byte opacity = GetNotificationOpacity(item);
 
                 Canvas? cardCache = GetCardCache(item.Type);
                 if (cardCache != null)
-                    canvas.DrawCanvas(cardCache, x - ShadowPadX, y - ShadowPadTop);
+                    canvas.DrawCanvas(cardCache, notificationX - ShadowPadX, y - ShadowPadTop, opacity);
 
                 string title = FitText(item.Title, font, maxTextWidth);
                 string message = FitText(item.Message, font, maxTextWidth);
@@ -379,8 +441,8 @@ namespace HolmiumOS.GUI
                 int titleY = y + 16;
                 int messageY = titleY + fontHeight + 6;
 
-                DrawText(canvas, title, font, TitleColor, x + 22, titleY);
-                DrawText(canvas, message, font, MessageColor, x + 22, messageY);
+                DrawText(canvas, title, font, Color.FromArgb(opacity, TitleColor), notificationX + 22, titleY);
+                DrawText(canvas, message, font, Color.FromArgb(opacity, MessageColor), notificationX + 22, messageY);
             }
         }
 

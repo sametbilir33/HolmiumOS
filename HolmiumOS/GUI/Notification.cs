@@ -12,6 +12,9 @@ namespace HolmiumOS.GUI
 
     public class Notification
     {
+        private const int EntranceDurationMs = AnimationTiming.TransitionDurationMs;
+        private const int DismissDurationMs = AnimationTiming.TransitionDurationMs;
+
         public string Title { get; set; }
         public string Message { get; set; }
         public NotificationType Type { get; set; }
@@ -19,6 +22,9 @@ namespace HolmiumOS.GUI
         public byte StartSecond { get; set; }
         public int ElapsedSeconds { get; private set; }
         private byte lastSecond;
+        private readonly long createdAtMs;
+        private long dismissStartedAtMs;
+        private bool isDismissing;
 
         public Notification(
             string title,
@@ -34,6 +40,31 @@ namespace HolmiumOS.GUI
             StartSecond = (byte)DateTime.Now.Second;
             lastSecond = StartSecond;
             ElapsedSeconds = 0;
+            createdAtMs = AnimationTiming.NowMs;
+        }
+
+        public bool IsDismissing => isDismissing;
+
+        public float EntranceProgress => GetProgress(createdAtMs, EntranceDurationMs);
+
+        public float DismissProgress =>
+            isDismissing ? GetProgress(dismissStartedAtMs, DismissDurationMs) : 0f;
+
+        public bool DismissAnimationComplete =>
+            isDismissing && DismissProgress >= 1f;
+
+        public void BeginDismiss()
+        {
+            if (isDismissing)
+                return;
+
+            isDismissing = true;
+            dismissStartedAtMs = AnimationTiming.NowMs;
+        }
+
+        private static float GetProgress(long startMs, int durationMs)
+        {
+            return Math.Clamp((AnimationTiming.NowMs - startMs) / (float)durationMs, 0f, 1f);
         }
 
         public void UpdateTimer()

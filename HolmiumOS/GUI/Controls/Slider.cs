@@ -7,6 +7,8 @@ namespace HolmiumOS.GUI.Controls
     public class Slider : Control
     {
         private int _value;
+        private bool _dragging;
+        private bool _wasLeftDown;
 
         public int Minimum { get; set; } = 0;
         public int Maximum { get; set; } = 100;
@@ -25,8 +27,15 @@ namespace HolmiumOS.GUI.Controls
 
         public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
         {
+            bool isHovered = Contains(mouseX, mouseY);
+            if (leftDown && isHovered && !_wasLeftDown)
+                _dragging = true;
+            else if (!leftDown)
+                _dragging = false;
+            _wasLeftDown = leftDown;
+
             base.UpdateInput(mouseX, mouseY, leftDown);
-            if (Pressed && MouseManager.LeftButton) SetFromMouse(mouseX);
+            if (_dragging && leftDown) SetFromMouse(mouseX);
         }
 
         public override void Click() { }

@@ -50,5 +50,12 @@
                    IsoPath="Resources/WallpaperHolmium.png" />
     <CosmosIsoFile Include="Resources/WallpaperSunset.png"
                    IsoPath="Resources/WallpaperSunset.png" />
+
+    <CosmosIsoFile Include="Resources/Icons/icon-atlas.png"
+                   IsoPath="Resources/Icons/icon-atlas.png" />
+    <CosmosIsoFile Include="Resources/Icons/LICENSE"
+                   IsoPath="Resources/Icons/LICENSE" />
+    <CosmosIsoFile Include="Resources/Icons/NOTICE"
+                   IsoPath="Resources/Icons/NOTICE" />
   </ItemGroup>
 </Project>

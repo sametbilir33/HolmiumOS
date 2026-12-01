@@ -22,45 +22,119 @@ namespace HolmiumOS.GUI.Controls
     {
         private const int RowHeight = 27;
 
+        private int _lastContentSignature;
+        private int _lastSelectedIndex = -1;
+        private bool _lastFocused;
+
         public List<TreeNode> Nodes { get; } = new List<TreeNode>();
         public int SelectedIndex { get; private set; } = -1;
         public Action<int, TreeNode>? OnSelectedIndexChanged;
 
         public TreeView(int x, int y, int width, int height) : base(x, y, width, height) { }
 
-        public void AddNode(string text, int depth = 0) => Nodes.Add(new TreeNode(text, depth));
+        public void AddNode(string text, int depth = 0)
+        {
+            Nodes.Add(new TreeNode(text, depth));
+            Invalidate();
+        }
 
         public override void Click()
         {
-            int index = ((int)MouseManager.Y - Y - 5) / RowHeight;
-            if (index < 0 || index >= Nodes.Count) return;
+            ClickAt((int)MouseManager.X, (int)MouseManager.Y);
+        }
 
-            SelectedIndex = index;
+        public override void ClickAt(int mouseX, int mouseY)
+        {
+            int rowOffset = mouseY - Y - 5;
+            if (rowOffset < 0)
+                return;
+
+            int index = rowOffset / RowHeight;
+            if (index >= Nodes.Count || index >= Math.Max(0, (Height - 10) / RowHeight))
+                return;
+
+            if (SelectedIndex != index)
+            {
+                SelectedIndex = index;
+                Invalidate();
+            }
             OnSelectedIndexChanged?.Invoke(index, Nodes[index]);
         }
 
         public override void Draw(Canvas canvas)
         {
             if (!Visible) return;
-            ControlVisuals.Box(canvas, X, Y, Width, Height, ControlVisuals.Surface);
 
-            for (int i = 0; i < Nodes.Count && 6 + i * RowHeight < Height - 20; i++)
+            int contentSignature = GetContentSignature();
+            bool cacheNeedsRebuild = _cache == null ||
+                                     _cache.Width != Math.Max(1, Width) ||
+                                     _cache.Height != Math.Max(1, Height) ||
+                                     _cacheDirty ||
+                                     _lastContentSignature != contentSignature ||
+                                     _lastSelectedIndex != SelectedIndex ||
+                                     _lastFocused != Focused;
+            if (cacheNeedsRebuild)
             {
-                int rowY = Y + 5 + i * RowHeight;
+                RebuildCache(contentSignature);
+            }
+
+            canvas.DrawCanvas(_cache!, X, Y);
+        }
+
+        private void RebuildCache(int contentSignature)
+        {
+            Canvas cache = EnsureCache(Width, Height);
+            ControlVisuals.BoxCached(
+                cache,
+                0,
+                0,
+                Width,
+                Height,
+                ControlVisuals.Surface,
+                Focused ? ControlVisuals.Accent : ControlVisuals.Border,
+                8f);
+
+            int visibleRows = Math.Max(0, (Height - 10) / RowHeight);
+            for (int i = 0; i < Nodes.Count && i < visibleRows; i++)
+            {
+                int rowY = 5 + i * RowHeight;
                 TreeNode node = Nodes[i];
                 if (i == SelectedIndex)
-                    ControlVisuals.FillRoundedRectAA(canvas, ControlVisuals.AccentSoft, X + 4, rowY, Width - 8, 23, 5f);
+                    ControlVisuals.FillRoundedRectAA(cache, ControlVisuals.AccentSoft, 4, rowY, Width - 8, 23, 5f);
 
-                int textX = X + 10 + node.Depth * 16;
+                int textX = 10 + node.Depth * 16;
                 if (node.Depth == 0)
                 {
-                    canvas.DrawLine(ControlVisuals.Muted, textX, rowY + 9, textX + 6, rowY + 12);
-                    canvas.DrawLine(ControlVisuals.Muted, textX + 6, rowY + 12, textX, rowY + 15);
+                    cache.DrawLine(ControlVisuals.Muted, textX, rowY + 9, textX + 6, rowY + 12);
+                    cache.DrawLine(ControlVisuals.Muted, textX + 6, rowY + 12, textX, rowY + 15);
                     textX += 12;
                 }
 
-                ControlVisuals.TextAt(canvas, node.Text,
-                    i == SelectedIndex ? ControlVisuals.Text : ControlVisuals.Muted, textX, rowY + 4);
+                int availableWidth = Width - textX - 10;
+                if (availableWidth > 0)
+                {
+                    ControlVisuals.TextAt(cache, ControlVisuals.Ellipsis(node.Text, availableWidth),
+                        i == SelectedIndex ? ControlVisuals.Text : ControlVisuals.Muted, textX, rowY + 4);
+                }
+            }
+
+            _lastContentSignature = contentSignature;
+            _lastSelectedIndex = SelectedIndex;
+            _lastFocused = Focused;
+            _cacheDirty = false;
+        }
+
+        private int GetContentSignature()
+        {
+            unchecked
+            {
+                int signature = 17;
+                foreach (TreeNode node in Nodes)
+                {
+                    signature = signature * 31 + (node.Text?.GetHashCode() ?? 0);
+                    signature = signature * 31 + node.Depth;
+                }
+                return signature;
             }
         }
     }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -17,6 +18,10 @@ namespace HolmiumOS.GUI
             TopRight,
             BottomLeft,
             BottomRight,
+            TopHalf,
+            BottomHalf,
+            LeftThird,
+            RightThird,
             Maximize
         }
 
@@ -64,9 +69,9 @@ namespace HolmiumOS.GUI
         private SnapTarget _activeSnap = SnapTarget.None;
         private Rectangle _snapPreviewRect = Rectangle.Empty;
 
-        private Canvas? _snapPreviewCache;
-        private int _lastSnapW = -1;
-        private int _lastSnapH = -1;
+        private ContextMenu? _systemMenu;
+        private long _lastIconClickAt = -1;
+        public bool SystemMenuOpen => _systemMenu?.IsOpen == true;
 
         private bool _active;
         public bool Active
@@ -81,6 +86,7 @@ namespace HolmiumOS.GUI
                     {
                         Menu?.Close();
                         ContextMenu?.Close();
+                        _systemMenu?.Close();
                     }
                     _cacheDirty = true;
                 }
@@ -95,7 +101,6 @@ namespace HolmiumOS.GUI
         public const int TitleBarHeight = 44;
         private const int AboveTaskbarGap = 8;
         private static int TaskbarReserveHeight => Taskbar.Height + AboveTaskbarGap;
-        private const int SnapThreshold = 24;
         private const int ResizeCornerSize = 16;
         private const int ResizeEdgeSize = 6;
 
@@ -126,10 +131,6 @@ namespace HolmiumOS.GUI
         private static readonly Color MutedTextColor = Color.FromArgb(175, 175, 182);
         private static readonly Color ButtonColor = Color.FromArgb(52, 52, 58);
         private static readonly Color SeparatorColor = Color.FromArgb(68, 68, 76);
-        private static readonly Color SnapFillColor = Color.FromArgb(60, 53, 132, 228);
-        private static readonly Color SnapHeaderColor = Color.FromArgb(55, 96, 205, 255);
-        private static readonly Color SnapInnerColor = Color.FromArgb(70, 255, 255, 255);
-        private static readonly Color SnapBorderColor = Color.FromArgb(96, 205, 255);
         private static readonly Color InactiveTitleBarColor = Color.FromArgb(38, 38, 42);
         private static readonly Color InactiveTextColor = Color.FromArgb(128, 128, 136);
         private static readonly Color InactiveBorderColor = Color.FromArgb(62, 62, 70);
@@ -145,22 +146,28 @@ namespace HolmiumOS.GUI
         public MenuBar? Menu { get; private set; }
         public int ContentTop => (Menu != null && Menu.Visible) ? Menu.Height + 1 : 0;
         private bool _lastMenuHot;
-        private const int AnimMs = 65;
-        private long _animStart = NowMs();
+        private long _animStart = AnimationTiming.NowMs;
         private bool _closing;
         public bool IsClosing => _closing;
         public bool CloseFinished { get; private set; }
         public ContextMenu? ContextMenu { get; private set; }
-        private static long NowMs() => DateTime.Now.Ticks / TimeSpan.TicksPerMillisecond;
-
         public void BeginClose()
         {
             if (_closing) return;
 
             _closing = true;
-            _animStart = NowMs();
+            _animStart = AnimationTiming.NowMs;
             Menu?.Close();
             ContextMenu?.Close();
+            _systemMenu?.Close();
+            Init.MarkSceneDirty();
+        }
+
+        public void BeginOpen()
+        {
+            _closing = false;
+            CloseFinished = false;
+            _animStart = AnimationTiming.NowMs;
             Init.MarkSceneDirty();
         }
         public void SetMenuBar(MenuBar menu)
@@ -188,7 +195,7 @@ namespace HolmiumOS.GUI
 
             Font font = FontManager.UiFont;
             int titleWidth = MeasureText(Title, font);
-            int minWidth = titleWidth + 126;
+            int minWidth = titleWidth + 154;
 
             Width = minWidth;
             Height = TitleBarHeight + 60;
@@ -460,7 +467,8 @@ namespace HolmiumOS.GUI
                 Font font = FontManager.UiFont;
                 int fontHeight = GetFontHeight(font);
                 int titleTextY = winY + (TitleBarHeight - fontHeight) / 2;
-                DrawText(_frameCache, Title ?? "", font, Active ? TextColor : InactiveTextColor, winX + 14, titleTextY);
+                App.Icon.Draw(_frameCache, winX + 10, winY + 10, 24);
+                DrawText(_frameCache, Title ?? "", font, Active ? TextColor : InactiveTextColor, winX + 42, titleTextY);
 
                 int closeX = GetCloseButtonX(winX);
                 int maxX = GetMaxButtonX(winX);
@@ -525,38 +533,31 @@ namespace HolmiumOS.GUI
 
         private void DrawSnapPreview(Canvas canvas, Rectangle rect)
         {
-            const int inset = 6;
-
-            int w = rect.Width - inset * 2;
-            int h = rect.Height - inset * 2;
-
-            if (w <= 20 || h <= 20)
+            const int inset = 5;
+            int width = rect.Width - inset * 2;
+            int height = rect.Height - inset * 2;
+            if (width <= 20 || height <= 20)
                 return;
 
-            if (_snapPreviewCache == null || _lastSnapW != w || _lastSnapH != h)
-            {
-                _snapPreviewCache = new Canvas(w, h);
-                _snapPreviewCache.Clear(Color.Transparent);
-
-                // Gövde
-                FillRoundedRectAA(_snapPreviewCache, SnapFillColor, 0, 0, w, h, WinRadius);
-
-                // Başlık çubuğu şeridi: önizleme pencere gibi görünsün
-                int headH = Math.Min(TitleBarHeight, h / 3);
-                FillTopRoundedRectAA(_snapPreviewCache, SnapHeaderColor, 1, 1, w - 2, headH, Math.Max(1f, WinRadius - 1f));
-
-                // İnce iç çizgi
-                if (w > 12 && h > 12)
-                    DrawRoundedOutlineAA(_snapPreviewCache, SnapInnerColor, 3, 3, w - 6, h - 6, Math.Max(1f, WinRadius - 2f), 1f);
-
-                // Dış kenarlık
-                DrawRoundedOutlineAA(_snapPreviewCache, SnapBorderColor, 0, 0, w, h, WinRadius, 2f);
-
-                _lastSnapW = w;
-                _lastSnapH = h;
-            }
-
-            canvas.DrawCanvas(_snapPreviewCache, rect.X + inset, rect.Y + inset);
+            int x = rect.X + inset;
+            int y = rect.Y + inset;
+            ControlVisuals.BoxCached(
+                canvas,
+                x,
+                y,
+                width,
+                height,
+                Color.FromArgb(82, ControlVisuals.Accent.R, ControlVisuals.Accent.G, ControlVisuals.Accent.B),
+                ControlVisuals.Accent,
+                10f);
+            ControlVisuals.FillRoundedRectAA(
+                canvas,
+                Color.FromArgb(190, ControlVisuals.Accent.R, ControlVisuals.Accent.G, ControlVisuals.Accent.B),
+                x + 10,
+                y + 9,
+                Math.Max(0, width - 20),
+                4,
+                2f);
         }
 
         private void SaveRestoreBounds()
@@ -707,7 +708,10 @@ namespace HolmiumOS.GUI
             if (IsMinimized)
                 return CursorType.Default;
 
-            if (!IsMaximized)
+            if (IconContains(mx, my))
+                return CursorType.Default;
+
+            if (!IsMaximized && !HasOpenPickerPopup)
             {
                 ResizeCorner corner = GetResizeCornerAt(mx, my);
                 if (corner != ResizeCorner.None)
@@ -746,12 +750,85 @@ namespace HolmiumOS.GUI
 
         public void SetContextMenu(ContextMenu menu)
         {
+            ContextMenu?.Close();
+            _systemMenu?.Close();
             ContextMenu = menu;
             ContextMenu?.Close();
         }
 
+        public void ToggleSystemMenu(int screenW, int screenH)
+        {
+            if (IsMinimized || !Active || IsClosing)
+                return;
+
+            if (_systemMenu?.IsOpen == true)
+            {
+                _systemMenu.Close();
+                return;
+            }
+
+            ContextMenu?.Close();
+            Menu?.Close();
+            Taskbar.MenuOpen = false;
+
+            var menu = new ContextMenu();
+            menu.AddItem("Geri Yükle", RestoreBounds, enabled: IsMaximized || IsSnapped);
+            menu.AddItem("Simge Durumuna Küçült", () => WindowManager.Minimize(this));
+            menu.AddItem("Ekranı Kapla", () => Maximize(Init.canvas),
+                enabled: !IsMaximized);
+            menu.AddSeparator();
+            menu.AddItem("Kapat", BeginClose);
+            _systemMenu = menu;
+            _systemMenu.Show(X + 8, Y + TitleBarHeight, screenW, screenH);
+        }
+
+        public void HandleIconClick(int screenW, int screenH, bool systemMenuWasOpen)
+        {
+            if (IsMinimized || IsClosing)
+                return;
+
+            long now = AnimationTiming.NowMs;
+            bool isDoubleClick = _lastIconClickAt >= 0 && now - _lastIconClickAt <= 500;
+            _lastIconClickAt = isDoubleClick ? -1 : now;
+
+            if (isDoubleClick)
+            {
+                BeginClose();
+                return;
+            }
+
+            if (systemMenuWasOpen)
+                _systemMenu?.Close();
+            else
+                ToggleSystemMenu(screenW, screenH);
+        }
+
+        public bool HandleContextMenuKey(KeyEvent keyEvent)
+        {
+            if (_systemMenu?.KeyPressed(keyEvent) == true)
+                return true;
+            return ContextMenu?.KeyPressed(keyEvent) == true;
+        }
+
+        public bool ContainsOpenContextMenu(int mouseX, int mouseY)
+        {
+            return ContextMenu?.Contains(mouseX, mouseY) == true ||
+                   _systemMenu?.Contains(mouseX, mouseY) == true;
+        }
+
+        public void DrawContextMenuOverlay(Canvas canvas)
+        {
+            if (canvas == null || IsMinimized)
+                return;
+
+            ContextMenu?.Draw(canvas);
+            _systemMenu?.Draw(canvas);
+        }
+
         public bool HandleRightClick(int mx, int my, int screenW, int screenH)
         {
+            _systemMenu?.Close();
+
             if (ContextMenu == null)
                 return false;
 
@@ -763,6 +840,7 @@ namespace HolmiumOS.GUI
             bool inClient = mx >= clientLeft && mx < clientRight && my >= clientTop && my < clientBottom;
             if (inClient)
             {
+                Taskbar.MenuOpen = false;
                 ContextMenu.Show(mx, my, screenW, screenH);
                 return true;
             }
@@ -778,6 +856,8 @@ namespace HolmiumOS.GUI
             if (IsMinimized || !Active || Dragging || Resizing)
             {
                 Menu?.Close();
+                ContextMenu?.Close();
+                _systemMenu?.Close();
                 return false;
             }
 
@@ -794,8 +874,20 @@ namespace HolmiumOS.GUI
                     Init.MarkSceneDirty();
             }
 
-            consumed = consumed || ctxConsumed;
-            bool inputBlocked = consumed || (Menu?.IsOpen ?? false) || (ContextMenu?.IsOpen ?? false);
+            bool systemMenuConsumed = false;
+            if (_systemMenu != null && _systemMenu.Visible && _systemMenu.IsOpen)
+            {
+                bool wasSystemMenuOpen = _systemMenu.IsOpen;
+                systemMenuConsumed = _systemMenu.Update();
+                if (_systemMenu.IsOpen || wasSystemMenuOpen || _systemMenu.Contains(mx, my))
+                    Init.MarkSceneDirty();
+            }
+
+            consumed = ctxConsumed || systemMenuConsumed;
+            bool inputBlocked = consumed ||
+                                (Menu?.IsOpen ?? false) ||
+                                (ContextMenu?.IsOpen ?? false) ||
+                                (_systemMenu?.IsOpen ?? false);
 
             if (Menu != null && Menu.Visible)
             {
@@ -907,7 +999,10 @@ namespace HolmiumOS.GUI
             if (_cacheDirty || _frameCache == null)
                 RebuildCache();
 
-            float t = Math.Clamp((NowMs() - _animStart) / (float)AnimMs, 0f, 1f);
+            float t = Math.Clamp(
+                (AnimationTiming.NowMs - _animStart) / (float)AnimationTiming.TransitionDurationMs,
+                0f,
+                1f);
 
             if (_closing || t < 1f)
             {
@@ -917,7 +1012,7 @@ namespace HolmiumOS.GUI
                     return;
                 }
 
-                float eased = 1f - (1f - t) * (1f - t);
+                float eased = AnimationTiming.Ease(t);
                 float k = _closing ? 1f - eased : eased;
                 int opacity = (int)(255 * k);
                 int yOffset = (int)((1f - k) * 8f);
@@ -1000,8 +1095,6 @@ namespace HolmiumOS.GUI
                 c.Y = originalY;
             }
 
-            if (ContextMenu != null && ContextMenu.IsOpen && ContextMenu.Visible)
-                ContextMenu.Draw(canvas);
         }
 
         public bool Contains(int mx, int my) =>
@@ -1009,6 +1102,11 @@ namespace HolmiumOS.GUI
 
         public bool TitleContains(int mx, int my) =>
             !IsMinimized && mx >= X && mx <= X + Width && my >= Y && my <= Y + TitleBarHeight;
+
+        public bool IconContains(int mx, int my) =>
+            !IsMinimized &&
+            mx >= X + 10 && mx < X + 34 &&
+            my >= Y + 10 && my < Y + 34;
 
         public bool CloseContains(int mx, int my)
         {
@@ -1071,6 +1169,8 @@ namespace HolmiumOS.GUI
         public void StartResize(int mx, int my)
         {
             Menu?.Close();
+            ContextMenu?.Close();
+            _systemMenu?.Close();
 
             ResizeCorner corner = GetResizeCornerAt(mx, my);
             if (corner == ResizeCorner.None)
@@ -1196,18 +1296,33 @@ namespace HolmiumOS.GUI
 
         private SnapTarget DetectSnapTarget(int mx, int my, int screenWidth, int workHeight)
         {
-            bool nearLeft = mx <= SnapThreshold;
-            bool nearRight = mx >= screenWidth - SnapThreshold;
-            bool nearTop = my <= SnapThreshold;
-            bool nearBottom = my >= workHeight - SnapThreshold;
+            int edgeThreshold = Math.Clamp(Math.Min(screenWidth, workHeight) / 24, 22, 40);
+            int cornerThreshold = edgeThreshold + 10;
+            bool nearLeft = mx <= edgeThreshold;
+            bool nearRight = mx >= screenWidth - edgeThreshold;
+            bool nearTop = my <= edgeThreshold;
+            bool nearBottom = my >= workHeight - edgeThreshold;
+            bool inLeftCorner = mx <= cornerThreshold;
+            bool inRightCorner = mx >= screenWidth - cornerThreshold;
+            bool inTopCorner = my <= cornerThreshold;
+            bool inBottomCorner = my >= workHeight - cornerThreshold;
 
-            if (nearTop && nearLeft) return SnapTarget.TopLeft;
-            if (nearTop && nearRight) return SnapTarget.TopRight;
-            if (nearBottom && nearLeft) return SnapTarget.BottomLeft;
-            if (nearBottom && nearRight) return SnapTarget.BottomRight;
-            if (nearTop) return SnapTarget.Maximize;
-            if (nearLeft) return SnapTarget.LeftHalf;
-            if (nearRight) return SnapTarget.RightHalf;
+            if (inTopCorner && inLeftCorner) return SnapTarget.TopLeft;
+            if (inTopCorner && inRightCorner) return SnapTarget.TopRight;
+            if (inBottomCorner && inLeftCorner) return SnapTarget.BottomLeft;
+            if (inBottomCorner && inRightCorner) return SnapTarget.BottomRight;
+
+            if (nearTop)
+                return my <= edgeThreshold / 2 ? SnapTarget.Maximize : SnapTarget.TopHalf;
+            if (nearBottom)
+                return SnapTarget.BottomHalf;
+
+            int firstThird = workHeight / 3;
+            int secondThird = firstThird * 2;
+            if (nearLeft)
+                return my >= firstThird && my < secondThird ? SnapTarget.LeftThird : SnapTarget.LeftHalf;
+            if (nearRight)
+                return my >= firstThird && my < secondThird ? SnapTarget.RightThird : SnapTarget.RightHalf;
 
             return SnapTarget.None;
         }
@@ -1216,6 +1331,7 @@ namespace HolmiumOS.GUI
         {
             int halfW = screenWidth / 2;
             int halfH = workHeight / 2;
+            int thirdW = Math.Max(1, screenWidth / 3);
 
             return target switch
             {
@@ -1225,6 +1341,10 @@ namespace HolmiumOS.GUI
                 SnapTarget.TopRight => new Rectangle(halfW, 0, screenWidth - halfW, halfH),
                 SnapTarget.BottomLeft => new Rectangle(0, halfH, halfW, workHeight - halfH),
                 SnapTarget.BottomRight => new Rectangle(halfW, halfH, screenWidth - halfW, workHeight - halfH),
+                SnapTarget.TopHalf => new Rectangle(0, 0, screenWidth, halfH),
+                SnapTarget.BottomHalf => new Rectangle(0, halfH, screenWidth, workHeight - halfH),
+                SnapTarget.LeftThird => new Rectangle(0, 0, thirdW, workHeight),
+                SnapTarget.RightThird => new Rectangle(screenWidth - thirdW, 0, thirdW, workHeight),
                 SnapTarget.Maximize => new Rectangle(0, 0, screenWidth, workHeight),
                 _ => Rectangle.Empty
             };
@@ -1242,6 +1362,8 @@ namespace HolmiumOS.GUI
         public void StartDrag(int mx, int my)
         {
             Menu?.Close();
+            ContextMenu?.Close();
+            _systemMenu?.Close();
 
             if ((IsMaximized || IsSnapped) && _hasRestoreBounds)
             {
@@ -1385,12 +1507,53 @@ namespace HolmiumOS.GUI
             return false;
         }
 
+        public bool HasOpenPickerPopup
+        {
+            get
+            {
+                if (IsMinimized)
+                    return false;
+
+                for (int i = 0; i < Controls.Count; i++)
+                {
+                    Control control = Controls[i];
+                    if (control == null || !control.Visible)
+                        continue;
+
+                    if ((control is ColorPicker colorPicker && colorPicker.IsOpen) ||
+                        (control is DatePicker datePicker && datePicker.IsOpen))
+                    {
+                        return true;
+                    }
+
+                    if (control is not TabControl tabControl || tabControl.SelectedTab == null)
+                        continue;
+
+                    var pageControls = tabControl.SelectedTab.Controls;
+                    for (int j = 0; j < pageControls.Count; j++)
+                    {
+                        Control pageControl = pageControls[j];
+                        if (pageControl == null || !pageControl.Visible)
+                            continue;
+
+                        if ((pageControl is ColorPicker pageColorPicker && pageColorPicker.IsOpen) ||
+                            (pageControl is DatePicker pageDatePicker && pageDatePicker.IsOpen))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
+
         private void ClearAllFocus()
         {
             for (int i = 0; i < Controls.Count; i++)
             {
                 if (Controls[i] == null) continue;
-                Controls[i].Focused = false;
+                ClearControlFocus(Controls[i]);
                 if (Controls[i] is TabControl tcClear)
                 {
                     foreach (var page in tcClear.Tabs)
@@ -1398,10 +1561,26 @@ namespace HolmiumOS.GUI
                         foreach (var pageCtrl in page.Controls)
                         {
                             if (pageCtrl != null)
-                                pageCtrl.Focused = false;
+                                ClearControlFocus(pageCtrl);
                         }
                     }
                 }
+            }
+        }
+
+        private static void ClearControlFocus(Control control)
+        {
+            control.Focused = false;
+
+            if (control is Panel panel)
+            {
+                foreach (Control child in panel.Children)
+                    ClearControlFocus(child);
+            }
+            else if (control is GroupBox groupBox)
+            {
+                foreach (Control child in groupBox.Children)
+                    ClearControlFocus(child);
             }
         }
 
@@ -1415,9 +1594,17 @@ namespace HolmiumOS.GUI
                 int childAbsX = containerAbsX + child.X;
                 int childAbsY = containerAbsY + child.Y;
 
-                if (child is Panel innerPanel && mx >= childAbsX && mx <= childAbsX + innerPanel.Width && my >= childAbsY && my <= childAbsY + innerPanel.Height)
+                IReadOnlyList<Control>? nestedChildren = null;
+                if (child is Panel innerPanel)
+                    nestedChildren = innerPanel.Children;
+                else if (child is GroupBox innerGroupBox)
+                    nestedChildren = innerGroupBox.Children;
+
+                if (nestedChildren != null &&
+                    mx >= childAbsX && mx <= childAbsX + child.Width &&
+                    my >= childAbsY && my <= childAbsY + child.Height)
                 {
-                    if (TryClickContainerChildren(innerPanel.Children, childAbsX, childAbsY, mx, my))
+                    if (TryClickContainerChildren(nestedChildren, childAbsX, childAbsY, mx, my))
                         return true;
                 }
 
@@ -1440,7 +1627,7 @@ namespace HolmiumOS.GUI
                     if (child is CalendarControl cal)
                         cal.RebuildCells();
 
-                    child.Click();
+                    child.ClickAt(mx, my);
                     child.X = ox;
                     child.Y = oy;
                     return true;
@@ -1492,7 +1679,7 @@ namespace HolmiumOS.GUI
                     int ox = pc.X, oy = pc.Y;
                     pc.X = pAbsX;
                     pc.Y = pAbsY;
-                    pc.Click();
+                    pc.ClickAt(mx, my);
                     pc.X = ox;
                     pc.Y = oy;
                     return;
@@ -1542,7 +1729,7 @@ namespace HolmiumOS.GUI
                 int ox = c.X, oy = c.Y;
                 c.X = absX;
                 c.Y = absY;
-                c.Click();
+                c.ClickAt(mx, my);
                 c.X = ox;
                 c.Y = oy;
                 return;
@@ -1600,7 +1787,7 @@ namespace HolmiumOS.GUI
                         cal.X = absX;
                         cal.Y = absY;
                         cal.RebuildCells();
-                        cal.Click();
+                        cal.ClickAt(mx, my);
                         cal.X = ox;
                         cal.Y = oy;
                         break;
@@ -1612,7 +1799,7 @@ namespace HolmiumOS.GUI
                         tabControl.X = absX;
                         tabControl.Y = absY;
 
-                        tabControl.Click();
+                        tabControl.ClickAt(mx, my);
 
                         int bodyAbsY = absY + TabControl.TabHeaderHeight;
                         if (my >= bodyAbsY)
@@ -1627,7 +1814,7 @@ namespace HolmiumOS.GUI
                     {
                         if (TryClickContainerChildren(gb.Children, absX, absY, mx, my))
                             return;
-                        c.Click();
+                        c.ClickAt(mx, my);
                         break;
                     }
 
@@ -1635,14 +1822,14 @@ namespace HolmiumOS.GUI
                     {
                         if (TryClickContainerChildren(pnl.Children, absX, absY, mx, my))
                             return;
-                        c.Click();
+                        c.ClickAt(mx, my);
                         break;
                     }
 
                     if (c is RichTextBox richTextBox)
-                        richTextBox.Click();
+                        richTextBox.ClickAt(mx, my);
                     else
-                        c.Click();
+                        c.ClickAt(mx, my);
 
                     break;
                 }

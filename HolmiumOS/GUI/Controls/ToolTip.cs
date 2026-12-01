@@ -1,11 +1,21 @@
 using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
+using HolmiumOS.GUI;
 
 namespace HolmiumOS.GUI.Controls
 {
     public class ToolTip : Control
     {
+        private const int HoverDelayMs = 500;
+        private const int HoverMoveTolerance = 3;
+
+        private static object? _hoverTarget;
+        private static string? _hoverText;
+        private static long _hoverStartedAt;
+        private static int _hoverMouseX;
+        private static int _hoverMouseY;
+
         public string Text { get; set; }
 
         public ToolTip(string text, int x, int y)
@@ -27,6 +37,43 @@ namespace HolmiumOS.GUI.Controls
         private static int _bx, _by, _bw, _bh;
 
         public static bool IsVisible { get; private set; }
+
+        public static void UpdateHover(
+            object? target,
+            string? text,
+            int mouseX,
+            int mouseY,
+            int screenW,
+            int screenH)
+        {
+            if (target == null || string.IsNullOrWhiteSpace(text))
+            {
+                _hoverTarget = null;
+                _hoverText = null;
+                Hide();
+                return;
+            }
+
+            bool moved =
+                Math.Abs(mouseX - _hoverMouseX) > HoverMoveTolerance ||
+                Math.Abs(mouseY - _hoverMouseY) > HoverMoveTolerance;
+
+            if (!ReferenceEquals(target, _hoverTarget) ||
+                !string.Equals(text, _hoverText, StringComparison.Ordinal) ||
+                moved)
+            {
+                _hoverTarget = target;
+                _hoverText = text;
+                _hoverMouseX = mouseX;
+                _hoverMouseY = mouseY;
+                _hoverStartedAt = AnimationTiming.NowMs;
+                Hide();
+                return;
+            }
+
+            if (!IsVisible && AnimationTiming.NowMs - _hoverStartedAt >= HoverDelayMs)
+                Show(text, mouseX, mouseY, screenW, screenH);
+        }
 
         public static void Show(string text, int mouseX, int mouseY, int screenW, int screenH)
         {

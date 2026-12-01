@@ -9,6 +9,10 @@ namespace HolmiumOS.GUI
     public static class Taskbar
     {
         public static bool MenuOpen;
+        private static readonly object startTooltipTarget = new object();
+        private static readonly object clockTooltipTarget = new object();
+        public static object? ToolTipTarget { get; private set; }
+        public static string? ToolTipText { get; private set; }
 
         // Taskbar'dan seçilen / aktif olan pencere. Kapanınca veya minimize olunca null olur.
         public static Window? SelectedWindow;
@@ -24,7 +28,7 @@ namespace HolmiumOS.GUI
         private const int dockPadding = 8;
 
         private const int startWidth = 88;
-        private const int buttonWidth = 160;
+        private const int buttonWidth = 40;
         private const int buttonHeight = 40;
         private const int buttonSpacing = 6;
 
@@ -134,22 +138,6 @@ namespace HolmiumOS.GUI
                 canvas.DrawString(text ?? "", ttf, size, color, x, y);
             else
                 canvas.DrawString(text ?? "", font, color, x, y);
-        }
-
-        private static string FitTitle(string title, Font font, int maxWidth)
-        {
-            if (string.IsNullOrEmpty(title))
-                return "";
-
-            if (MeasureText(title, font) <= maxWidth)
-                return title;
-
-            string result = title;
-
-            while (result.Length > 0 && MeasureText(result + "...", font) > maxWidth)
-                result = result.Substring(0, result.Length - 1);
-
-            return result + "...";
         }
 
         private static float Clamp01(float value)
@@ -427,12 +415,8 @@ namespace HolmiumOS.GUI
                     FillRoundedRectAA(canvas, win.IsMinimized ? DotMinimizedColor : DotColor,
                         currentButtonX + (buttonWidth - 6) / 2, startY + buttonHeight - 7, 6, 3, 1.5f);
 
-                string title = FitTitle(win.Title, font, buttonWidth - 20);
-                int titleWidth = MeasureText(title, font);
-                int titleX = currentButtonX + (buttonWidth - titleWidth) / 2;
-                int titleY = startY + (buttonHeight - fontHeight) / 2;
-
-                DrawText(canvas, title, font, active ? TextColor : SecondaryTextColor, titleX, titleY);
+                const int appIconSize = 24;
+                app.Icon.Draw(canvas, currentButtonX + 8, startY + (buttonHeight - appIconSize) / 2, appIconSize);
 
                 currentButtonX += buttonWidth + buttonSpacing;
             }
@@ -483,6 +467,15 @@ namespace HolmiumOS.GUI
 
             int mx = MouseManager.X;
             int my = MouseManager.Y;
+            bool leftPressed = MouseManager.LeftButton;
+            bool rightPressed = MouseManager.RightButton;
+
+            if (WindowManager.ContainsOpenContextMenu(mx, my))
+            {
+                lastPressed = leftPressed;
+                lastRightPressed = rightPressed;
+                return;
+            }
 
             int screenWidth = canvas.Mode.Width;
             int screenHeight = canvas.Mode.Height;
@@ -526,8 +519,9 @@ namespace HolmiumOS.GUI
             if (MenuOpen)
                 TaskbarMenu.UpdateHover(mx, my);
 
-            bool pressed = MouseManager.LeftButton;
-            bool rightPressed = MouseManager.RightButton;
+            UpdateToolTipTarget(newAppHover);
+
+            bool pressed = leftPressed;
 
             if (rightPressed && !lastRightPressed && my >= canvas.Height - Height)
             {
@@ -545,6 +539,8 @@ namespace HolmiumOS.GUI
                 if (startHover)
                 {
                     MenuOpen = !MenuOpen;
+                    if (MenuOpen)
+                        WindowManager.activeWindow?.ContextMenu?.Close();
                 }
                 else
                 {
@@ -601,6 +597,39 @@ namespace HolmiumOS.GUI
             }
 
             lastPressed = pressed;
+        }
+
+        private static void UpdateToolTipTarget(int hoveredAppIndex)
+        {
+            ToolTipTarget = null;
+            ToolTipText = null;
+
+            if (MenuOpen)
+                return;
+
+            if (startHover)
+            {
+                ToolTipTarget = startTooltipTarget;
+                ToolTipText = "Uygulamalar menüsünü aç";
+                return;
+            }
+
+            if (clockHover)
+            {
+                ToolTipTarget = clockTooltipTarget;
+                ToolTipText = "Takvimi ve saati aç";
+                return;
+            }
+
+            if (hoveredAppIndex >= 0 && hoveredAppIndex < AppManager.apps.Count)
+            {
+                Window? window = AppManager.apps[hoveredAppIndex]?.Window;
+                if (window != null)
+                {
+                    ToolTipTarget = window;
+                    ToolTipText = $"Pencereye geç: {window.Title}";
+                }
+            }
         }
     }
 }

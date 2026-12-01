@@ -6,10 +6,12 @@ namespace HolmiumOS.GUI
     {
         public string Name { get; set; }
         public Window Window { get; set; }
+        public BitmapIcon Icon { get; }
 
         public AppBase(string name)
         {
             this.Name = name;
+            Icon = AppIconLibrary.GetAppIcon(GetType().Name);
         }
 
         public void Open(int defaultX = 100, int defaultY = 100)
