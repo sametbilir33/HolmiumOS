@@ -1,4 +1,4 @@
-﻿using System;
+﻿using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Storage;
 using HolmiumOS.GUI.Controls;
@@ -47,22 +47,44 @@ namespace HolmiumOS.GUI.Apps
 		private void BuildSystemTab(TabPage page)
 		{
 			int y = 14;
-			AddLine(page, ref y, "Sistem", "HolmiumOS");
-			AddLine(page, ref y, "Cati", "Cosmos (gen3 / NativeAOT)");
-			AddLine(page, ref y, "Lisans", "BSD-3-Clause");
-			AddWebLine(page, ref y);
+
+            var cosmosPicture = new PictureBox(PaddingX, y, 468, 120)
+            {
+                SizeMode = PictureBoxSizeMode.Zoom,
+                ShowBorder = false,
+                BackColor = Color.Transparent,
+                CornerRadius = 6
+            };
+            cosmosPicture.LoadFromFile("/cdrom/Resources/Cosmos.png");
+			page.AddControl(cosmosPicture);
+
+			y += 132;
+
+			AddLine(page, ref y, "Isletim Sistemi", "HolmiumOS");
+			AddLine(page, ref y, "Gelistirici", "Samet Bilir");
+			AddLine(page, ref y, "Lisans", "GNU GPL v3.0");
+
+			page.AddControl(new Label("GitHub:", PaddingX, y));
+            var repoLink = new LinkLabel("github.com/sametbilir33/HolmiumOS", PaddingX + 55, y)
+            {
+                ClickAction = () => SendNotification(
+                    "HolmiumOS GitHub",
+                    "Depoyu acmak icin tarayici uygulamasi gerekiyor.",
+                    NotificationType.Info
+                )
+            };
+            page.AddControl(repoLink);
+
+			y += LineHeight + 12;
+
+			AddLine(page, ref y, "Altyapi", "Cosmos OS");
+			AddLine(page, ref y, "Surum", "gen3 / NativeAOT");
+			AddLine(page, ref y, "Altyapi Lisansi", "BSD-3-Clause");
+
+			y += 8;
+
 			AddLine(page, ref y, ".NET Runtime", Environment.Version.ToString());
 			AddLine(page, ref y, "Mimari", Environment.Is64BitProcess ? "64-bit" : "32-bit");
-		}
-
-		private void AddWebLine(TabPage page, ref int y)
-		{
-			page.AddControl(new Label("Web:", PaddingX, y));
-			var link = new LinkLabel("gocosmos.org / cosmosos.github.io", PaddingX + 46, y);
-			link.ClickAction = () => SendNotification("HolmiumOS Hakkinda",
-				"Web adresini acmak icin tarayici uygulamasi gerekiyor.", NotificationType.Info);
-			page.AddControl(link);
-			y += LineHeight;
 		}
 
 		private void BuildFeaturesTab(TabPage page)
