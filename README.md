@@ -16,7 +16,7 @@ An experimental desktop operating system written in C# on top of [Cosmos](https:
 |:---:|:---:|
 | ![Paint](Screenshots/pant.png) | ![Showcase](Screenshots/showcase.png) |
 
-<video src="Screenshots/video.mp4" controls width="100%"></video>
+<video src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/video.mp4" controls width="100%"></video>
 
 ## Features
 
