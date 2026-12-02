@@ -7,17 +7,16 @@ An experimental desktop operating system written in C# on top of [Cosmos](https:
 | Desktop | Applications |
 |:---:|:---:|
 | ![Desktop](Screenshots/desktop_main.png) | ![Applications](Screenshots/apps.png) |
-| **Main Desktop** | **Built-in Applications** |
 
 | File Manager | Holmium IDE |
 |:---:|:---:|
 | ![File Manager](Screenshots/filemanager.png) | ![Holmium IDE](Screenshots/ide.png) |
-| **File Manager** | **Visual Form Designer** |
 
 | Paint | Showcase |
 |:---:|:---:|
 | ![Paint](Screenshots/pant.png) | ![Showcase](Screenshots/showcase.png) |
-| **Paint Application** | **GUI Showcase** |
+
+<video src="Screenshots/video.mp4" controls width="100%"></video>
 
 ## Features
 
