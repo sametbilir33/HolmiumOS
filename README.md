@@ -2,6 +2,8 @@
 
 An experimental desktop operating system written in C# on top of [Cosmos](https://github.com). It ships with a custom GUI toolkit, built-in desktop apps, and a visual form designer.
 
+🎥 **[Check out the demo video](https://github.com/sametbilir33/HolmiumOS/blob/master/Screenshots/video.mp4)**
+
 ## Screenshots
 
 | Desktop | Applications |
@@ -15,8 +17,6 @@ An experimental desktop operating system written in C# on top of [Cosmos](https:
 | Paint | Showcase |
 |:---:|:---:|
 | ![Paint](Screenshots/pant.png) | ![Showcase](Screenshots/showcase.png) |
-
-<video src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/video.mp4" controls width="100%"></video>
 
 ## Features
 
