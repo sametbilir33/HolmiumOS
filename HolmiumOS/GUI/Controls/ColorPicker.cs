@@ -29,6 +29,34 @@ namespace HolmiumOS.GUI.Controls
             UpdateSelectedColor(false);
         }
 
+        public void SetSelectedColor(Color color)
+        {
+            float red = color.R / 255f;
+            float green = color.G / 255f;
+            float blue = color.B / 255f;
+            float maximum = Math.Max(red, Math.Max(green, blue));
+            float minimum = Math.Min(red, Math.Min(green, blue));
+            float delta = maximum - minimum;
+
+            if (delta <= 0f)
+                _hue = 0f;
+            else if (maximum == red)
+                _hue = ((green - blue) / delta) / 6f;
+            else if (maximum == green)
+                _hue = (2f + (blue - red) / delta) / 6f;
+            else
+                _hue = (4f + (red - green) / delta) / 6f;
+
+            if (_hue < 0f)
+                _hue += 1f;
+            _saturation = maximum <= 0f ? 0f : delta / maximum;
+            _value = maximum;
+            UpdateSelectedColor(false);
+            SelectedColor = Color.FromArgb(255, color.R, color.G, color.B);
+            Invalidate();
+            Init.MarkSceneDirty();
+        }
+
         public override bool Contains(int mouseX, int mouseY)
         {
             int bottom = IsOpen ? Y + Height + PopupHeight : Y + Height;

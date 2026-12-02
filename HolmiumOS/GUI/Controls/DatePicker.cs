@@ -24,6 +24,15 @@ namespace HolmiumOS.GUI.Controls
             _displayMonth = new DateTime(Value.Year, Value.Month, 1);
         }
 
+        public void SetValue(DateTime value)
+        {
+            Value = value.Date;
+            _displayMonth = new DateTime(Value.Year, Value.Month, 1);
+            IsOpen = false;
+            OnValueChanged?.Invoke(Value);
+            Init.MarkSceneDirty();
+        }
+
         public override bool Contains(int mouseX, int mouseY)
         {
             int bottom = IsOpen ? Y + Height + PopupHeight + 4 : Y + Height;

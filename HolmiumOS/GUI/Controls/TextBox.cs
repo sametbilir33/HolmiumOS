@@ -9,6 +9,10 @@ namespace HolmiumOS.GUI.Controls
     {
         public string Text = "";
         public int MaxLength = 30;
+        public bool PasswordMode { get; set; }
+        public bool ClearOnNextInput { get; set; }
+        public Action<string>? TextChanged;
+        private bool _clearOnNextInput;
 
         private const int PADDING = 8;
         private const float CORNER_RADIUS = 8f;
@@ -75,6 +79,8 @@ namespace HolmiumOS.GUI.Controls
             int availableWidth = Width - PADDING * 2;
 
             string displayText = Text ?? "";
+            if (PasswordMode)
+                displayText = new string('*', displayText.Length);
             int textWidth = ControlVisuals.TextWidth(displayText);
 
             if (textWidth > availableWidth)
@@ -102,6 +108,7 @@ namespace HolmiumOS.GUI.Controls
         public override void Click()
         {
             Focused = true;
+            _clearOnNextInput = ClearOnNextInput;
         }
 
         public void KeyPressed(KeyEvent keyEvent)
@@ -109,20 +116,29 @@ namespace HolmiumOS.GUI.Controls
             if (!Focused) return;
 
             Text ??= "";
+            if (keyEvent.Key == Key.Enter)
+                return;
+
+            string previousText = Text;
+            if (_clearOnNextInput &&
+                (keyEvent.Key == Key.Backspace || keyEvent.KeyChar != '\0'))
+            {
+                Text = "";
+                _clearOnNextInput = false;
+            }
 
             if (keyEvent.Key == Key.Backspace)
             {
                 if (!string.IsNullOrEmpty(Text))
                     Text = Text.Substring(0, Text.Length - 1);
             }
-            else if (keyEvent.Key == Key.Enter)
-            {
-                return;
-            }
             else if (keyEvent.KeyChar != '\0' && Text.Length < MaxLength)
             {
                 Text += keyEvent.KeyChar;
             }
+
+            if (Text != previousText)
+                TextChanged?.Invoke(Text);
         }
     }
 }

@@ -100,12 +100,16 @@ namespace HolmiumOS.GUI
             ["TaskManager"] = "taskmanager",
             ["Notepad"] = "notepad",
             ["Calculator"] = "calculator",
+            ["Paint"] = "application",
             ["Showcase"] = "showcase",
             ["DesktopBackground"] = "wallpaper",
             ["ImageViewer"] = "imageviewer",
             ["CalendarApp"] = "calendar",
             ["Spreadsheet"] = "spreadsheet",
-            ["NumberGuess"] = "numberguess"
+            ["NumberGuess"] = "numberguess",
+            ["PolkitAgent"] = "application",
+            ["HolmiumIDE"] = "application",
+            ["HolmiumProjectApp"] = "application"
         };
 
         private static readonly Dictionary<string, int> IconIndices = new Dictionary<string, int>

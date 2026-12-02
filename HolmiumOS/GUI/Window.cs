@@ -145,6 +145,11 @@ namespace HolmiumOS.GUI
         private bool _hoverPressed;
         public MenuBar? Menu { get; private set; }
         public int ContentTop => (Menu != null && Menu.Visible) ? Menu.Height + 1 : 0;
+        public int ClientWidth => Math.Max(1, Width - PaddingX);
+        public int ClientHeight => Math.Max(1, Height - TitleBarHeight - ContentTop - PaddingY);
+        public int MinimumWidth { get; set; }
+        public int MinimumHeight { get; set; }
+        public Action<int, int>? SizeChanged;
         private bool _lastMenuHot;
         private long _animStart = AnimationTiming.NowMs;
         private bool _closing;
@@ -574,14 +579,15 @@ namespace HolmiumOS.GUI
 
         private void ApplyBounds(int newX, int newY, int newWidth, int newHeight)
         {
-            int minW = Math.Max(140, _minWidth);
-            int minH = Math.Max(TitleBarHeight + 40, _minHeight);
+            int minW = Math.Max(140, MinimumWidth > 0 ? MinimumWidth : _minWidth);
+            int minH = Math.Max(TitleBarHeight + 40, MinimumHeight > 0 ? MinimumHeight : _minHeight);
 
             X = newX;
             Y = newY;
             Width = Math.Max(minW, newWidth);
             Height = Math.Max(minH, newHeight);
             ScaleControlsToWindow();
+            SizeChanged?.Invoke(Width, Height);
             _cacheDirty = true;
             Init.MarkSceneDirty();
         }
@@ -910,8 +916,16 @@ namespace HolmiumOS.GUI
                     inputControl.X = X + ox;
                     inputControl.Y = Y + TitleBarHeight + ContentTop + oy;
                     inputControl.UpdateInput(mx, my, MouseManager.LeftButton && !inputBlocked);
-                    inputControl.X = ox;
-                    inputControl.Y = oy;
+                    if (inputControl is Splitter)
+                    {
+                        inputControl.X -= X;
+                        inputControl.Y -= Y + TitleBarHeight + ContentTop;
+                    }
+                    else
+                    {
+                        inputControl.X = ox;
+                        inputControl.Y = oy;
+                    }
                 }
 
                 if (Controls[i] is ScrollBar sb && sb.Visible)
@@ -1196,8 +1210,8 @@ namespace HolmiumOS.GUI
             int dx = mx - _resizeStartMouseX;
             int dy = my - _resizeStartMouseY;
 
-            int minW = Math.Max(140, _minWidth);
-            int minH = Math.Max(TitleBarHeight + 40, _minHeight);
+            int minW = Math.Max(140, MinimumWidth > 0 ? MinimumWidth : _minWidth);
+            int minH = Math.Max(TitleBarHeight + 40, MinimumHeight > 0 ? MinimumHeight : _minHeight);
             int workH = Math.Max(TitleBarHeight + 60, canvas.Height - TaskbarReserveHeight);
 
             int newX = _resizeStartX;
@@ -1278,6 +1292,7 @@ namespace HolmiumOS.GUI
                 Width = newW;
                 Height = newH;
                 ScaleControlsToWindow();
+                SizeChanged?.Invoke(Width, Height);
                 _cacheDirty = true;
                 Init.MarkSceneDirty();
             }
@@ -1352,9 +1367,10 @@ namespace HolmiumOS.GUI
 
         public void SetSize(int width, int height)
         {
-            Width = Math.Max(160, width);
-            Height = Math.Max(120, height);
+            Width = Math.Max(Math.Max(160, MinimumWidth), width);
+            Height = Math.Max(Math.Max(120, MinimumHeight), height);
             ScaleControlsToWindow();
+            SizeChanged?.Invoke(Width, Height);
             _cacheDirty = true;
             Init.MarkSceneDirty();
         }
@@ -1381,6 +1397,7 @@ namespace HolmiumOS.GUI
                 Y = newY;
                 _hasRestoreBounds = false;
                 ScaleControlsToWindow();
+                SizeChanged?.Invoke(Width, Height);
                 _cacheDirty = true;
             }
 
@@ -1620,6 +1637,13 @@ namespace HolmiumOS.GUI
                         return true;
                     }
 
+                    if (child is ListView listView)
+                    {
+                        listView.HandleAbsoluteClick(mx, my, childAbsX, childAbsY);
+                        child.Focused = true;
+                        return true;
+                    }
+
                     int ox = child.X, oy = child.Y;
                     child.X = childAbsX;
                     child.Y = childAbsY;
@@ -1777,6 +1801,13 @@ namespace HolmiumOS.GUI
                     if (c is ListBox listBox)
                     {
                         listBox.HandleAbsoluteClick(mx, my, absX, absY);
+                        c.Focused = true;
+                        return;
+                    }
+
+                    if (c is ListView listView)
+                    {
+                        listView.HandleAbsoluteClick(mx, my, absX, absY);
                         c.Focused = true;
                         return;
                     }

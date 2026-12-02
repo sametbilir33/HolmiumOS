@@ -224,6 +224,7 @@ namespace HolmiumOS.GUI.Controls
 
         public override void UpdateInput(int mouseX, int mouseY, bool leftDown)
         {
+            LayoutPageControls();
             base.UpdateInput(mouseX, mouseY, leftDown);
 
             TabPage? page = SelectedTab;
@@ -239,8 +240,16 @@ namespace HolmiumOS.GUI.Controls
                 pc.X = X + ox;
                 pc.Y = bodyAbsY + oy;
                 pc.UpdateInput(mouseX, mouseY, leftDown);
-                pc.X = ox;
-                pc.Y = oy;
+                if (pc is Splitter)
+                {
+                    pc.X -= X;
+                    pc.Y -= bodyAbsY;
+                }
+                else
+                {
+                    pc.X = ox;
+                    pc.Y = oy;
+                }
             }
         }
 
@@ -286,6 +295,7 @@ namespace HolmiumOS.GUI.Controls
         /// </summary>
         public bool ClickPageControlAt(int absX, int absY, int mx, int my)
         {
+            LayoutPageControls();
             TabPage? page = SelectedTab;
             if (page == null) return false;
 
@@ -363,6 +373,8 @@ namespace HolmiumOS.GUI.Controls
 
                 if (pc is ListBox pageListBox)
                     pageListBox.HandleAbsoluteClick(mx, my, pAbsX, pAbsY);
+                else if (pc is ListView pageListView)
+                    pageListView.HandleAbsoluteClick(mx, my, pAbsX, pAbsY);
                 else if (pc is RichTextBox pageRtb)
                     pageRtb.ClickAt(mx, my);
                 else
@@ -412,6 +424,8 @@ namespace HolmiumOS.GUI.Controls
 
                 if (child is ListBox listBox)
                     listBox.HandleAbsoluteClick(mx, my, childAbsX, childAbsY);
+                else if (child is ListView listView)
+                    listView.HandleAbsoluteClick(mx, my, childAbsX, childAbsY);
                 else if (child is CalendarControl calendar)
                 {
                     calendar.RebuildCells();
@@ -434,23 +448,9 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!Visible || canvas == null || Width <= 0 || Height <= 0) return;
 
+            LayoutPageControls();
             int bodyY = Y + TabHeaderHeight;
             int bodyH = Math.Max(1, Height - TabHeaderHeight);
-
-            // RichTextBox otomatik boyutlandırma
-            if (SelectedTab != null)
-            {
-                for (int c = 0; c < SelectedTab.Controls.Count; c++)
-                {
-                    if (SelectedTab.Controls[c] is RichTextBox rtb)
-                    {
-                        rtb.X = 8;
-                        rtb.Y = 8;
-                        rtb.Width = Math.Max(100, Width - 16);
-                        rtb.Height = Math.Max(80, bodyH - 16);
-                    }
-                }
-            }
 
             // Başlık çubuğu + gövde (cache'li)
             canvas.DrawFilledRectangle(BarBackground, X, Y, Width, TabHeaderHeight);
@@ -533,6 +533,59 @@ namespace HolmiumOS.GUI.Controls
                 else
                     DrawPageControls(canvas, activePage, X, bodyY);
             }
+        }
+
+        private void LayoutPageControls()
+        {
+            float scaleX = BaseWidth > 0 ? (float)Width / BaseWidth : 1f;
+            int baseBodyHeight = Math.Max(1, BaseHeight - TabHeaderHeight);
+            int currentBodyHeight = Math.Max(1, Height - TabHeaderHeight);
+            float scaleY = (float)currentBodyHeight / baseBodyHeight;
+
+            foreach (TabPage page in Tabs)
+                ScaleControls(page.Controls, scaleX, scaleY);
+
+            TabPage? selectedPage = SelectedTab;
+            if (selectedPage == null)
+                return;
+
+            int bodyHeight = Math.Max(1, Height - TabHeaderHeight);
+            foreach (Control control in selectedPage.Controls)
+            {
+                if (control is RichTextBox richTextBox)
+                {
+                    richTextBox.X = 8;
+                    richTextBox.Y = 8;
+                    richTextBox.Width = Math.Max(100, Width - 16);
+                    richTextBox.Height = Math.Max(80, bodyHeight - 16);
+                }
+            }
+        }
+
+        private static void ScaleControls(IReadOnlyList<Control> controls, float scaleX, float scaleY)
+        {
+            for (int i = 0; i < controls.Count; i++)
+            {
+                Control control = controls[i];
+                control.X = (int)Math.Round(control.BaseX * scaleX);
+                control.Y = (int)Math.Round(control.BaseY * scaleY);
+                control.Width = Math.Max(1, (int)Math.Round(control.BaseWidth * scaleX));
+                control.Height = Math.Max(1, (int)Math.Round(control.BaseHeight * scaleY));
+
+                if (control is Panel panel)
+                    ScaleControls(panel.Children, GetScale(panel.Width, panel.BaseWidth, scaleX),
+                        GetScale(panel.Height, panel.BaseHeight, scaleY));
+                else if (control is GroupBox groupBox)
+                    ScaleControls(groupBox.Children, GetScale(groupBox.Width, groupBox.BaseWidth, scaleX),
+                        GetScale(groupBox.Height, groupBox.BaseHeight, scaleY));
+                else if (control is TabControl tabControl)
+                    tabControl.LayoutPageControls();
+            }
+        }
+
+        private static float GetScale(int size, int baseSize, float fallback)
+        {
+            return baseSize > 0 ? (float)size / baseSize : fallback;
         }
 
         private static void DrawPageControls(Canvas canvas, TabPage page, int originX, int originY)

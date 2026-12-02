@@ -2,8 +2,10 @@
 {
     public static class PermissionManager
     {
-        public static bool IsElevated { get; set; }
-        public static bool IsRoot => UserManager.IsRoot || IsElevated;
+        public static bool IsElevated =>
+            Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles) ||
+            Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+        public static bool IsRoot => UserManager.IsRoot;
 
         private static string RootPath => UserManager.StorageRoot.TrimEnd('/');
 
@@ -31,6 +33,9 @@
         private static bool IsEtc(string path) => IsInside(path, RootPath + "/etc");
 
         private static bool IsShadow(string path) => Normalize(path).Equals(RootPath + "/etc/shadow", StringComparison.OrdinalIgnoreCase);
+        private static bool IsUserDatabase(string path) =>
+            Normalize(path).Equals(RootPath + "/etc/passwd", StringComparison.OrdinalIgnoreCase) || IsShadow(path);
+        internal static bool RequiresUserManagement(string path) => IsUserDatabase(path);
 
         private static bool IsOwnHome(string path)
         {
@@ -49,14 +54,22 @@
         {
             path = Normalize(path);
             if (IsRoot) return true;
-            return !IsShadow(path) && !IsSystem(path) && !IsOtherHome(path);
+            if (IsUserDatabase(path))
+                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+            if (IsSystem(path) || IsOtherHome(path))
+                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ReadProtectedFiles) ||
+                       Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles);
+            return true;
         }
 
         public static bool CanWrite(string path)
         {
             path = Normalize(path);
             if (IsRoot) return true;
-            if (IsSystem(path) || IsEtc(path) || IsOtherHome(path)) return false;
+            if (IsUserDatabase(path))
+                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+            if (IsSystem(path) || IsEtc(path) || IsOtherHome(path))
+                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles);
             return IsOwnHome(path);
         }
 
@@ -67,7 +80,12 @@
         {
             path = Normalize(path);
             if (IsRoot) return true;
-            return !IsSystem(path) && !IsOtherHome(path);
+            if (IsUserDatabase(path))
+                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+            if (IsSystem(path) || IsOtherHome(path))
+                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ReadProtectedFiles) ||
+                       Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles);
+            return true;
         }
     }
 }

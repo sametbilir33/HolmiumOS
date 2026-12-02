@@ -56,8 +56,16 @@ namespace HolmiumOS.GUI.Controls
                 child.X = X + ox;
                 child.Y = Y + oy;
                 child.UpdateInput(mouseX, mouseY, leftDown);
-                child.X = ox;
-                child.Y = oy;
+                if (child is Splitter)
+                {
+                    child.X -= X;
+                    child.Y -= Y;
+                }
+                else
+                {
+                    child.X = ox;
+                    child.Y = oy;
+                }
             }
         }
 

@@ -14,6 +14,7 @@ namespace HolmiumOS.GUI.Controls
         public IReadOnlyList<string> Items => items;
         public int SelectedIndex { get; private set; } = -1;
         public Action<int, string>? OnSelectedIndexChanged;
+        public Action<int, string>? OnItemDrag;
         public Func<int, string, BitmapIcon?>? ItemIconProvider { get; set; }
 
         private const int ItemHeight = 36;
@@ -39,6 +40,10 @@ namespace HolmiumOS.GUI.Controls
         private bool _lastScrollThumbHovered;
         private int _scrollDragOffset;
         private bool _wasLeftDown;
+        private int _dragStartIndex = -1;
+        private int _dragStartX;
+        private int _dragStartY;
+        private bool _dragStarted;
 
         private int VisibleItemCount => Math.Max(0, (Height - 4) / ItemHeight);
         private bool HasVerticalScroll => items.Count > VisibleItemCount && VisibleItemCount > 0;
@@ -216,6 +221,32 @@ namespace HolmiumOS.GUI.Controls
 
             bool justPressed = leftDown && !_wasLeftDown;
             _wasLeftDown = leftDown;
+
+            if (justPressed && OnItemDrag != null && Contains(mouseX, mouseY) &&
+                (!HasVerticalScroll || mouseX < X + Width - 12))
+            {
+                int row = (mouseY - Y) / ItemHeight;
+                int itemIndex = _scrollOffset + row;
+                if (row >= 0 && row < VisibleItemCount && itemIndex < items.Count)
+                {
+                    _dragStartIndex = itemIndex;
+                    _dragStartX = mouseX;
+                    _dragStartY = mouseY;
+                    _dragStarted = false;
+                }
+            }
+
+            if (!leftDown)
+            {
+                _dragStartIndex = -1;
+                _dragStarted = false;
+            }
+            else if (!_dragStarted && _dragStartIndex >= 0 &&
+                     (Math.Abs(mouseX - _dragStartX) >= 8 || Math.Abs(mouseY - _dragStartY) >= 8))
+            {
+                _dragStarted = true;
+                OnItemDrag?.Invoke(_dragStartIndex, items[_dragStartIndex]);
+            }
 
             if (!leftDown)
                 _draggingScrollThumb = false;

@@ -1,4 +1,5 @@
 ﻿using HolmiumOS.Crypto;
+using Holmium;
 
 namespace HolmiumOS.Shell
 {
@@ -12,12 +13,17 @@ namespace HolmiumOS.Shell
         public static bool IsLoggedIn => !string.IsNullOrWhiteSpace(CurrentUser);
         public static string HomeDirectory => IsRoot ? StorageRoot.TrimEnd('/') + "/root" : StorageRoot.TrimEnd('/') + "/home/" + CurrentUser;
 
-        public static void Logout() { CurrentUser = string.Empty; }
+        public static void Logout()
+        {
+            CurrentUser = string.Empty;
+            Polkit.ClearAuthorizations();
+        }
 
         public static bool Login(string username, string password)
         {
             username = username.Trim().ToLowerInvariant();
             if (!UserExists(username) || !VerifyPassword(username, password)) return false;
+            Polkit.ClearAuthorizations();
             CurrentUser = username;
             return true;
         }
@@ -28,10 +34,17 @@ namespace HolmiumOS.Shell
             return passwords.TryGetValue(username.ToLowerInvariant(), out string storedPassword) && PasswordHasher.Verify(password, storedPassword);
         }
 
-        public static void SwitchUser(string username)
+        public static bool SwitchUser(string username)
         {
             username = username.Trim().ToLowerInvariant();
-            if (UserExists(username)) CurrentUser = username;
+            if (!UserExists(username) ||
+                (!IsRoot && !Polkit.IsAuthorized(PolkitActions.ManageUsers)))
+                return false;
+
+            if (!CurrentUser.Equals(username, StringComparison.OrdinalIgnoreCase))
+                Polkit.ClearAuthorizations();
+            CurrentUser = username;
+            return true;
         }
 
         public static bool UserExists(string username)
@@ -46,6 +59,10 @@ namespace HolmiumOS.Shell
         {
             username = username.Trim().ToLowerInvariant();
             if (!IsValidUsername(username, out _) || UserExists(username) || string.IsNullOrEmpty(password)) return false;
+            if (UserExists("root") && !IsRoot && !Polkit.IsAuthorized(PolkitActions.ManageUsers))
+                return false;
+            if (!UserExists("root") && username != "root")
+                return false;
             string etc = StorageRoot.TrimEnd('/') + "/etc";
             string home = username == "root" ? StorageRoot.TrimEnd('/') + "/root" : StorageRoot.TrimEnd('/') + "/home/" + username;
             Directory.CreateDirectory(etc);
@@ -62,6 +79,8 @@ namespace HolmiumOS.Shell
         {
             username = username.Trim().ToLowerInvariant();
             if (username == "root" || !UserExists(username)) return false;
+            if (!IsRoot && !Polkit.IsAuthorized(PolkitActions.ManageUsers))
+                return false;
             List<string> passwd = new List<string>();
             foreach (string line in File.ReadAllLines(PasswdFile))
                 if (!line.Trim().Equals(username, StringComparison.OrdinalIgnoreCase)) passwd.Add(line);
@@ -80,6 +99,10 @@ namespace HolmiumOS.Shell
         {
             username = username.Trim().ToLowerInvariant();
             if (!File.Exists(ShadowFile) || string.IsNullOrEmpty(newPassword)) return false;
+            bool changingAnotherUser = !IsRoot &&
+                !CurrentUser.Equals(username, StringComparison.OrdinalIgnoreCase);
+            if (changingAnotherUser && !Polkit.IsAuthorized(PolkitActions.ManageUsers))
+                return false;
             bool found = false;
             List<string> lines = new List<string>();
             foreach (string line in File.ReadAllLines(ShadowFile))

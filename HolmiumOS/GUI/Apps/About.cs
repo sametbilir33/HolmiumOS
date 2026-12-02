@@ -50,9 +50,19 @@ namespace HolmiumOS.GUI.Apps
 			AddLine(page, ref y, "Sistem", "HolmiumOS");
 			AddLine(page, ref y, "Cati", "Cosmos (gen3 / NativeAOT)");
 			AddLine(page, ref y, "Lisans", "BSD-3-Clause");
-			AddLine(page, ref y, "Web", "gocosmos.org / cosmosos.github.io");
+			AddWebLine(page, ref y);
 			AddLine(page, ref y, ".NET Runtime", Environment.Version.ToString());
 			AddLine(page, ref y, "Mimari", Environment.Is64BitProcess ? "64-bit" : "32-bit");
+		}
+
+		private void AddWebLine(TabPage page, ref int y)
+		{
+			page.AddControl(new Label("Web:", PaddingX, y));
+			var link = new LinkLabel("gocosmos.org / cosmosos.github.io", PaddingX + 46, y);
+			link.ClickAction = () => SendNotification("HolmiumOS Hakkinda",
+				"Web adresini acmak icin tarayici uygulamasi gerekiyor.", NotificationType.Info);
+			page.AddControl(link);
+			y += LineHeight;
 		}
 
 		private void BuildFeaturesTab(TabPage page)

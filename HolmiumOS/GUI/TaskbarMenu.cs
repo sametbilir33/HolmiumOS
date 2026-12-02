@@ -75,8 +75,8 @@ namespace HolmiumOS.GUI
         private static Canvas? _shutdownNormalCache;
         private static Canvas? _shutdownHoverCache;
 
-        private static readonly Canvas?[] _tileNormalCache = new Canvas?[13];
-        private static readonly Canvas?[] _tileHoverCache = new Canvas?[13];
+        private static readonly Canvas?[] _tileNormalCache = new Canvas?[15];
+        private static readonly Canvas?[] _tileHoverCache = new Canvas?[15];
 
         private static readonly Canvas?[] _chipNormalCache = new Canvas?[4];
         private static readonly Canvas?[] _chipSelectedCache = new Canvas?[4];
@@ -111,12 +111,14 @@ namespace HolmiumOS.GUI
             new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>(50, 50)),
             new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
             new MenuItem("Resim Görüntüleyici", "Araçlar", () => AppManager.Run<Apps.ImageViewer>(100, 80)),
+            new MenuItem("Paint", "Araçlar", () => AppManager.Run<Apps.Paint>(80, 60)),
             new MenuItem("Tablo (Excel)", "Araçlar", () => AppManager.Run<Apps.Spreadsheet>(80, 70)),
             new MenuItem("Takvim", "Araçlar", () => AppManager.Run<Apps.CalendarApp>(100, 80)),
             new MenuItem("Saat", "Araçlar", () => AppManager.Run<Apps.Clock>(100, 80)),
             new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
             new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
-            new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70))
+            new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70)),
+            new MenuItem("Holmium IDE", "Araçlar", () => AppManager.Run<Apps.HolmiumIDE>(20, 15))
         };
 
         private static void LaunchFileManager()

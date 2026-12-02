@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Cosmos.Kernel.System.Input;
+using Holmium;
 using HolmiumOS.GUI;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Shell;
@@ -18,7 +20,7 @@ namespace HolmiumOS.GUI.Apps
         private Label? lblPlacesTitle;
         private Label? lblFilesTitle;
         private ListBox? lstPlaces;
-        private ListBox? lstFiles;
+        private ListView? lstFiles;
 
         private string currentPath = "/";
         private int selectedIndex = -1;
@@ -359,7 +361,11 @@ namespace HolmiumOS.GUI.Apps
                 lblFilesTitle.Text = "Klasor: " + Shorten(currentPath, 42);
 
             if (lstFiles == null)
-                lstFiles = new ListBox(FilesX, FilesY + 20, FilesWidth, FilesHeight - 20);
+            {
+                lstFiles = new ListView(FilesX, FilesY + 20, FilesWidth, FilesHeight - 20);
+                lstFiles.Columns.Add("Ad");
+                lstFiles.Columns.Add("Tur");
+            }
             else
                 lstFiles.Clear();
             lstFiles.ItemIconProvider = (index, _) =>
@@ -378,21 +384,33 @@ namespace HolmiumOS.GUI.Apps
             currentItems.Clear();
             visibleItems.Clear();
 
-            try
+            if (!PermissionManager.CanRead(currentPath))
             {
-                if (!PermissionManager.CanRead(currentPath))
-                {
-                    SetStatus("Bu klasore erisim izniniz yok.");
-                    AttachFilesListBox();
-                    Init.MarkSceneDirty();
-                    ShowAlert("Erisim Reddedildi", "Bu klasoru okuma izniniz yok.");
-                    return;
-                }
-            }
-            catch
-            {
-            }
+                SetStatus("Yetki isteniyor...");
+                AttachFilesListBox();
+                Init.MarkSceneDirty();
+                string protectedPath = currentPath;
+                string readAction = PermissionManager.RequiresUserManagement(protectedPath)
+                    ? PolkitActions.ManageUsers
+                    : PolkitActions.ReadProtectedFiles;
+                Polkit.RequestAuthorization(
+                    readAction,
+                    "Dosya yoneticisinde korumali bir konumu goruntulemek icin.",
+                    granted =>
+                    {
+                        if (!AppManager.apps.Contains(this))
+                            return;
 
+                        if (granted)
+                            LoadDirectory(protectedPath);
+                        else
+                        {
+                            SetStatus("Korumali konuma erisim reddedildi.");
+                            ShowAlert("Erisim Reddedildi", "Bu klasoru okuma izniniz yok.");
+                        }
+                    });
+                return;
+            }
             try
             {
                 string[]? dirs = FileSystemManager.GetDirectories(currentPath);
@@ -432,7 +450,12 @@ namespace HolmiumOS.GUI.Apps
                 string displayName = entry.IsDirectory && currentPath == "/"
                     ? "Disk: " + cleanName
                     : cleanName;
-                lstFiles.AddItem(Shorten(displayName, 50));
+                string type = entry.IsDirectory
+                    ? "Klasor"
+                    : string.IsNullOrEmpty(Path.GetExtension(entry.Path))
+                        ? "Dosya"
+                        : Path.GetExtension(entry.Path);
+                lstFiles.AddRow(Shorten(displayName, 50), type);
                 visibleItems.Add(entry);
             }
 
@@ -442,7 +465,7 @@ namespace HolmiumOS.GUI.Apps
                     ? $"{currentItems.Count} oge (acmak icin cift tiklayin)"
                     : $"{currentItems.Count} oge (dosya secmek icin cift tiklayin)");
 
-            lstFiles.OnSelectedIndexChanged = (index, text) =>
+            lstFiles.OnSelectedIndexChanged = (index, values) =>
             {
                 if (index < 0 || index >= visibleItems.Count)
                     return;
@@ -508,6 +531,26 @@ namespace HolmiumOS.GUI.Apps
             }
 
             string sourcePath = FileSystemManager.ResolvePath(copiedItemPath);
+            if (!PermissionManager.CanRead(sourcePath))
+            {
+                string readAction = PermissionManager.RequiresUserManagement(sourcePath)
+                    ? PolkitActions.ManageUsers
+                    : PolkitActions.ReadProtectedFiles;
+                Polkit.RequestAuthorization(
+                    readAction,
+                    "Kopyalanan korumali ogeyi okumak icin.",
+                    granted =>
+                    {
+                        if (!AppManager.apps.Contains(this))
+                            return;
+                        if (granted)
+                            PasteCopiedItem();
+                        else
+                            SetStatus("Korumali kaynaga erisim reddedildi.");
+                    });
+                return;
+            }
+
             bool sourceExists = copiedItemIsDirectory
                 ? FileSystemManager.DirectoryExists(sourcePath)
                 : FileSystemManager.FileExists(sourcePath);
@@ -520,6 +563,8 @@ namespace HolmiumOS.GUI.Apps
 
             string copyName = GetCopyName(sourcePath, copiedItemIsDirectory);
             string destinationPath = CombinePath(currentPath, copyName);
+            if (RequestProtectedWrite(currentPath, "Bu konuma oge kopyalamak icin.", PasteCopiedItem))
+                return;
             bool pausedFileSystemRefresh = false;
 
             try
@@ -600,6 +645,26 @@ namespace HolmiumOS.GUI.Apps
         {
             string resolved = FileSystemManager.ResolvePath(entry.Path);
 
+            if (!PermissionManager.CanRead(resolved))
+            {
+                string readAction = PermissionManager.RequiresUserManagement(resolved)
+                    ? PolkitActions.ManageUsers
+                    : PolkitActions.ReadProtectedFiles;
+                Polkit.RequestAuthorization(
+                    readAction,
+                    "Dosya yoneticisinde korumali bir ogeyi acmak icin.",
+                    granted =>
+                    {
+                        if (!AppManager.apps.Contains(this))
+                            return;
+                        if (granted)
+                            OpenItem(entry);
+                        else
+                            SetStatus("Korumali ogeye erisim reddedildi.");
+                    });
+                return;
+            }
+
             if (entry.IsDirectory)
             {
                 LoadDirectory(resolved);
@@ -625,6 +690,9 @@ namespace HolmiumOS.GUI.Apps
 
         private void CreateNewFolder()
         {
+            if (RequestProtectedWrite(currentPath, "Bu konumda klasor olusturmak icin.", CreateNewFolder))
+                return;
+
             try
             {
                 if (!PermissionManager.CanWrite(currentPath))
@@ -684,6 +752,9 @@ namespace HolmiumOS.GUI.Apps
 
         private void CreateNewFile()
         {
+            if (RequestProtectedWrite(currentPath, "Bu konumda dosya olusturmak icin.", CreateNewFile))
+                return;
+
             try
             {
                 if (!PermissionManager.CanWrite(currentPath))
@@ -752,6 +823,8 @@ namespace HolmiumOS.GUI.Apps
 
             ItemEntry target = visibleItems[selectedIndex];
             string targetPath = FileSystemManager.ResolvePath(target.Path);
+            if (RequestProtectedWrite(targetPath, "Bu ogeyi yeniden adlandirmak icin.", RenameSelectedItem))
+                return;
             string targetName = ExtractName(targetPath);
 
             AppManager.Run(new MessageBox(
@@ -800,6 +873,8 @@ namespace HolmiumOS.GUI.Apps
 
             ItemEntry target = visibleItems[selectedIndex];
             string targetPath = FileSystemManager.ResolvePath(target.Path);
+            if (RequestProtectedWrite(targetPath, "Bu ogeyi silmek icin.", DeleteSelectedItem))
+                return;
             string targetName = ExtractName(targetPath);
 
             AppManager.Run(new MessageBox(
@@ -841,6 +916,34 @@ namespace HolmiumOS.GUI.Apps
         {
             string trimmed = string.IsNullOrEmpty(baseDir) ? "/" : baseDir.TrimEnd('/');
             return string.IsNullOrEmpty(trimmed) ? "/" + name : trimmed + "/" + name;
+        }
+
+        private bool RequestProtectedWrite(string path, string reason, Action retry)
+        {
+            if (PermissionManager.CanWrite(path))
+                return false;
+
+            SetStatus("Yetki isteniyor...");
+            string action = PermissionManager.RequiresUserManagement(path)
+                ? PolkitActions.ManageUsers
+                : PolkitActions.ModifyProtectedFiles;
+            Polkit.RequestAuthorization(
+                action,
+                reason,
+                granted =>
+                {
+                    if (!AppManager.apps.Contains(this))
+                        return;
+
+                    if (granted)
+                        retry();
+                    else
+                    {
+                        SetStatus("Yetki verilmedi.");
+                        ShowAlert("Erisim Reddedildi", "Bu islem icin gerekli yetki verilmedi.");
+                    }
+                });
+            return true;
         }
 
         private string SanitizeEntryName(string? raw)

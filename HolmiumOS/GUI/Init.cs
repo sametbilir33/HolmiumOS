@@ -120,6 +120,7 @@ namespace HolmiumOS.GUI
                 UserManager.Login("root", "root");
             }
 
+            PolkitAgent.Initialize();
             _lastLoggedIn = UserManager.IsLoggedIn;
             DateTime startNow = DateTime.Now;
             _lastSecond = startNow.Second;

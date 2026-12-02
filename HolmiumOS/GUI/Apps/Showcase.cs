@@ -13,7 +13,7 @@ namespace HolmiumOS.GUI.Apps
         private RadioButton? _modeFastRadio;
         private RadioButton? _modeBalancedRadio;
         private ComboBox? _themeCombo;
-        private ListBox? _itemsList;
+        private ListView? _itemsList;
         private ProgressBar? _progressBar;
         private NumericUpDown? _stepNumeric;
         private GroupBox? _panelGroup;
@@ -171,7 +171,7 @@ namespace HolmiumOS.GUI.Apps
                 string val = (_nameInput?.Text ?? "").Trim();
                 if (!string.IsNullOrEmpty(val) && _itemsList != null)
                 {
-                    _itemsList.AddItem(val);
+                    _itemsList.AddRow(val, "Yeni");
                     UpdateStatus($"Eklendi: {val}");
                     BumpProgress(_stepNumeric?.Value ?? 10);
                     Init.MarkSceneDirty();
@@ -204,13 +204,15 @@ namespace HolmiumOS.GUI.Apps
         // ---------------- Sekme 2: Veri ----------------
         private void BuildDataTab(TabPage page)
         {
-            _itemsList = new ListBox(12, 12, 204, 114);
-            _itemsList.AddItem("Cosmos Gen 3 Canvas");
-            _itemsList.AddItem("AA Rounded Cache");
-            _itemsList.AddItem("Window Manager");
+            _itemsList = new ListView(12, 12, 204, 114);
+            _itemsList.Columns.Add("Kontrol");
+            _itemsList.Columns.Add("Durum");
+            _itemsList.AddRow("Cosmos Gen 3 Canvas", "Hazir");
+            _itemsList.AddRow("AA Rounded Cache", "Hazir");
+            _itemsList.AddRow("Window Manager", "Hazir");
             _itemsList.SelectIndex(0);
-            _itemsList.ToolTipText = "Öğeler (Girdi sekmesinden eklenir)";
-            _itemsList.OnSelectedIndexChanged += (idx, item) => UpdateStatus($"Secili: {item}");
+            _itemsList.ToolTipText = "Sutunlu oge listesi (Girdi sekmesinden eklenir)";
+            _itemsList.OnSelectedIndexChanged += (idx, values) => UpdateStatus($"Secili: {values[0]}");
             page.AddControl(_itemsList);
 
             var tree = new TreeView(226, 12, 214, 114);
@@ -222,6 +224,24 @@ namespace HolmiumOS.GUI.Apps
             tree.OnSelectedIndexChanged = (index, node) => UpdateStatus($"Agac: {node.Text}");
             page.AddControl(tree);
 
+            var splitter = new Splitter(218, 12, 8, 114);
+            splitter.ToolTipText = "Panellerin genisligini surukleyerek ayarla";
+            splitter.OnMoved = delta =>
+            {
+                int appliedDelta = Math.Clamp(delta, 120 - _itemsList.Width, tree.Width - 120);
+                int unappliedDelta = delta - appliedDelta;
+                splitter.X -= unappliedDelta;
+                splitter.BaseX -= unappliedDelta;
+                _itemsList.Width += appliedDelta;
+                _itemsList.BaseWidth += appliedDelta;
+                tree.X += appliedDelta;
+                tree.BaseX += appliedDelta;
+                tree.Width -= appliedDelta;
+                tree.BaseWidth -= appliedDelta;
+                Init.MarkSceneDirty();
+            };
+            page.AddControl(splitter);
+
             var grid = new DataGrid(12, 138, 428, 118);
             grid.Columns.Add("Kontrol");
             grid.Columns.Add("Durum");
@@ -232,6 +252,15 @@ namespace HolmiumOS.GUI.Apps
             grid.ToolTipText = "Kontrollerin durum tablosu";
             grid.OnSelectedRowChanged = row => UpdateStatus($"Tablo satiri: {row + 1}");
             page.AddControl(grid);
+
+            var webLink = new LinkLabel("HolmiumOS web", 12, 260);
+            webLink.ToolTipText = "Web adresini acmak icin tarayici uygulamasi gerekir";
+            webLink.ClickAction = () =>
+            {
+                UpdateStatus("Tarayici uygulamasi henuz hazir degil");
+                Init.MarkSceneDirty();
+            };
+            page.AddControl(webLink);
         }
 
         // ---------------- Sekme 3: Görünüm ----------------
