@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.IO;
 using Cosmos.Kernel.System.Graphics;
 
 namespace HolmiumOS.GUI
@@ -29,21 +26,15 @@ namespace HolmiumOS.GUI
             int height = (int)png.Height;
             int[]? rawData = png.RawData;
 
-            if (width <= 0 || width > 1024 || height <= 0 || height > 1024 ||
-                rawData == null || rawData.Length < width * height)
-            {
+            if (width <= 0 || width > 1024 || height <= 0 || height > 1024 || rawData == null || rawData.Length < width * height)
                 throw new InvalidDataException("Invalid or unsupported PNG icon: " + path);
-            }
 
             var pixels = new Color[width * height];
+
             for (int i = 0; i < pixels.Length; i++)
             {
                 int argb = rawData[i];
-                pixels[i] = Color.FromArgb(
-                    (argb >> 24) & 0xFF,
-                    (argb >> 16) & 0xFF,
-                    (argb >> 8) & 0xFF,
-                    argb & 0xFF);
+                pixels[i] = Color.FromArgb((argb >> 24) & 0xFF, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
             }
 
             return new BitmapIcon(width, height, pixels);
@@ -51,13 +42,11 @@ namespace HolmiumOS.GUI
 
         internal BitmapIcon CropRegion(int x, int y, int width, int height)
         {
-            if (x < 0 || y < 0 || width <= 0 || height <= 0 ||
-                width > Width || height > Height || x > Width - width || y > Height - height)
-            {
+            if (x < 0 || y < 0 || width <= 0 || height <= 0 || width > Width || height > Height || x > Width - width || y > Height - height)
                 throw new ArgumentOutOfRangeException(nameof(x), "Icon region is outside the atlas.");
-            }
 
             var pixels = new Color[width * height];
+
             for (int row = 0; row < height; row++)
                 Array.Copy(_pixels, (y + row) * Width + x, pixels, row * width, width);
 
@@ -76,11 +65,13 @@ namespace HolmiumOS.GUI
 
                 for (int py = 0; py < size; py++)
                 {
-                    float sourceY = ((py + 0.5f) * Height / size) - 0.5f;
+                    int sourceY = py * Height / size;
+                    int sourceRow = sourceY * Width;
+
                     for (int px = 0; px < size; px++)
                     {
-                        float sourceX = ((px + 0.5f) * Width / size) - 0.5f;
-                        scaled.DrawPoint(SampleBilinear(sourceX, sourceY), px, py);
+                        int sourceX = px * Width / size;
+                        scaled.DrawPoint(_pixels[sourceRow + sourceX], px, py);
                     }
                 }
 
@@ -88,52 +79,6 @@ namespace HolmiumOS.GUI
             }
 
             canvas.DrawCanvas(scaled, x, y);
-        }
-
-        private Color SampleBilinear(float x, float y)
-        {
-            x = Math.Clamp(x, 0f, Width - 1f);
-            y = Math.Clamp(y, 0f, Height - 1f);
-            int x0 = (int)x;
-            int y0 = (int)y;
-            int x1 = Math.Min(x0 + 1, Width - 1);
-            int y1 = Math.Min(y0 + 1, Height - 1);
-            float tx = x - x0;
-            float ty = y - y0;
-
-            float alpha = 0f;
-            float red = 0f;
-            float green = 0f;
-            float blue = 0f;
-
-            Accumulate(_pixels[y0 * Width + x0], (1f - tx) * (1f - ty), ref alpha, ref red, ref green, ref blue);
-            Accumulate(_pixels[y0 * Width + x1], tx * (1f - ty), ref alpha, ref red, ref green, ref blue);
-            Accumulate(_pixels[y1 * Width + x0], (1f - tx) * ty, ref alpha, ref red, ref green, ref blue);
-            Accumulate(_pixels[y1 * Width + x1], tx * ty, ref alpha, ref red, ref green, ref blue);
-
-            if (alpha <= 0f)
-                return Color.Transparent;
-
-            return Color.FromArgb(
-                Math.Clamp((int)Math.Round(alpha * 255f), 0, 255),
-                Math.Clamp((int)Math.Round(red / alpha), 0, 255),
-                Math.Clamp((int)Math.Round(green / alpha), 0, 255),
-                Math.Clamp((int)Math.Round(blue / alpha), 0, 255));
-        }
-
-        private static void Accumulate(
-            Color color,
-            float weight,
-            ref float alpha,
-            ref float red,
-            ref float green,
-            ref float blue)
-        {
-            float weightedAlpha = color.A / 255f * weight;
-            alpha += weightedAlpha;
-            red += color.R * weightedAlpha;
-            green += color.G * weightedAlpha;
-            blue += color.B * weightedAlpha;
         }
     }
 
@@ -215,8 +160,10 @@ namespace HolmiumOS.GUI
                     throw new KeyNotFoundException("No icon atlas entry exists for " + key + ".");
 
                 _atlas ??= BitmapIcon.Load(IconAtlasPath);
+
                 int x = (index % AtlasColumns) * AtlasIconSize;
                 int y = (index / AtlasColumns) * AtlasIconSize;
+
                 icon = _atlas.CropRegion(x, y, AtlasIconSize, AtlasIconSize);
                 Icons.Add(key, icon);
             }
@@ -228,10 +175,12 @@ namespace HolmiumOS.GUI
         {
             if (isDisk)
                 return GetIcon("disk");
+
             if (isDirectory)
                 return GetIcon("folder");
 
             string extension = Path.GetExtension(path ?? "").ToLowerInvariant();
+
             return extension switch
             {
                 ".bmp" or ".gif" or ".jpeg" or ".jpg" or ".png" => GetIcon("imagefile"),
