@@ -3,7 +3,7 @@ using Cosmos.Kernel.System;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
-using HolmiumOS.Shell;
+using HolmiumOS.System;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI
@@ -102,7 +102,7 @@ namespace HolmiumOS.GUI
             }
         }
 
-        private static readonly MenuItem[] Items =
+        private static readonly MenuItem[] BaseItems =
         {
             new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>(90, 70)),
             new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>(70, 70)),
@@ -118,8 +118,30 @@ namespace HolmiumOS.GUI
             new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
             new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
             new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70)),
-            new MenuItem("Holmium IDE", "Araçlar", () => AppManager.Run<Apps.HolmiumIDE>(20, 15))
         };
+
+        private static readonly MenuItem[] LiveItems = CreateLiveItems();
+        private static MenuItem[] Items => Init.IsLiveMode ? LiveItems : BaseItems;
+
+        private static MenuItem[] CreateLiveItems()
+        {
+            var items = new MenuItem[BaseItems.Length + 1];
+            Array.Copy(BaseItems, items, BaseItems.Length);
+            items[BaseItems.Length] = new MenuItem("Kurulum", "Sistem", LaunchInstaller);
+            return items;
+        }
+
+        private static void LaunchInstaller()
+        {
+            if (!Init.IsLiveMode)
+                return;
+
+            for (int i = 0; i < AppManager.apps.Count; i++)
+                if (AppManager.apps[i] is Apps.Installer)
+                    return;
+
+            AppManager.Run<Apps.Installer>(60, 60);
+        }
 
         private static void LaunchFileManager()
         {

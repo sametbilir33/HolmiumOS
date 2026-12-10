@@ -84,7 +84,7 @@ namespace HolmiumOS.GUI
 
     public static class AppIconLibrary
     {
-        private const string IconAtlasPath = "/cdrom/Resources/Icons/icon-atlas.png";
+        private static string IconAtlasPath => Init.ResourcePath("Resources/Icons/icon-atlas.png");
         private const int AtlasIconSize = 48;
         private const int AtlasColumns = 6;
 
@@ -107,9 +107,8 @@ namespace HolmiumOS.GUI
             ["CalendarApp"] = "calendar",
             ["Spreadsheet"] = "spreadsheet",
             ["NumberGuess"] = "numberguess",
-            ["PolkitAgent"] = "application",
-            ["HolmiumIDE"] = "application",
-            ["HolmiumProjectApp"] = "application"
+            ["Installer"] = "application",
+            ["PolkitAgent"] = "application"
         };
 
         private static readonly Dictionary<string, int> IconIndices = new Dictionary<string, int>

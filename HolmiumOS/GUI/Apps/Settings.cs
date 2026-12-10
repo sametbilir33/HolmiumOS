@@ -16,10 +16,10 @@ namespace HolmiumOS.GUI.Apps
 
         private readonly (string Title, string Path)[] _wallpapers =
         {
-            ("Varsayilan", "/cdrom/Resources/Wallpaper.png"),
-            ("Cosmos", "/cdrom/Resources/WallpaperCosmos.png"),
-            ("Holmium", "/cdrom/Resources/WallpaperHolmium.png"),
-            ("Gunbatimi", "/cdrom/Resources/WallpaperSunset.png")
+            ("Varsayilan", Init.ResourcePath("Resources/Wallpaper.png")),
+            ("Cosmos", Init.ResourcePath("Resources/WallpaperCosmos.png")),
+            ("Holmium", Init.ResourcePath("Resources/WallpaperHolmium.png")),
+            ("Gunbatimi", Init.ResourcePath("Resources/WallpaperSunset.png"))
         };
 
         public Settings() : base("Ayarlar")

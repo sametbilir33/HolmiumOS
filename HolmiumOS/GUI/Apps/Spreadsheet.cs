@@ -152,7 +152,7 @@ namespace HolmiumOS.GUI.Apps
 
         private string ResolveCellReferences(string expr, int depth)
         {
-            var sb = new System.Text.StringBuilder();
+            var sb = new global::System.Text.StringBuilder();
             int i = 0;
             while (i < expr.Length)
             {

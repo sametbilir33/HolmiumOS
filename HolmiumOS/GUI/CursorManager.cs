@@ -37,16 +37,16 @@ namespace HolmiumOS.GUI
 
         public static void Initialize()
         {
-            defaultCursor = LoadPng("/cdrom/Resources/Cursor.png");
-            moveCursor = LoadPng("/cdrom/Resources/CursorMove.png");
-            resizeNCursor = LoadPng("/cdrom/Resources/CursorResizeN.png");
-            resizeSCursor = LoadPng("/cdrom/Resources/CursorResizeS.png");
-            resizeWCursor = LoadPng("/cdrom/Resources/CursorResizeW.png");
-            resizeECursor = LoadPng("/cdrom/Resources/CursorResizeE.png");
-            resizeNWCursor = LoadPng("/cdrom/Resources/CursorResizeNW.png");
-            resizeNECursor = LoadPng("/cdrom/Resources/CursorResizeNE.png");
-            resizeSWCursor = LoadPng("/cdrom/Resources/CursorResizeSW.png");
-            resizeSECursor = LoadPng("/cdrom/Resources/CursorResizeSE.png");
+            defaultCursor = LoadPng(Init.ResourcePath("Resources/Cursor.png"));
+            moveCursor = LoadPng(Init.ResourcePath("Resources/CursorMove.png"));
+            resizeNCursor = LoadPng(Init.ResourcePath("Resources/CursorResizeN.png"));
+            resizeSCursor = LoadPng(Init.ResourcePath("Resources/CursorResizeS.png"));
+            resizeWCursor = LoadPng(Init.ResourcePath("Resources/CursorResizeW.png"));
+            resizeECursor = LoadPng(Init.ResourcePath("Resources/CursorResizeE.png"));
+            resizeNWCursor = LoadPng(Init.ResourcePath("Resources/CursorResizeNW.png"));
+            resizeNECursor = LoadPng(Init.ResourcePath("Resources/CursorResizeNE.png"));
+            resizeSWCursor = LoadPng(Init.ResourcePath("Resources/CursorResizeSW.png"));
+            resizeSECursor = LoadPng(Init.ResourcePath("Resources/CursorResizeSE.png"));
             Current = CursorType.Default;
         }
 

@@ -1,7 +1,7 @@
 ﻿using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Storage;
 using HolmiumOS.GUI.Controls;
+using HolmiumOS.Storage;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -55,7 +55,7 @@ namespace HolmiumOS.GUI.Apps
                 BackColor = Color.Transparent,
                 CornerRadius = 6
             };
-            cosmosPicture.LoadFromFile("/cdrom/Resources/Cosmos.png");
+            cosmosPicture.LoadFromFile(Init.ResourcePath("Resources/Cosmos.png"));
 			page.AddControl(cosmosPicture);
 
 			y += 132;
@@ -142,17 +142,14 @@ namespace HolmiumOS.GUI.Apps
 
 			try
 			{
-				AddLine(page, ref y, "Aygit sayisi", StorageManager.DeviceCount.ToString());
-				AddLine(page, ref y, "Bolum sayisi", StorageManager.Partitions.Count.ToString());
+				AddLine(page, ref y, "Aygit sayisi", DiskManager.Disks.Count.ToString());
+				AddLine(page, ref y, "Bolum sayisi", PartitionManager.Partitions.Count.ToString());
 
-				for (int i = 0; i < StorageManager.Devices.Count; i++)
+				for (int i = 0; i < DiskManager.Disks.Count; i++)
 				{
-					var device = StorageManager.Devices[i];
-					if (device == null)
-						continue;
-
-					string name = string.IsNullOrWhiteSpace(device.Name) ? "Device " + i : device.Name;
-					ulong totalBytes = (ulong)device.BlockCount * device.BlockSize;
+					var device = DiskManager.Disks[i];
+					string name = device.Name;
+					ulong totalBytes = device.SizeBytes;
 
 					AddLine(page, ref y, name, FormatBytes(totalBytes));
 					AddLine(page, ref y, "Blok bilgisi", device.BlockCount + " x " + device.BlockSize + " B");

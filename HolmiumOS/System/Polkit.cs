@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using HolmiumOS.Shell;
 
-namespace Holmium
+namespace HolmiumOS.System
 {
     public static class PolkitActions
     {

@@ -4,7 +4,7 @@ using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
 using HolmiumOS.GUI.Controls;
-using HolmiumOS.Shell;
+using HolmiumOS.System;
 
 namespace HolmiumOS.GUI
 {

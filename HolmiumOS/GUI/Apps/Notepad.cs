@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
-using HolmiumOS.Shell;
+using HolmiumOS.System;
 
 namespace HolmiumOS.GUI.Apps
 {

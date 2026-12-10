@@ -1,7 +1,6 @@
 ﻿using HolmiumOS.Crypto;
-using Holmium;
 
-namespace HolmiumOS.Shell
+namespace HolmiumOS.System
 {
     public static class UserManager
     {

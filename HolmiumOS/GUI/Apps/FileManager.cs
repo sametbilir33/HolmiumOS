@@ -2,10 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Cosmos.Kernel.System.Input;
-using Holmium;
 using HolmiumOS.GUI;
 using HolmiumOS.GUI.Controls;
-using HolmiumOS.Shell;
+using HolmiumOS.System;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -842,13 +841,13 @@ namespace HolmiumOS.GUI.Apps
 
                     try
                     {
-                        string parentDir = System.IO.Path.GetDirectoryName(targetPath) ?? currentPath;
+                        string parentDir = global::System.IO.Path.GetDirectoryName(targetPath) ?? currentPath;
                         string newPath = CombinePath(parentDir, cleanName);
 
                         if (target.IsDirectory)
-                            System.IO.Directory.Move(targetPath, newPath);
+                            global::System.IO.Directory.Move(targetPath, newPath);
                         else
-                            System.IO.File.Move(targetPath, newPath);
+                            global::System.IO.File.Move(targetPath, newPath);
 
                         DesktopManager.RefreshIcons();
                         LoadDirectory(currentPath);

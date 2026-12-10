@@ -1,10 +1,10 @@
-﻿namespace HolmiumOS.Shell
+﻿namespace HolmiumOS.System
 {
     public static class PermissionManager
     {
         public static bool IsElevated =>
-            Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles) ||
-            Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+            Polkit.IsAuthorized(PolkitActions.ModifyProtectedFiles) ||
+            Polkit.IsAuthorized(PolkitActions.ManageUsers);
         public static bool IsRoot => UserManager.IsRoot;
 
         private static string RootPath => UserManager.StorageRoot.TrimEnd('/');
@@ -55,10 +55,10 @@
             path = Normalize(path);
             if (IsRoot) return true;
             if (IsUserDatabase(path))
-                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+                return Polkit.IsAuthorized(PolkitActions.ManageUsers);
             if (IsSystem(path) || IsOtherHome(path))
-                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ReadProtectedFiles) ||
-                       Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles);
+                return Polkit.IsAuthorized(PolkitActions.ReadProtectedFiles) ||
+                       Polkit.IsAuthorized(PolkitActions.ModifyProtectedFiles);
             return true;
         }
 
@@ -67,9 +67,9 @@
             path = Normalize(path);
             if (IsRoot) return true;
             if (IsUserDatabase(path))
-                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+                return Polkit.IsAuthorized(PolkitActions.ManageUsers);
             if (IsSystem(path) || IsEtc(path) || IsOtherHome(path))
-                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles);
+                return Polkit.IsAuthorized(PolkitActions.ModifyProtectedFiles);
             return IsOwnHome(path);
         }
 
@@ -81,10 +81,10 @@
             path = Normalize(path);
             if (IsRoot) return true;
             if (IsUserDatabase(path))
-                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ManageUsers);
+                return Polkit.IsAuthorized(PolkitActions.ManageUsers);
             if (IsSystem(path) || IsOtherHome(path))
-                return Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ReadProtectedFiles) ||
-                       Holmium.Polkit.IsAuthorized(Holmium.PolkitActions.ModifyProtectedFiles);
+                return Polkit.IsAuthorized(PolkitActions.ReadProtectedFiles) ||
+                       Polkit.IsAuthorized(PolkitActions.ModifyProtectedFiles);
             return true;
         }
     }

@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Holmium;
 using HolmiumOS.GUI.Controls;
-using HolmiumOS.Shell;
+using HolmiumOS.System;
 
 namespace HolmiumOS.GUI.Apps
 {

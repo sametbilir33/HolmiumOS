@@ -3,7 +3,7 @@ using HolmiumOS.GUI.Controls;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
-using HolmiumOS.Shell;
+using HolmiumOS.System;
 
 namespace HolmiumOS.GUI
 {
@@ -68,9 +68,16 @@ namespace HolmiumOS.GUI
             MarkDirtyRect(newRect);
         }
 
-        public static string CurrentWallpaperPath { get; private set; } = "/cdrom/Resources/Wallpaper.png";
+        public static bool IsLiveMode { get; private set; }
+        public static string CurrentWallpaperPath { get; private set; } = string.Empty;
 
-        public static void SetDesktopBackground(System.Drawing.Color color)
+        public static string ResourcePath(string path)
+        {
+            string relativePath = (path ?? string.Empty).TrimStart('/', '\\').Replace('\\', '/');
+            return (IsLiveMode ? "/bootmedia/" : "/mnt/") + relativePath;
+        }
+
+        public static void SetDesktopBackground(global::System.Drawing.Color color)
         {
             _desktopBackground = color;
             _useCustomDesktopBackground = true;
@@ -98,6 +105,8 @@ namespace HolmiumOS.GUI
 
         public static void Start(bool isLiveMode)
         {
+            IsLiveMode = isLiveMode;
+            CurrentWallpaperPath = ResourcePath("Resources/Wallpaper.png");
             isGuiLoopRunning = true;
             _sceneDirty = true;
 
@@ -273,7 +282,7 @@ namespace HolmiumOS.GUI
 
         private static Png? LoadWallpaper()
         {
-            const string path = "/cdrom/Resources/Wallpaper.png";
+            string path = ResourcePath("Resources/Wallpaper.png");
 
             if (!File.Exists(path))
                 return null;

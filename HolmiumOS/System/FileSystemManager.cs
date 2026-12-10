@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace HolmiumOS.Shell
+namespace HolmiumOS.System
 {
     public static class FileSystemManager
     {
