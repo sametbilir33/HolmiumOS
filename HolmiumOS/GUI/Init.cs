@@ -12,6 +12,9 @@ namespace HolmiumOS.GUI
         public static Canvas canvas = null!;
 
         private static Png? wallpaper;
+        private static Canvas? _scaledWallpaperCache;
+        private static int _scaledWallpaperWidth;
+        private static int _scaledWallpaperHeight;
         private static bool _useCustomDesktopBackground;
         private static Color _desktopBackground = Color.FromArgb(20, 20, 24);
         private static Canvas? _sceneCache;
@@ -97,6 +100,7 @@ namespace HolmiumOS.GUI
             );
 
             wallpaper = new Png(stream);
+            _scaledWallpaperCache = null;
             CurrentWallpaperPath = path;
             _useCustomDesktopBackground = false;
             MarkSceneDirty();
@@ -151,6 +155,14 @@ namespace HolmiumOS.GUI
                     AppManager.Run<Login>(60, 60);
                     _sceneDirty = true;
                 }
+                else if (UserManager.IsLocked && !LockScreen.IsActive)
+                {
+                    LockScreen.Activate();
+                }
+                else if (!UserManager.IsLocked && LockScreen.IsActive)
+                {
+                    LockScreen.Deactivate();
+                }
 
                 int mx = (int)MouseManager.X;
                 int my = (int)MouseManager.Y;
@@ -201,35 +213,45 @@ namespace HolmiumOS.GUI
                         _sceneDirty = true;
                 }
 
-                bool overWindowContextMenu = WindowManager.ContainsOpenContextMenu(mx, my);
-                if (isLoggedIn && !overWindowContextMenu)
-                    Taskbar.UpdateMouse(canvas);
-
-                if (!Taskbar.MenuOpen && !overWindowContextMenu)
-                    DesktopManager.UpdateMouse(canvas);
-                WindowManager.UpdateMouse(canvas);
-                if (WindowManager.activeWindow != null && WindowManager.activeWindow.Dragging)
-                    CursorManager.Set(CursorType.Move);
-                else if (WindowManager.activeWindow != null &&
-                         WindowManager.activeWindow.Resizing &&
-                         !WindowManager.activeWindow.HasOpenPickerPopup)
-                    WindowManager.activeWindow.ApplyResizeCursor();
+                if (UserManager.IsLocked)
+                {
+                    LockScreen.UpdateMouse(canvas);
+                    LockScreen.HandleKeyboard();
+                    LockScreen.UpdateAnimation();
+                    CursorManager.Set(CursorType.Default);
+                }
                 else
                 {
-                    CursorType hoverCursor = CursorType.Default;
-                    Window? pointerWindow = WindowManager.GetWindowAtPointer(mx, my);
-                    if (pointerWindow != null)
+                    bool overWindowContextMenu = WindowManager.ContainsOpenContextMenu(mx, my);
+                    if (isLoggedIn && !overWindowContextMenu)
+                        Taskbar.UpdateMouse(canvas);
+
+                    if (!Taskbar.MenuOpen && !overWindowContextMenu)
+                        DesktopManager.UpdateMouse(canvas);
+                    WindowManager.UpdateMouse(canvas);
+                    if (WindowManager.activeWindow != null && WindowManager.activeWindow.Dragging)
+                        CursorManager.Set(CursorType.Move);
+                    else if (WindowManager.activeWindow != null &&
+                             WindowManager.activeWindow.Resizing &&
+                             !WindowManager.activeWindow.HasOpenPickerPopup)
+                        WindowManager.activeWindow.ApplyResizeCursor();
+                    else
                     {
-                        hoverCursor = pointerWindow.GetHoverCursor(mx, my);
+                        CursorType hoverCursor = CursorType.Default;
+                        Window? pointerWindow = WindowManager.GetWindowAtPointer(mx, my);
+                        if (pointerWindow != null)
+                        {
+                            hoverCursor = pointerWindow.GetHoverCursor(mx, my);
+                        }
+                        CursorManager.Set(hoverCursor);
                     }
-                    CursorManager.Set(hoverCursor);
+                    if (!WindowManager.ContainsOpenContextMenu(mx, my))
+                        NotificationManager.UpdateMouse(canvas);
+                    WindowManager.HandleKeyboard();
+                    NotificationManager.Update();
+                    TaskbarMenu.UpdateScrollAndMouse();
+                    TaskbarMenu.UpdateAnimation();
                 }
-                if (!WindowManager.ContainsOpenContextMenu(mx, my))
-                    NotificationManager.UpdateMouse(canvas);
-                WindowManager.HandleKeyboard();
-                NotificationManager.Update();
-                TaskbarMenu.UpdateScrollAndMouse();
-                TaskbarMenu.UpdateAnimation();
 
                 long renderStart = Environment.TickCount64;
                 DirtyRectManager.BeginFrame((int)canvas.Width, (int)canvas.Height);
@@ -263,21 +285,115 @@ namespace HolmiumOS.GUI
 
         private static void RenderScene(Canvas target, bool isLoggedIn)
         {
-            if (!_useCustomDesktopBackground && wallpaper is not null)
-                target.DrawImage(wallpaper, 0, 0);
-            else
-                target.Clear(_desktopBackground);
+            if (UserManager.IsLocked)
+            {
+                if (LockScreen.NeedsSceneUnderneath)
+                {
+                    DrawDesktopBackground(target);
+                    DesktopManager.Draw(target);
+                    WindowManager.Draw(target);
+                    if (isLoggedIn)
+                        Taskbar.Draw(target);
+                }
+
+                LockScreen.Draw(target);
+                CursorManager.Draw(target);
+                return;
+            }
+
+            DrawDesktopBackground(target);
 
             DesktopManager.Draw(target);
             WindowManager.Draw(target);
 
-            if (isLoggedIn)
+            if (isLoggedIn && !UserManager.IsLocked)
                 Taskbar.Draw(target);
 
             NotificationManager.Draw(target);
             ToolTip.DrawOverlay(target);
             WindowManager.DrawContextMenuOverlay(target);
             CursorManager.Draw(target);
+        }
+
+        internal static void DrawDesktopBackground(Canvas target)
+        {
+            if (target == null)
+                return;
+
+            if (_useCustomDesktopBackground || wallpaper is null)
+            {
+                target.Clear(_desktopBackground);
+                return;
+            }
+
+            int screenW = (int)target.Mode.Width;
+            int screenH = (int)target.Mode.Height;
+            EnsureScaledWallpaper(screenW, screenH);
+
+            if (_scaledWallpaperCache != null)
+                target.DrawCanvas(_scaledWallpaperCache, 0, 0);
+            else
+                target.DrawImage(wallpaper, 0, 0);
+        }
+
+        private static void EnsureScaledWallpaper(int screenW, int screenH)
+        {
+            if (wallpaper == null || screenW <= 0 || screenH <= 0)
+                return;
+
+            if (_scaledWallpaperCache != null &&
+                _scaledWallpaperWidth == screenW &&
+                _scaledWallpaperHeight == screenH)
+                return;
+
+            _scaledWallpaperCache = new Canvas(screenW, screenH);
+            _scaledWallpaperWidth = screenW;
+            _scaledWallpaperHeight = screenH;
+
+            int srcW = (int)wallpaper.Width;
+            int srcH = (int)wallpaper.Height;
+            if (srcW <= 0 || srcH <= 0)
+            {
+                _scaledWallpaperCache.Clear(_desktopBackground);
+                return;
+            }
+
+            if (srcW == screenW && srcH == screenH)
+            {
+                _scaledWallpaperCache.DrawImage(wallpaper, 0, 0);
+                return;
+            }
+
+            int[]? raw = wallpaper.RawData;
+            if (raw == null || raw.Length < srcW * srcH)
+            {
+                _scaledWallpaperCache.Clear(_desktopBackground);
+                _scaledWallpaperCache.DrawImage(wallpaper, 0, 0);
+                return;
+            }
+
+            // Cover (aspect-fill) scaling so wallpaper fills any screen size without distortion
+            float scale = Math.Max((float)screenW / srcW, (float)screenH / srcH);
+            int scaledW = Math.Max(1, (int)Math.Round(srcW * scale));
+            int scaledH = Math.Max(1, (int)Math.Round(srcH * scale));
+            int offsetX = (scaledW - screenW) / 2;
+            int offsetY = (scaledH - screenH) / 2;
+
+            for (int py = 0; py < screenH; py++)
+            {
+                int sy = Math.Clamp((int)((long)(py + offsetY) * srcH / scaledH), 0, srcH - 1);
+                int rowOffset = sy * srcW;
+
+                for (int px = 0; px < screenW; px++)
+                {
+                    int sx = Math.Clamp((int)((long)(px + offsetX) * srcW / scaledW), 0, srcW - 1);
+                    int argb = raw[rowOffset + sx];
+                    _scaledWallpaperCache.DrawPoint(
+                        Color.FromArgb(255, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF),
+                        px,
+                        py);
+                }
+            }
         }
 
         private static Png? LoadWallpaper()

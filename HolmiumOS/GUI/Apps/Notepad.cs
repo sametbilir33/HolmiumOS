@@ -248,6 +248,27 @@ namespace HolmiumOS.GUI.Apps
             try
             {
                 string resolvedPath = FileSystemManager.ResolvePath(path);
+                if (!PermissionManager.CanRead(resolvedPath))
+                {
+                    SetStatus("Yetki isteniyor...");
+                    Polkit.RequestAuthorization(
+                        PermissionManager.GetRequiredReadAction(resolvedPath),
+                        "Korumali bir dosyayi Not Defteri'nde acmak icin.",
+                        granted =>
+                        {
+                            if (!AppManager.apps.Contains(this))
+                                return;
+                            if (granted)
+                                OnOpenConfirm(resolvedPath);
+                            else
+                            {
+                                SetStatus("Erisim reddedildi.");
+                                Init.MarkSceneDirty();
+                            }
+                        });
+                    return;
+                }
+
                 if (!FileSystemManager.FileExists(resolvedPath))
                 {
                     SetStatus("Dosya bulunamadi!");
@@ -287,6 +308,27 @@ namespace HolmiumOS.GUI.Apps
             try
             {
                 doc.FilePath = NormalizePath(FileSystemManager.ResolvePath(doc.FilePath));
+                if (!PermissionManager.CanWrite(doc.FilePath))
+                {
+                    SetStatus("Yetki isteniyor...");
+                    Polkit.RequestAuthorization(
+                        PermissionManager.GetRequiredWriteAction(doc.FilePath),
+                        "Korumali dosyayi kaydetmek icin.",
+                        granted =>
+                        {
+                            if (!AppManager.apps.Contains(this))
+                                return;
+                            if (granted)
+                                SaveClick();
+                            else
+                            {
+                                SetStatus("Kaydetme yetkisi reddedildi.");
+                                Init.MarkSceneDirty();
+                            }
+                        });
+                    return;
+                }
+
                 string content = doc.Editor.Text ?? "";
                 FileSystemManager.WriteFile(doc.FilePath, content);
                 doc.LastSavedText = content;
@@ -320,7 +362,29 @@ namespace HolmiumOS.GUI.Apps
 
             try
             {
-                doc.FilePath = NormalizePath(FileSystemManager.ResolvePath(path));
+                string resolvedTarget = NormalizePath(FileSystemManager.ResolvePath(path));
+                if (!PermissionManager.CanWrite(resolvedTarget))
+                {
+                    SetStatus("Yetki isteniyor...");
+                    Polkit.RequestAuthorization(
+                        PermissionManager.GetRequiredWriteAction(resolvedTarget),
+                        "Korumali konuma dosya kaydetmek icin.",
+                        granted =>
+                        {
+                            if (!AppManager.apps.Contains(this))
+                                return;
+                            if (granted)
+                                OnSaveAsConfirm(resolvedTarget);
+                            else
+                            {
+                                SetStatus("Kaydetme yetkisi reddedildi.");
+                                Init.MarkSceneDirty();
+                            }
+                        });
+                    return;
+                }
+
+                doc.FilePath = resolvedTarget;
                 string content = doc.Editor.Text ?? "";
                 FileSystemManager.WriteFile(doc.FilePath, content);
                 doc.LastSavedText = content;
@@ -358,6 +422,27 @@ namespace HolmiumOS.GUI.Apps
             try
             {
                 string resolvedPath = NormalizePath(FileSystemManager.ResolvePath(path));
+                if (!PermissionManager.CanRead(resolvedPath))
+                {
+                    SetStatus("Yetki isteniyor...");
+                    Polkit.RequestAuthorization(
+                        PermissionManager.GetRequiredReadAction(resolvedPath),
+                        "Korumali bir dosyayi Not Defteri'nde acmak icin.",
+                        granted =>
+                        {
+                            if (!AppManager.apps.Contains(this))
+                                return;
+                            if (granted)
+                                OpenFileDirectly(resolvedPath);
+                            else
+                            {
+                                SetStatus("Erisim reddedildi.");
+                                Init.MarkSceneDirty();
+                            }
+                        });
+                    return;
+                }
+
                 if (!FileSystemManager.FileExists(resolvedPath))
                 {
                     SetStatus("Dosya bulunamadi: " + path);

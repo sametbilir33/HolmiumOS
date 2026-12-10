@@ -12,8 +12,32 @@ namespace HolmiumOS.GUI
     {
         public static bool MenuOpen => Taskbar.MenuOpen;
 
-        public static object? ToolTipTarget => MenuOpen && hoveredIndex >= 0 && hoveredIndex < Items.Length ? Items[hoveredIndex] : null;
-        public static string? ToolTipText => MenuOpen && hoveredIndex >= 0 && hoveredIndex < Items.Length ? $"Aç: {Items[hoveredIndex].Text}" : null;
+        public static object? ToolTipTarget
+        {
+            get
+            {
+                if (!MenuOpen)
+                    return null;
+                if (hoveredIndex >= 0 && hoveredIndex < Items.Length)
+                    return Items[hoveredIndex];
+
+                int buttonIndex = GetFooterButtonIndex(hoveredIndex);
+                return buttonIndex >= 0 ? FooterToolTipTargets[buttonIndex] : null;
+            }
+        }
+        public static string? ToolTipText
+        {
+            get
+            {
+                if (!MenuOpen)
+                    return null;
+                if (hoveredIndex >= 0 && hoveredIndex < Items.Length)
+                    return $"Aç: {Items[hoveredIndex].Text}";
+
+                int buttonIndex = GetFooterButtonIndex(hoveredIndex);
+                return buttonIndex >= 0 ? FooterButtonNames[buttonIndex] : null;
+            }
+        }
 
         private const int menuWidth = 480;
         private const int menuHeight = 620;
@@ -70,10 +94,18 @@ namespace HolmiumOS.GUI
         private static Canvas? _menuCache;
         private static Canvas? _searchCache;
         private static Canvas? _contentCache;
-        private static Canvas? _powerNormalCache;
-        private static Canvas? _powerHoverCache;
-        private static Canvas? _shutdownNormalCache;
-        private static Canvas? _shutdownHoverCache;
+        private static readonly Canvas?[] _footerNormalCache = new Canvas?[4];
+        private static readonly Canvas?[] _footerHoverCache = new Canvas?[4];
+        private static readonly object[] FooterToolTipTargets =
+        {
+            new object(), new object(), new object(), new object()
+        };
+        private static readonly string[] FooterButtonNames =
+        {
+            "Ekranı kilitle", "Oturumu kapat", "Yeniden başlat", "Kapat"
+        };
+        private static BitmapIcon? _lockIcon;
+        private static BitmapIcon? _logoutIcon;
 
         private static readonly Canvas?[] _tileNormalCache = new Canvas?[15];
         private static readonly Canvas?[] _tileHoverCache = new Canvas?[15];
@@ -157,6 +189,25 @@ namespace HolmiumOS.GUI
 
         private static void Reboot() => Power.Reboot();
         private static void Shutdown() => Power.Shutdown();
+
+        private static void LockSession()
+        {
+            if (!UserManager.IsLoggedIn)
+                return;
+
+            Taskbar.MenuOpen = false;
+            UserManager.LockSession();
+            LockScreen.Activate();
+        }
+
+        private static void Logout()
+        {
+            Taskbar.MenuOpen = false;
+            LockScreen.Deactivate();
+            WindowManager.CloseAll();
+            UserManager.Logout();
+            Init.MarkSceneDirty();
+        }
 
         private static int GetMenuX(Canvas canvas) => menuMargin;
         private static int GetMenuY(Canvas canvas) => (int)canvas.Mode.Height - Taskbar.Height - menuHeight - 12;
@@ -279,31 +330,56 @@ namespace HolmiumOS.GUI
             DrawText(hover, label, font, TextColor, textX, 68);
         }
 
-        private static void EnsurePowerCache()
+        private static void EnsureFooterButtonCaches()
         {
-            if (_powerNormalCache == null)
+            for (int i = 0; i < _footerNormalCache.Length; i++)
             {
-                _powerNormalCache = CreateBoxCache(38, 38, TileColor, BorderColor, powerRadius);
-                AppIconLibrary.GetIcon("reboot").Draw(_powerNormalCache, 7, 7, 24);
+                if (_footerNormalCache[i] != null && _footerHoverCache[i] != null)
+                    continue;
+
+                BitmapIcon icon = GetFooterIcon(i);
+                _footerNormalCache[i] = CreateFooterButtonCache(icon, TileColor, BorderColor);
+                _footerHoverCache[i] = CreateFooterButtonCache(icon, HoverColor, ActiveBorderColor);
+            }
+        }
+
+        private static BitmapIcon GetFooterIcon(int index)
+        {
+            return index switch
+            {
+                0 => _lockIcon ??= BitmapIcon.Load(Init.ResourcePath("Resources/Icons/lock.png")),
+                1 => _logoutIcon ??= BitmapIcon.Load(Init.ResourcePath("Resources/Icons/logout.png")),
+                2 => AppIconLibrary.GetIcon("reboot"),
+                3 => AppIconLibrary.GetIcon("shutdown"),
+                _ => throw new ArgumentOutOfRangeException(nameof(index))
+            };
+        }
+
+        private static Canvas CreateFooterButtonCache(BitmapIcon icon, Color fill, Color border)
+        {
+            Canvas cache = CreateBoxCache(38, 38, fill, border, powerRadius);
+            icon.Draw(cache, 7, 7, 24);
+            return cache;
+        }
+
+        private static int GetFooterButtonIndex(int hoverIndex) =>
+            hoverIndex <= -2 && hoverIndex >= -5 ? -hoverIndex - 2 : -1;
+
+        private static int GetFooterButtonAt(int menuX, int menuY, int mouseX, int mouseY)
+        {
+            int footerY = menuY + menuHeight - footerHeight;
+            int buttonY = footerY + 16;
+            if (mouseY < buttonY || mouseY >= buttonY + 38)
+                return -1;
+
+            for (int i = 0; i < _footerNormalCache.Length; i++)
+            {
+                int buttonX = menuX + menuWidth - 54 - (3 - i) * 46;
+                if (mouseX >= buttonX && mouseX < buttonX + 38)
+                    return i;
             }
 
-            if (_powerHoverCache == null)
-            {
-                _powerHoverCache = CreateBoxCache(38, 38, HoverColor, ActiveBorderColor, powerRadius);
-                AppIconLibrary.GetIcon("reboot").Draw(_powerHoverCache, 7, 7, 24);
-            }
-
-            if (_shutdownNormalCache == null)
-            {
-                _shutdownNormalCache = CreateBoxCache(38, 38, TileColor, BorderColor, powerRadius);
-                AppIconLibrary.GetIcon("shutdown").Draw(_shutdownNormalCache, 7, 7, 24);
-            }
-
-            if (_shutdownHoverCache == null)
-            {
-                _shutdownHoverCache = CreateBoxCache(38, 38, HoverColor, ActiveBorderColor, powerRadius);
-                AppIconLibrary.GetIcon("shutdown").Draw(_shutdownHoverCache, 7, 7, 24);
-            }
+            return -1;
         }
 
         private static void EnsureChipCache(int index)
@@ -332,7 +408,7 @@ namespace HolmiumOS.GUI
         {
             EnsureMenuCache();
             EnsureSearchCache();
-            EnsurePowerCache();
+            EnsureFooterButtonCaches();
 
             for (int i = 0; i < Items.Length; i++)
                 EnsureTileCache(i);
@@ -418,11 +494,12 @@ namespace HolmiumOS.GUI
             if (cache != null) canvas.DrawCanvas(cache, x, y);
         }
 
-        private static void DrawPowerButton(Canvas canvas, int x, int y, bool hovered, bool shutdown)
+        private static void DrawFooterButton(Canvas canvas, int x, int y, int index, bool hovered)
         {
-            Canvas? cache = shutdown
-                ? hovered ? _shutdownHoverCache : _shutdownNormalCache
-                : hovered ? _powerHoverCache : _powerNormalCache;
+            if (index < 0 || index >= _footerNormalCache.Length)
+                return;
+
+            Canvas? cache = hovered ? _footerHoverCache[index] : _footerNormalCache[index];
             if (cache != null) canvas.DrawCanvas(cache, x, y);
         }
 
@@ -433,9 +510,9 @@ namespace HolmiumOS.GUI
 
         private static string GetElevationText()
         {
-            if (PermissionManager.IsElevated) return "Elevated";
-            if (UserManager.IsRoot) return "Root";
-            return "Standard user";
+            if (UserManager.IsRoot) return "Root (Tam Yetki)";
+            if (PermissionManager.IsElevated) return "Yonetici Yetkisi";
+            return "Standart Kullanici";
         }
 
         private static void InvalidateContent()
@@ -576,12 +653,13 @@ namespace HolmiumOS.GUI
             DrawText(canvas, GetUserName(), font, TextColor, x + 20, footerY + 13);
             DrawText(canvas, GetElevationText(), font, SecondaryTextColor, x + 20, footerY + 13 + fontHeight + 2);
 
-            int restartX = x + menuWidth - 100;
-            int shutdownX = x + menuWidth - 54;
             int powerY = footerY + 16;
 
-            DrawPowerButton(canvas, restartX, powerY, hoveredIndex == -2, false);
-            DrawPowerButton(canvas, shutdownX, powerY, hoveredIndex == -3, true);
+            for (int i = 0; i < _footerNormalCache.Length; i++)
+            {
+                int buttonX = x + menuWidth - 54 - (3 - i) * 46;
+                DrawFooterButton(canvas, buttonX, powerY, i, hoveredIndex == -2 - i);
+            }
         }
 
         public static void UpdateAnimation()
@@ -789,13 +867,9 @@ namespace HolmiumOS.GUI
                 if (tile >= 0) hoveredIndex = tile;
                 else
                 {
-                    int footerY = y + menuHeight - footerHeight;
-                    int powerY = footerY + 16;
-
-                    if (mouseX >= x + menuWidth - 100 && mouseX < x + menuWidth - 62 && mouseY >= powerY && mouseY < powerY + 38)
-                        hoveredIndex = -2;
-                    else if (mouseX >= x + menuWidth - 54 && mouseX < x + menuWidth - 16 && mouseY >= powerY && mouseY < powerY + 38)
-                        hoveredIndex = -3;
+                    int footerButton = GetFooterButtonAt(x, y, mouseX, mouseY);
+                    if (footerButton >= 0)
+                        hoveredIndex = -2 - footerButton;
                 }
             }
 
@@ -847,21 +921,27 @@ namespace HolmiumOS.GUI
                 Init.MarkSceneDirty();
             }
 
-            if (hoveredIndex == -2)
+            int footerButton = GetFooterButtonAt(x, y, mouseX, mouseY);
+            if (footerButton >= 0)
             {
                 hoveredIndex = -1;
                 Taskbar.MenuOpen = false;
                 Init.MarkSceneDirty();
-                Reboot();
-                return;
-            }
-
-            if (hoveredIndex == -3)
-            {
-                hoveredIndex = -1;
-                Taskbar.MenuOpen = false;
-                Init.MarkSceneDirty();
-                Shutdown();
+                switch (footerButton)
+                {
+                    case 0:
+                        LockSession();
+                        break;
+                    case 1:
+                        Logout();
+                        break;
+                    case 2:
+                        Reboot();
+                        break;
+                    case 3:
+                        Shutdown();
+                        break;
+                }
                 return;
             }
 

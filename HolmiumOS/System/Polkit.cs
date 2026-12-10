@@ -8,6 +8,19 @@ namespace HolmiumOS.System
         public const string ReadProtectedFiles = "org.holmiumos.filesystem.read-protected";
         public const string ModifyProtectedFiles = "org.holmiumos.filesystem.modify-protected";
         public const string ManageUsers = "org.holmiumos.users.manage";
+        public const string Administrator = "org.holmiumos.administrator";
+
+        public static string GetDisplayTitle(string actionId)
+        {
+            return actionId switch
+            {
+                ReadProtectedFiles => "Korumali Dosyalari Okuma",
+                ModifyProtectedFiles => "Sistem Dosyalarini Degistirme",
+                ManageUsers => "Kullanici Hesaplarini Yonetme",
+                Administrator => "Yonetici Yetkisi Alma",
+                _ => "Yonetici Yetkilendirmesi"
+            };
+        }
     }
 
     internal sealed class PolkitAuthorizationRequest
@@ -40,7 +53,7 @@ namespace HolmiumOS.System
             }
         }
 
-        private const long GrantLifetimeMs = 60_000;
+        private const long GrantLifetimeMs = 120_000;
         private static readonly Dictionary<string, AuthorizationGrant> Grants =
             new Dictionary<string, AuthorizationGrant>(StringComparer.Ordinal);
         private static readonly Dictionary<long, (PolkitAuthorizationRequest request, Action<bool> callback)> Pending =
@@ -49,14 +62,42 @@ namespace HolmiumOS.System
 
         internal static event Action<PolkitAuthorizationRequest>? AuthorizationRequested;
 
-        public static bool IsAuthorized(string actionId)
+        public static bool IsElevated =>
+            UserManager.IsLoggedIn &&
+            !UserManager.IsRoot &&
+            HasActiveGrant(PolkitActions.Administrator);
+
+        public static int GetRemainingSeconds()
         {
-            if (string.IsNullOrWhiteSpace(actionId) || !UserManager.IsLoggedIn)
-                return false;
+            if (!UserManager.IsLoggedIn || UserManager.IsRoot)
+                return 0;
 
-            if (UserManager.IsRoot)
-                return true;
+            long maxRemainingMs = 0;
+            long now = Environment.TickCount64;
+            var expired = new List<string>();
 
+            foreach (var pair in Grants)
+            {
+                if (pair.Value.ExpiresAt <= now ||
+                    !pair.Value.UserName.Equals(UserManager.CurrentUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    expired.Add(pair.Key);
+                    continue;
+                }
+
+                long remaining = pair.Value.ExpiresAt - now;
+                if (remaining > maxRemainingMs)
+                    maxRemainingMs = remaining;
+            }
+
+            for (int i = 0; i < expired.Count; i++)
+                Grants.Remove(expired[i]);
+
+            return maxRemainingMs <= 0 ? 0 : (int)Math.Ceiling(maxRemainingMs / 1000.0);
+        }
+
+        private static bool HasActiveGrant(string actionId)
+        {
             if (!Grants.TryGetValue(actionId, out AuthorizationGrant grant))
                 return false;
 
@@ -68,6 +109,20 @@ namespace HolmiumOS.System
             }
 
             return true;
+        }
+
+        public static bool IsAuthorized(string actionId)
+        {
+            if (string.IsNullOrWhiteSpace(actionId) || !UserManager.IsLoggedIn)
+                return false;
+
+            if (UserManager.IsRoot)
+                return true;
+
+            if (HasActiveGrant(PolkitActions.Administrator))
+                return true;
+
+            return HasActiveGrant(actionId);
         }
 
         public static void RequestAuthorization(string actionId, string reason, Action<bool> onCompleted)
@@ -106,7 +161,7 @@ namespace HolmiumOS.System
             var request = new PolkitAuthorizationRequest(
                 id,
                 actionId,
-                string.IsNullOrWhiteSpace(reason) ? "Bu islem yetki gerektiriyor." : reason.Trim(),
+                string.IsNullOrWhiteSpace(reason) ? "Bu islem yonetici yetkisi gerektiriyor." : reason.Trim(),
                 UserManager.CurrentUser);
             Pending.Add(id, (request, onCompleted));
             AuthorizationRequested.Invoke(request);
@@ -138,15 +193,17 @@ namespace HolmiumOS.System
 
             if (granted && !UserManager.IsRoot)
             {
-                Grants[pending.request.ActionId] = new AuthorizationGrant(
-                    pending.request.UserName,
-                    Environment.TickCount64 + GrantLifetimeMs);
+                long expiresAt = Environment.TickCount64 + GrantLifetimeMs;
+                var grant = new AuthorizationGrant(pending.request.UserName, expiresAt);
+                Grants[pending.request.ActionId] = grant;
+                // Root parolasiyla yapilan dogrulama ayni oturum suresince yonetici yetkisini acar
+                Grants[PolkitActions.Administrator] = grant;
             }
 
             pending.callback(granted);
         }
 
-        internal static void ClearAuthorizations()
+        public static void ClearAuthorizations()
         {
             Grants.Clear();
         }

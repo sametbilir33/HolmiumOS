@@ -51,6 +51,16 @@ namespace HolmiumOS.GUI
             Init.MarkSceneDirty();
         }
 
+        public static void CloseAll()
+        {
+            while (windows.Count > 0)
+                Remove(windows[windows.Count - 1]);
+
+            activeWindow = null;
+            Taskbar.SelectedWindow = null;
+            Init.MarkSceneDirty();
+        }
+
         public static void Minimize(Window window)
         {
             if (window == null)
@@ -202,6 +212,9 @@ namespace HolmiumOS.GUI
         public static void UpdateMouse(Canvas canvas)
         {
             Tick();
+            if (UserManager.IsLocked)
+                return;
+
             UpdateControlCursor();
             UpdateToolTip(canvas);
 

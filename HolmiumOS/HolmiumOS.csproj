@@ -56,6 +56,10 @@
 
     <CosmosIsoFile Include="Resources/Icons/icon-atlas.png"
                    IsoPath="Resources/Icons/icon-atlas.png" />
+    <CosmosIsoFile Include="Resources/Icons/lock.png"
+                   IsoPath="Resources/Icons/lock.png" />
+    <CosmosIsoFile Include="Resources/Icons/logout.png"
+                   IsoPath="Resources/Icons/logout.png" />
     <CosmosIsoFile Include="Resources/Icons/LICENSE"
                    IsoPath="Resources/Icons/LICENSE" />
     <CosmosIsoFile Include="Resources/Icons/NOTICE"

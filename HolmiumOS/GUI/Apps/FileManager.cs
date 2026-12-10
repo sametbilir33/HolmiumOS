@@ -348,7 +348,34 @@ namespace HolmiumOS.GUI.Apps
 
         private void LoadDirectory(string path)
         {
-            currentPath = FileSystemManager.ResolvePath(path);
+            string targetPath = string.IsNullOrWhiteSpace(path) ? "/" : FileSystemManager.ResolvePath(path);
+
+            if (!PermissionManager.CanRead(targetPath))
+            {
+                SetStatus("Yetki isteniyor...");
+                Init.MarkSceneDirty();
+                Polkit.RequestAuthorization(
+                    PermissionManager.GetRequiredReadAction(targetPath),
+                    "Dosya yoneticisinde korumali bir konumu goruntulemek icin.",
+                    granted =>
+                    {
+                        if (!AppManager.apps.Contains(this))
+                            return;
+
+                        if (granted)
+                            LoadDirectory(targetPath);
+                        else
+                        {
+                            if (txtPath != null)
+                                txtPath.Text = currentPath;
+                            SetStatus("Korumali konuma erisim reddedildi.");
+                            ShowAlert("Erisim Reddedildi", "Bu klasoru okuma izniniz yok.");
+                        }
+                    });
+                return;
+            }
+
+            currentPath = targetPath;
             FixPath();
             selectedIndex = -1;
             lastClickTicks = 0;
@@ -382,34 +409,6 @@ namespace HolmiumOS.GUI.Apps
 
             currentItems.Clear();
             visibleItems.Clear();
-
-            if (!PermissionManager.CanRead(currentPath))
-            {
-                SetStatus("Yetki isteniyor...");
-                AttachFilesListBox();
-                Init.MarkSceneDirty();
-                string protectedPath = currentPath;
-                string readAction = PermissionManager.RequiresUserManagement(protectedPath)
-                    ? PolkitActions.ManageUsers
-                    : PolkitActions.ReadProtectedFiles;
-                Polkit.RequestAuthorization(
-                    readAction,
-                    "Dosya yoneticisinde korumali bir konumu goruntulemek icin.",
-                    granted =>
-                    {
-                        if (!AppManager.apps.Contains(this))
-                            return;
-
-                        if (granted)
-                            LoadDirectory(protectedPath);
-                        else
-                        {
-                            SetStatus("Korumali konuma erisim reddedildi.");
-                            ShowAlert("Erisim Reddedildi", "Bu klasoru okuma izniniz yok.");
-                        }
-                    });
-                return;
-            }
             try
             {
                 string[]? dirs = FileSystemManager.GetDirectories(currentPath);
@@ -532,11 +531,8 @@ namespace HolmiumOS.GUI.Apps
             string sourcePath = FileSystemManager.ResolvePath(copiedItemPath);
             if (!PermissionManager.CanRead(sourcePath))
             {
-                string readAction = PermissionManager.RequiresUserManagement(sourcePath)
-                    ? PolkitActions.ManageUsers
-                    : PolkitActions.ReadProtectedFiles;
                 Polkit.RequestAuthorization(
-                    readAction,
+                    PermissionManager.GetRequiredReadAction(sourcePath),
                     "Kopyalanan korumali ogeyi okumak icin.",
                     granted =>
                     {
@@ -646,11 +642,8 @@ namespace HolmiumOS.GUI.Apps
 
             if (!PermissionManager.CanRead(resolved))
             {
-                string readAction = PermissionManager.RequiresUserManagement(resolved)
-                    ? PolkitActions.ManageUsers
-                    : PolkitActions.ReadProtectedFiles;
                 Polkit.RequestAuthorization(
-                    readAction,
+                    PermissionManager.GetRequiredReadAction(resolved),
                     "Dosya yoneticisinde korumali bir ogeyi acmak icin.",
                     granted =>
                     {
@@ -844,11 +837,15 @@ namespace HolmiumOS.GUI.Apps
                         string parentDir = global::System.IO.Path.GetDirectoryName(targetPath) ?? currentPath;
                         string newPath = CombinePath(parentDir, cleanName);
 
+                        if (!PermissionManager.CanWrite(targetPath) || !PermissionManager.CanCreate(newPath))
+                            throw new UnauthorizedAccessException("Yeniden adlandirma icin yetkiniz yok.");
+
                         if (target.IsDirectory)
                             global::System.IO.Directory.Move(targetPath, newPath);
                         else
                             global::System.IO.File.Move(targetPath, newPath);
 
+                        FileSystemManager.NotifyChanged();
                         DesktopManager.RefreshIcons();
                         LoadDirectory(currentPath);
                         SetStatus("Yeniden adlandirildi: " + Shorten(cleanName, 42));
@@ -923,11 +920,8 @@ namespace HolmiumOS.GUI.Apps
                 return false;
 
             SetStatus("Yetki isteniyor...");
-            string action = PermissionManager.RequiresUserManagement(path)
-                ? PolkitActions.ManageUsers
-                : PolkitActions.ModifyProtectedFiles;
             Polkit.RequestAuthorization(
-                action,
+                PermissionManager.GetRequiredWriteAction(path),
                 reason,
                 granted =>
                 {

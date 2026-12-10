@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
 
@@ -15,7 +16,8 @@ namespace HolmiumOS.GUI.Apps
         private PolkitAuthorizationRequest? _currentRequest;
         private Label? _actionLabel;
         private Label? _reasonLabel;
-        private Label? _userLabel;
+        private Label? _requesterLabel;
+        private Label? _passwordLabel;
         private Label? _statusLabel;
         private TextBox? _passwordInput;
         private int _failedAttempts;
@@ -39,10 +41,10 @@ namespace HolmiumOS.GUI.Apps
 
             var agent = new PolkitAgent(request);
             _activeAgent = agent;
-            AppManager.Run(agent, 160, 120);
+            AppManager.Run(agent, 180, 140);
         }
 
-        private PolkitAgent(PolkitAuthorizationRequest request) : base("Polkit Agent")
+        private PolkitAgent(PolkitAuthorizationRequest request) : base("Yonetici Yetkilendirmesi")
         {
             _currentRequest = request;
         }
@@ -52,31 +54,29 @@ namespace HolmiumOS.GUI.Apps
             if (Window == null)
                 return;
 
-            Window.Title = "Yetkilendirme";
+            Window.Title = "Yonetici Yetkilendirmesi";
 
-            _actionLabel = new Label("", 18, 18);
-            _actionLabel.Width = 460;
-            _reasonLabel = new Label("", 18, 48);
-            _reasonLabel.Width = 460;
-            _userLabel = new Label("", 18, 88);
-            _userLabel.Width = 310;
-            _passwordInput = new TextBox(18, 114, 310, 38)
+            _actionLabel = new Label("", 18, 16) { Width = 440 };
+            _reasonLabel = new Label("", 18, 44) { Width = 440 };
+            _requesterLabel = new Label("", 18, 70) { Width = 440 };
+            _passwordLabel = new Label("Root parolasi:", 18, 102) { Width = 440 };
+            _passwordInput = new TextBox(18, 128, 440, 38)
             {
                 PasswordMode = true,
                 MaxLength = 64,
                 Focused = true
             };
-            _statusLabel = new Label("", 18, 162);
-            _statusLabel.Width = 460;
+            _statusLabel = new Label("", 18, 176) { Width = 440 };
 
-            var allowButton = new Button("Yetkilendir", 18, 198, 150, 40);
+            var allowButton = new Button("Yetkilendir", 18, 212, 212, 40);
             allowButton.ClickAction = Authorize;
-            var denyButton = new Button("Iptal", 178, 198, 150, 40);
+            var denyButton = new Button("Iptal", 246, 212, 212, 40);
             denyButton.ClickAction = Deny;
 
             Window.AddControl(_actionLabel);
             Window.AddControl(_reasonLabel);
-            Window.AddControl(_userLabel);
+            Window.AddControl(_requesterLabel);
+            Window.AddControl(_passwordLabel);
             Window.AddControl(_passwordInput);
             Window.AddControl(_statusLabel);
             Window.AddControl(allowButton);
@@ -85,6 +85,23 @@ namespace HolmiumOS.GUI.Apps
 
             ShowCurrentRequest();
             Init.MarkSceneDirty();
+        }
+
+        public override bool OnKeyDown(KeyEvent keyEvent)
+        {
+            if (keyEvent.Key == Key.Enter)
+            {
+                Authorize();
+                return true;
+            }
+
+            if (keyEvent.Key == Key.Escape)
+            {
+                Deny();
+                return true;
+            }
+
+            return false;
         }
 
         private void ShowCurrentRequest()
@@ -96,18 +113,20 @@ namespace HolmiumOS.GUI.Apps
             }
 
             if (_actionLabel != null)
-                _actionLabel.Text = "Eylem: " + _currentRequest.ActionId;
+                _actionLabel.Text = "Islem: " + PolkitActions.GetDisplayTitle(_currentRequest.ActionId);
             if (_reasonLabel != null)
-                _reasonLabel.Text = ControlVisuals.Ellipsis(_currentRequest.Reason, 460);
-            if (_userLabel != null)
-                _userLabel.Text = "Kullanici parolasi (" + _currentRequest.UserName + "):";
+                _reasonLabel.Text = ControlVisuals.Ellipsis(_currentRequest.Reason, 440);
+            if (_requesterLabel != null)
+                _requesterLabel.Text = "Istek sahibi: " + _currentRequest.UserName + "  (Yetkili: root)";
+            if (_passwordLabel != null)
+                _passwordLabel.Text = "Root parolasi:";
             if (_passwordInput != null)
             {
                 _passwordInput.Text = "";
                 _passwordInput.Focused = true;
             }
             if (_statusLabel != null)
-                _statusLabel.Text = "Kimlik dogrulama gerekiyor";
+                _statusLabel.Text = "Devam etmek icin root parolasini girin.";
 
             Init.MarkSceneDirty();
         }
@@ -126,18 +145,42 @@ namespace HolmiumOS.GUI.Apps
                 return;
             }
 
-            if (!UserManager.VerifyPassword(_currentRequest.UserName, _passwordInput.Text))
+            if (!UserManager.UserExists("root"))
+            {
+                _statusLabel.Text = "Root hesabi bulunamadi.";
+                CompleteCurrent(false);
+                ShowNextRequest();
+                return;
+            }
+
+            bool verified;
+            try
+            {
+                verified = UserManager.VerifyPassword("root", _passwordInput.Text);
+            }
+            catch
             {
                 _passwordInput.Text = "";
-                _statusLabel.Text = "Parola hatali";
+                _statusLabel.Text = "Parola dogrulama dosyasi okunamadi.";
+                CompleteCurrent(false);
+                ShowNextRequest();
+                return;
+            }
+
+            if (!verified)
+            {
+                _passwordInput.Text = "";
                 _passwordInput.Focused = true;
                 _failedAttempts++;
                 if (_failedAttempts >= 5)
                 {
+                    _statusLabel.Text = "Cok fazla hatali deneme.";
                     CompleteCurrent(false);
                     ShowNextRequest();
                     return;
                 }
+
+                _statusLabel.Text = "Root parolasi hatali (kalan deneme: " + (5 - _failedAttempts) + ").";
                 Init.MarkSceneDirty();
                 return;
             }

@@ -119,6 +119,24 @@ namespace HolmiumOS.GUI.Apps
                 if (!resolvedPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                     resolvedPath += ".png";
 
+                if (!PermissionManager.CanWrite(resolvedPath))
+                {
+                    SetStatus("Yetki isteniyor...");
+                    Polkit.RequestAuthorization(
+                        PermissionManager.GetRequiredWriteAction(resolvedPath),
+                        "Korumali konuma PNG kaydetmek icin.",
+                        granted =>
+                        {
+                            if (!AppManager.apps.Contains(this))
+                                return;
+                            if (granted)
+                                SavePng(resolvedPath);
+                            else
+                                SetStatus("Kaydetme yetkisi reddedildi.");
+                        });
+                    return;
+                }
+
                 FileSystemManager.WriteBytes(resolvedPath, _surface.EncodePng());
                 SetStatus("Kaydedildi: " + resolvedPath);
             }

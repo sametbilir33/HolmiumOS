@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using Cosmos.Kernel.System;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
@@ -28,27 +27,33 @@ namespace HolmiumOS.GUI.Apps
 
             Label welcomeLabel = new Label("HolmiumOS", 20, 20);
             Label subtitleLabel = new Label("Hesabınıza giriş yapın", 20, 55);
-
             Label userTitle = new Label("Kullanıcı adı", 20, 105);
-            usernameTextBox = new TextBox(20, 135, 300, 42);
-            usernameTextBox.Text = "";
-            usernameTextBox.MaxLength = 20;
+            usernameTextBox = new TextBox(20, 135, 300, 42)
+            {
+                Text = "",
+                MaxLength = 32
+            };
 
             Label passTitle = new Label("Şifre", 20, 195);
-            passwordTextBox = new TextBox(20, 225, 300, 42);
-            passwordTextBox.Text = "";
-            passwordTextBox.MaxLength = 20;
+            passwordTextBox = new TextBox(20, 225, 300, 42)
+            {
+                Text = "",
+                MaxLength = 64
+            };
 
             statusLabel = new Label("Giriş bilgilerinizi bekliyorum.", 20, 285);
-
-            loginButton = new Button("Giriş Yap", 20, 330, 300, 50);
-            loginButton.ClickAction = OnLoginButtonClick;
-
-            rebootButton = new Button("Yeniden Başlat", 20, 395, 180, 45);
-            rebootButton.ClickAction = OnRebootClick;
-
-            shutdownButton = new Button("Kapat", 210, 395, 110, 45);
-            shutdownButton.ClickAction = OnShutdownClick;
+            loginButton = new Button("Giriş Yap", 20, 330, 300, 50)
+            {
+                ClickAction = OnLoginButtonClick
+            };
+            rebootButton = new Button("Yeniden Başlat", 20, 395, 180, 45)
+            {
+                ClickAction = OnRebootClick
+            };
+            shutdownButton = new Button("Kapat", 210, 395, 110, 45)
+            {
+                ClickAction = OnShutdownClick
+            };
 
             Window.AddControl(welcomeLabel);
             Window.AddControl(subtitleLabel);
@@ -83,13 +88,10 @@ namespace HolmiumOS.GUI.Apps
                 if (UserManager.Login(username, password))
                 {
                     statusLabel.Text = "Giriş başarılı!";
-
                     SendNotification("Sistem", "Giriş başarılı! Hoş geldiniz.", NotificationType.Success, 5);
 
                     if (Window != null)
                         WindowManager.Remove(Window);
-
-                    AppManager.Close(this);
                 }
                 else
                 {

@@ -29,3 +29,5 @@ Atlas order and source symbols:
 20 folder: src/file/folder
 21 imagefile: src/image/photo
 22 application: src/hardware/devices_other
+23 lock: src/action/lock
+24 logout: src/action/logout
