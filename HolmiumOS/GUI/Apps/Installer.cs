@@ -107,11 +107,22 @@ namespace HolmiumOS.GUI.Apps
             return HasRequiredInstallFiles("/bootmedia");
         }
 
-        private static bool HasRequiredInstallFiles(string root)
+        private static bool HasRequiredInstallFiles(
+            string root,
+            string resourcesDirectory = "Resources")
         {
             foreach (string relativePath in RequiredInstallFiles)
-                if (!File.Exists(root + "/" + relativePath))
+            {
+                string path = relativePath.StartsWith(
+                        "Resources/",
+                        StringComparison.Ordinal)
+                    ? root + "/" + resourcesDirectory +
+                      relativePath.Substring("Resources".Length)
+                    : root + "/" + relativePath;
+
+                if (!File.Exists(path))
                     return false;
+            }
 
             return true;
         }
@@ -470,9 +481,9 @@ namespace HolmiumOS.GUI.Apps
                 CreateSystemDirectories();
                 CopyDirectory("/bootmedia/boot", InstallMountPoint + "/boot");
                 CopyDirectory("/bootmedia/EFI", InstallMountPoint + "/EFI");
-                CopyDirectory("/bootmedia/Resources", InstallMountPoint + "/Resources");
+                CopyDirectory("/bootmedia/Resources", InstallMountPoint + "/boot/Resources");
 
-                if (!HasRequiredInstallFiles(InstallMountPoint))
+                if (!HasRequiredInstallFiles(InstallMountPoint, "boot/Resources"))
                     throw new InvalidOperationException(
                         "Boot veya Resources dosyalari kurulum diskine eksik kopyalandi.");
 

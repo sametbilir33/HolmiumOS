@@ -74,7 +74,7 @@ namespace HolmiumOS.GUI
         public static string ResourcePath(string path)
         {
             string relativePath = (path ?? string.Empty).TrimStart('/', '\\').Replace('\\', '/');
-            return (IsLiveMode ? "/bootmedia/" : "/mnt/") + relativePath;
+            return (IsLiveMode ? "/bootmedia/" : "/mnt/boot/") + relativePath;
         }
 
         public static void SetDesktopBackground(global::System.Drawing.Color color)
