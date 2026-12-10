@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#202124">
+  <title>HolmiumOS</title>
+  <style>
+    :root {
+      --bg: #111318;
+      --surface: #191c23;
+      --surface-2: #20242d;
+      --border: #2d323d;
+      --text: #e8eaf0;
+      --muted: #9299a8;
+      --accent: #78aee8;
+      --max: 1200px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      line-height: 1.6;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    .container {
+      width: min(var(--max), calc(100% - 48px));
+      margin: auto;
+    }
+
+    header {
+      height: 76px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 19px;
+      font-weight: 650;
+      letter-spacing: -.6px;
+    }
+
+    .logo {
+      width: 32px;
+      height: 32px;
+      border: 1.5px solid var(--accent);
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 30px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .github-link {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 15px;
+      font-size: 14px;
+    }
+
+    .github-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .hero {
+      padding: 85px 0 95px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: .85fr 1.35fr;
+      align-items: center;
+      gap: 65px;
+    }
+
+    .hero-copy h1 {
+      font-size: clamp(48px, 6vw, 68px);
+      line-height: 1.04;
+      letter-spacing: -3.5px;
+      margin: 0 0 24px;
+      font-weight: 650;
+    }
+
+    .hero-copy h1 span {
+      color: var(--accent);
+    }
+
+    .hero-copy p {
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1.8;
+      margin: 0;
+      max-width: 430px;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 30px;
+      flex-wrap: wrap;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: .2s;
+    }
+
+    .button.primary {
+      background: var(--accent);
+      color: #18232d;
+    }
+
+    .button.primary:hover {
+      background: #a2d0fa;
+      transform: translateY(-2px);
+    }
+
+    .button.secondary {
+      border: 1px solid var(--border);
+    }
+
+    .button.secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .hero-image {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 8px;
+      border-radius: 13px;
+      box-shadow: 0 25px 70px #0005;
+    }
+
+    .hero-image img {
+      width: 100%;
+      border-radius: 7px;
+    }
+
+    .image-label {
+      display: flex;
+      justify-content: space-between;
+      padding: 11px 4px 2px;
+      color: var(--muted);
+      font: 11px ui-monospace, monospace;
+    }
+
+    section {
+      padding: 80px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-heading {
+      margin-bottom: 32px;
+    }
+
+    .section-heading h2 {
+      font-size: 36px;
+      line-height: 1.2;
+      letter-spacing: -1.5px;
+      margin: 0;
+    }
+
+    .section-heading p {
+      color: var(--muted);
+      margin: 10px 0 0;
+      max-width: 600px;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .gallery-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+    }
+
+    .gallery-card img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      object-position: top;
+      background: var(--surface-2);
+    }
+
+    .gallery-card.wide {
+      grid-column: span 2;
+    }
+
+    .gallery-card.wide img {
+      aspect-ratio: 16 / 8;
+    }
+
+    .card-caption {
+      padding: 16px 19px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .feature {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 24px;
+      min-height: 185px;
+    }
+
+    .feature-icon {
+      width: 38px;
+      height: 38px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-size: 19px;
+      margin-bottom: 20px;
+    }
+
+    .feature h3 {
+      font-size: 17px;
+      margin: 0 0 8px;
+    }
+
+    .feature p {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0;
+      line-height: 1.7;
+    }
+
+    .technical-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+    }
+
+    .technical-item {
+      padding: 24px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+    }
+
+    .technical-item:last-child {
+      border: 0;
+    }
+
+    .technical-item strong {
+      display: block;
+      font-size: 19px;
+      margin-bottom: 5px;
+    }
+
+    .technical-item span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .build {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 35px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 35px;
+    }
+
+    .build h2 {
+      font-size: 30px;
+      letter-spacing: -1px;
+      margin: 0 0 12px;
+    }
+
+    .build p {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0 0 22px;
+    }
+
+    .build-code {
+      padding: 20px 23px;
+      background: #1a1b1e;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font: 14px/2 ui-monospace, monospace;
+      color: var(--muted);
+    }
+
+    .build-code span {
+      color: var(--accent);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 22px;
+    }
+
+    footer a:hover {
+      color: var(--accent);
+    }
+
+    @media (max-width: 850px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 38px;
+      }
+
+      .hero-copy {
+        max-width: 620px;
+      }
+
+      .hero-copy p {
+        max-width: 550px;
+      }
+
+      .hero {
+        padding: 65px 0;
+      }
+
+      .features {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        width: calc(100% - 32px);
+      }
+
+      .nav-links {
+        display: none;
+      }
+
+      .hero-copy h1 {
+        font-size: 49px;
+      }
+
+      section {
+        padding: 60px 0;
+      }
+
+      .section-heading h2 {
+        font-size: 30px;
+      }
+
+      .gallery {
+        grid-template-columns: 1fr;
+      }
+
+      .gallery-card.wide {
+        grid-column: span 1;
+      }
+
+      .gallery-card.wide img {
+        aspect-ratio: 16 / 9;
+      }
+
+      .features {
+        grid-template-columns: 1fr;
+      }
+
+      .technical-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .technical-item {
+        border-bottom: 1px solid var(--border);
+      }
+
+      .technical-item:nth-child(2) {
+        border-right: 0;
+      }
+
+      .technical-item:nth-child(3),
+      .technical-item:nth-child(4) {
+        border-bottom: 0;
+      }
+
+      .build {
+        grid-template-columns: 1fr;
+        padding: 24px;
+      }
+
+      .footer-inner {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="container">
+      <nav>
+        <a class="brand" href="#">
+          <span>HolmiumOS</span>
+        </a>
+        <div class="nav-links">
+          <a href="#screenshots">Screenshots</a>
+          <a href="#features">Features</a>
+          <a href="#technical">Technical</a>
+        </div>
+        <a class="github-link" href="https://github.com/sametbilir33/HolmiumOS" target="_blank" rel="noopener">GitHub
+          ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Holmium<span>OS</span></h1>
+          <p>
+            An experimental desktop operating system written in C# on top of Cosmos.
+            It includes a custom GUI toolkit, a desktop environment and a collection
+            of built-in applications.
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="https://github.com/sametbilir33/HolmiumOS" target="_blank"
+              rel="noopener">View on GitHub ↗</a>
+            <a class="button secondary" href="#screenshots">Screenshots</a>
+          </div>
+        </div>
+        <div>
+          <div class="hero-image">
+            <img src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/desktop_main.png"
+              alt="HolmiumOS desktop environment">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="screenshots">
+      <div class="container">
+        <div class="section-heading">
+          <h2>Screenshots</h2>
+          <p>A selection of the desktop environment and applications included in HolmiumOS.</p>
+        </div>
+        <div class="gallery">
+          <article class="gallery-card wide">
+            <img src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/showcase.png"
+              alt="HolmiumOS interface showcase" loading="lazy">
+            <div class="card-caption">Desktop environment</div>
+          </article>
+          <article class="gallery-card">
+            <img src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/apps.png"
+              alt="HolmiumOS applications" loading="lazy">
+            <div class="card-caption">Applications</div>
+          </article>
+          <article class="gallery-card">
+            <img src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/filemanager.png"
+              alt="HolmiumOS file manager" loading="lazy">
+            <div class="card-caption">File Manager</div>
+          </article>
+          <article class="gallery-card">
+            <img src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/pant.png"
+              alt="HolmiumOS Paint" loading="lazy">
+            <div class="card-caption">Paint</div>
+          </article>
+          <article class="gallery-card">
+            <img src="https://raw.githubusercontent.com/sametbilir33/HolmiumOS/master/Screenshots/ide.png"
+              alt="HolmiumOS IDE" loading="lazy">
+            <div class="card-caption">Development environment</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-heading">
+          <h2>Features</h2>
+          <p>Core components and applications currently included in the project.</p>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="feature-icon">▣</div>
+            <h3>Desktop Environment</h3>
+            <p>A window manager with movable and resizable windows, taskbar, application launcher, menus and
+              notifications.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">⌘</div>
+            <h3>Custom GUI Toolkit</h3>
+            <p>Reusable controls, nested layouts, input and focus routing, rounded rendering and surface caching.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">▤</div>
+            <h3>Built-in Applications</h3>
+            <p>File Manager, Text Editor, Paint, Image Viewer, Calculator, Calendar, Clock, Spreadsheet and Task
+              Manager.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">◈</div>
+            <h3>Storage Support</h3>
+            <p>Filesystem drivers and mounting support for FAT, Ext2 and ISO9660.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">⌑</div>
+            <h3>User Authorization</h3>
+            <p>User accounts and an interactive authorization prompt for privileged system operations.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">⇧</div>
+            <h3>UEFI Installer</h3>
+            <p>An installer that deploys the system to a FAT32 EFI System Partition and configures user accounts.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="technical">
+      <div class="container">
+        <div class="section-heading">
+          <h2>Technical Information</h2>
+          <p>The main technologies used by the project.</p>
+        </div>
+        <div class="technical-grid">
+          <div class="technical-item"><strong>C#</strong><span>Primary language</span></div>
+          <div class="technical-item"><strong>Cosmos SDK</strong><span>Kernel foundation</span></div>
+          <div class="technical-item"><strong>.NET 10</strong><span>Target framework</span></div>
+          <div class="technical-item"><strong>UEFI</strong><span>Boot and installation</span></div>
+        </div>
+        <div style="height:24px"></div>
+        <div class="build">
+          <div>
+            <h2>Build & Run</h2>
+            <p>Install the Cosmos SDK and the required .NET target. Then navigate to the directory containing the
+              project file.</p>
+            <a class="button secondary" href="https://cosmosos.github.io/articles/user/install.html" target="_blank"
+              rel="noopener">Install Cosmos SDK ↗</a>
+            <a class="button secondary" href="https://github.com/sametbilir33/HolmiumOS#build--run" target="_blank"
+              rel="noopener">Read build instructions ↗</a>
+          </div>
+          <div class="build-code">
+            <div><span>$</span> cd HolmiumOS</div>
+            <div><span>$</span> cosmos build</div>
+            <div><span>$</span> cosmos run</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>HolmiumOS · GNU General Public License v3.0</span>
+      <div class="footer-links">
+        <a href="https://github.com/sametbilir33/HolmiumOS" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://github.com/sametbilir33/HolmiumOS/blob/master/LICENSE" target="_blank" rel="noopener">License
+          ↗</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+
+</html>
