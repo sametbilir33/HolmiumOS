@@ -29,8 +29,6 @@ namespace HolmiumOS
 {
     public class Kernel : Sys.Kernel
     {
-        public static readonly string OSVERSION = "0.4-beta";
-
         protected override void BeforeRun()
         {
             if (!StorageManager.Initialize())
