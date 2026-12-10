@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using Cosmos.Network.Http;
@@ -8,56 +8,62 @@ namespace HolmiumOS.Network.HTTP
     public class HTTPClient
     {
         private readonly URL _url;
+        public int TimeoutSeconds { get; set; } = 30;
 
         public HTTPClient(string url)
         {
             _url = new URL(url);
         }
 
-        public HTTPResponse Get()
+        public HTTPResponse Get() => Send("GET");
+        public HTTPResponse Head() => Send("HEAD");
+        public HTTPResponse Delete() => Send("DELETE");
+
+        public HTTPResponse Post(string body, string contentType = "application/json") =>
+            Send("POST", body, contentType);
+
+        public HTTPResponse Put(string body, string contentType = "application/json") =>
+            Send("PUT", body, contentType);
+
+        private HTTPResponse Send(string method, string? requestBody = null, string contentType = "application/json")
         {
             if (_url.Scheme != "http" && _url.Scheme != "https")
-            {
-                throw new NotSupportedException("Only HTTP and HTTPS protocols are supported.");
-            }
+                throw new NotSupportedException("Yalnizca HTTP ve HTTPS protokolleri desteklenir.");
 
             if (string.IsNullOrWhiteSpace(_url.Host))
-            {
-                throw new ArgumentException("Invalid URL: Host is missing.");
-            }
+                throw new ArgumentException("Gecersiz URL: Sunucu adi eksik.");
 
             if (!int.TryParse(_url.Port, out int port) || port < 1 || port > 65535)
-            {
-                throw new ArgumentException("Invalid URL port: " + _url.Port);
-            }
-
-            Console.WriteLine("[HTTP] Requesting " + _url.ToString());
+                throw new ArgumentException("Gecersiz URL portu: " + _url.Port);
 
             using HttpClient client = new HttpClient
             {
-                Timeout = TimeSpan.FromSeconds(30)
+                Timeout = TimeSpan.FromSeconds(Math.Max(1, TimeoutSeconds))
             };
 
-            using HttpResponseMessage response = client.Get(_url.ToString());
-
-            string content = response.Content.ReadAsString();
-
-            Dictionary<string, string> headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            string? contentType = response.Content.Headers.ContentType?.ToString();
-
-            if (!string.IsNullOrEmpty(contentType))
+            string targetUrl = _url.ToString();
+            HttpResponseMessage response = method switch
             {
-                headers["Content-Type"] = contentType;
+                "POST" => client.Post(targetUrl, new StringContent(requestBody ?? string.Empty, Encoding.UTF8, contentType)),
+                "PUT" => client.Put(targetUrl, new StringContent(requestBody ?? string.Empty, Encoding.UTF8, contentType)),
+                "DELETE" => client.Delete(targetUrl),
+                "HEAD" => client.Send(new HttpRequestMessage(HttpMethod.Head, targetUrl)),
+                _ => client.Get(targetUrl)
+            };
+
+            using (response)
+            {
+                byte[] body = method == "HEAD"
+                    ? Array.Empty<byte>()
+                    : (response.Content.ReadAsByteArray() ?? Array.Empty<byte>());
+
+                var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                string? resContentType = response.Content.Headers.ContentType?.ToString();
+                if (!string.IsNullOrEmpty(resContentType))
+                    headers["Content-Type"] = resContentType;
+
+                return new HTTPResponse((int)response.StatusCode, response.ReasonPhrase ?? string.Empty, headers, body);
             }
-
-            byte[] body = Encoding.UTF8.GetBytes(content);
-
-            Console.WriteLine("[HTTP] Status: " + (int)response.StatusCode + " " + response.ReasonPhrase);
-
-            Console.WriteLine("[HTTP] Received " + body.Length + " bytes.");
-
-            return new HTTPResponse((int)response.StatusCode, response.ReasonPhrase ?? string.Empty, headers, body);
         }
     }
 }

@@ -107,8 +107,8 @@ namespace HolmiumOS.GUI
         private static BitmapIcon? _lockIcon;
         private static BitmapIcon? _logoutIcon;
 
-        private static readonly Canvas?[] _tileNormalCache = new Canvas?[15];
-        private static readonly Canvas?[] _tileHoverCache = new Canvas?[15];
+        private static readonly Canvas?[] _tileNormalCache = new Canvas?[16];
+        private static readonly Canvas?[] _tileHoverCache = new Canvas?[16];
 
         private static readonly Canvas?[] _chipNormalCache = new Canvas?[4];
         private static readonly Canvas?[] _chipSelectedCache = new Canvas?[4];
@@ -148,6 +148,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Takvim", "Araçlar", () => AppManager.Run<Apps.CalendarApp>(100, 80)),
             new MenuItem("Saat", "Araçlar", () => AppManager.Run<Apps.Clock>(100, 80)),
             new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
+            new MenuItem("Ağ Araçları", "Araçlar", () => AppManager.Run<Apps.NetTools>(90, 70)),
             new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
             new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70)),
         };
@@ -283,7 +284,7 @@ namespace HolmiumOS.GUI
 
         private static void EnsureTileCache(int index)
         {
-            if (index < 0 || index >= Items.Length) return;
+            if (index < 0 || index >= _tileNormalCache.Length) return;
             if (_tileNormalCache[index] != null && _tileHoverCache[index] != null) return;
 
             Font font = FontManager.UiFont;

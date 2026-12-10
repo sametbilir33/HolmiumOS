@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Cosmos.Kernel.System;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
@@ -87,6 +87,7 @@ namespace HolmiumOS.GUI.Apps
 
                 if (UserManager.Login(username, password))
                 {
+                    UserConfig.ApplyForCurrentUser();
                     statusLabel.Text = "Giriş başarılı!";
                     SendNotification("Sistem", "Giriş başarılı! Hoş geldiniz.", NotificationType.Success, 5);
 

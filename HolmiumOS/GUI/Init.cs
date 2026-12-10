@@ -131,6 +131,7 @@ namespace HolmiumOS.GUI
                     UserManager.CreateRoot("root");
 
                 UserManager.Login("root", "root");
+                UserConfig.ApplyForCurrentUser();
             }
 
             PolkitAgent.Initialize();

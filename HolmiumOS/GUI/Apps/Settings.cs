@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using HolmiumOS.GUI.Controls;
+using HolmiumOS.Network;
 using HolmiumOS.System;
 
 namespace HolmiumOS.GUI.Apps
@@ -34,6 +35,28 @@ namespace HolmiumOS.GUI.Apps
         private Button? _elevateButton;
         private Button? _revokeButton;
 
+        // Klavye sekmesi
+        private ListBox? _keyboardListBox;
+        private Label? _keyboardStatusLabel;
+        private readonly (string Code, string Name)[] _keyboardLayouts =
+        {
+            ("tr", "Turkce Q (tr)"),
+            ("us", "Ingilizce ABD (us)"),
+            ("de", "Almanca (de)"),
+            ("fr", "Fransizca (fr)"),
+            ("gb", "Ingilizce BK (gb)"),
+            ("es", "Ispanyolca (es)"),
+            ("dvorak", "Dvorak (dvorak)")
+        };
+
+        // Ag sekmesi
+        private Label? _netStatusLabel;
+        private Label? _netIpLabel;
+        private Label? _netGatewayLabel;
+        private TextBox? _dnsInput;
+        private TextBox? _pingInput;
+        private Label? _netFeedbackLabel;
+
         private readonly (string Title, string Path)[] _wallpapers =
         {
             ("Varsayilan", Init.ResourcePath("Resources/Wallpaper.png")),
@@ -60,12 +83,16 @@ namespace HolmiumOS.GUI.Apps
                     RefreshUsers();
                 else if (index == 2)
                     RefreshPermissionsTab();
+                else if (index == 4)
+                    RefreshNetworkTab();
                 Init.MarkSceneDirty();
             };
 
             BuildWallpaperTab(_tabs.AddTab("Duvar Kagidi", showCloseButton: false));
             BuildUsersTab(_tabs.AddTab("Kullanicilar", showCloseButton: false));
             BuildPermissionsTab(_tabs.AddTab("Yetkiler", showCloseButton: false));
+            BuildKeyboardTab(_tabs.AddTab("Klavye", showCloseButton: false));
+            BuildNetworkTab(_tabs.AddTab("Ag", showCloseButton: false));
 
             _tabs.SelectedIndex = 0;
             _tabs.SyncTabVisibility();
@@ -645,6 +672,7 @@ namespace HolmiumOS.GUI.Apps
                 {
                     if (Init.SetWallpaper(path))
                     {
+                        UserConfig.SaveWallpaper(path);
                         SetStatusFileName(path);
                         Init.MarkSceneDirty();
                         NotificationManager.Add("Ayarlar", Path.GetFileName(path) + " uygulandi.", NotificationType.Success, 3);
@@ -676,12 +704,135 @@ namespace HolmiumOS.GUI.Apps
             btn.ClickAction = () =>
             {
                 Init.SetDesktopBackground(color);
+                UserConfig.SaveBackgroundColor(color);
                 if (_statusLabel != null)
                     _statusLabel.Text = "Aktif: " + title;
                 Init.MarkSceneDirty();
                 NotificationManager.Add("Ayarlar", title + " arka plan uygulandi.", NotificationType.Info, 3);
             };
             page.AddControl(btn);
+        }
+
+        private void BuildKeyboardTab(TabPage page)
+        {
+            page.AddControl(new Label("Klavye Duzeni Secimi (.config/keyboard-layout):", 14, 14) { Width = 492 });
+
+            _keyboardListBox = new ListBox(14, 44, 492, 220);
+            int activeIndex = 0;
+            for (int i = 0; i < _keyboardLayouts.Length; i++)
+            {
+                _keyboardListBox.AddItem(_keyboardLayouts[i].Name);
+                if (_keyboardLayouts[i].Code.Equals(UserConfig.CurrentKeyboardLayout, StringComparison.OrdinalIgnoreCase))
+                    activeIndex = i;
+            }
+            _keyboardListBox.SelectIndex(activeIndex);
+            page.AddControl(_keyboardListBox);
+
+            var applyBtn = new Button("Klavye Duzenini Uygula", 14, 280, 220, 38)
+            {
+                ClickAction = ApplySelectedKeyboardLayout
+            };
+            page.AddControl(applyBtn);
+
+            _keyboardStatusLabel = new Label("Aktif duzen: " + UserConfig.CurrentKeyboardLayout, 14, 332) { Width = 492 };
+            page.AddControl(_keyboardStatusLabel);
+        }
+
+        private void ApplySelectedKeyboardLayout()
+        {
+            if (_keyboardListBox == null || _keyboardStatusLabel == null)
+                return;
+
+            int idx = _keyboardListBox.SelectedIndex;
+            if (idx < 0 || idx >= _keyboardLayouts.Length)
+                return;
+
+            var selected = _keyboardLayouts[idx];
+            if (UserConfig.ApplyKeyboardLayout(selected.Code, save: true))
+            {
+                _keyboardStatusLabel.Text = "Aktif duzen kaydedildi: " + selected.Name;
+                NotificationManager.Add("Klavye", selected.Name + " uygulandi.", NotificationType.Success, 3);
+            }
+            else
+            {
+                _keyboardStatusLabel.Text = "Klavye duzeni uygulanamadi.";
+            }
+            Init.MarkSceneDirty();
+        }
+
+        private void BuildNetworkTab(TabPage page)
+        {
+            page.AddControl(new Label("Ag Baglantisi ve DNS Ayarlari", 14, 14) { Width = 492 });
+
+            _netStatusLabel = new Label("", 14, 44) { Width = 492 };
+            _netIpLabel = new Label("", 14, 70) { Width = 492 };
+            _netGatewayLabel = new Label("", 14, 96) { Width = 492 };
+            page.AddControl(_netStatusLabel);
+            page.AddControl(_netIpLabel);
+            page.AddControl(_netGatewayLabel);
+
+            page.AddControl(new Label("DNS Sunucusu:", 14, 132));
+            _dnsInput = new TextBox(14, 156, 220, 36) { Text = NetworkManager.DnsServerIp, MaxLength = 45 };
+            page.AddControl(_dnsInput);
+
+            var saveDnsBtn = new Button("DNS Kaydet", 246, 156, 120, 36) { ClickAction = SaveDns };
+            var dhcpBtn = new Button("DHCP Yenile", 378, 156, 128, 36) { ClickAction = RenewDhcp };
+            page.AddControl(saveDnsBtn);
+            page.AddControl(dhcpBtn);
+
+            page.AddControl(new Label("Ping Testi (IP veya Alan Adi):", 14, 210));
+            _pingInput = new TextBox(14, 234, 352, 36) { Text = "1.1.1.1", MaxLength = 64 };
+            page.AddControl(_pingInput);
+
+            var pingBtn = new Button("Ping At", 378, 234, 128, 36) { ClickAction = RunPingTest };
+            page.AddControl(pingBtn);
+
+            _netFeedbackLabel = new Label("", 14, 286) { Width = 492 };
+            page.AddControl(_netFeedbackLabel);
+
+            RefreshNetworkTab();
+        }
+
+        private void RefreshNetworkTab()
+        {
+            if (_netStatusLabel == null || _netIpLabel == null || _netGatewayLabel == null)
+                return;
+
+            _netStatusLabel.Text = "Durum: " + (NetworkManager.IsConnected ? "Bagli" : "Bagli Degil");
+            _netIpLabel.Text = "Yerel IP: " + NetworkManager.LocalIp;
+            _netGatewayLabel.Text = "Ag Gecidi: " + NetworkManager.GatewayIp;
+        }
+
+        private void SaveDns()
+        {
+            if (_dnsInput == null || _netFeedbackLabel == null)
+                return;
+
+            _netFeedbackLabel.Text = NetworkManager.SetDns(_dnsInput.Text)
+                ? "DNS guncellendi: " + NetworkManager.DnsServerIp
+                : "Gecersiz DNS adresi.";
+            Init.MarkSceneDirty();
+        }
+
+        private void RenewDhcp()
+        {
+            NetworkManager.Init();
+            RefreshNetworkTab();
+            if (_netFeedbackLabel != null)
+                _netFeedbackLabel.Text = NetworkManager.IsConnected ? "DHCP yenilendi." : "DHCP basarisiz.";
+            Init.MarkSceneDirty();
+        }
+
+        private void RunPingTest()
+        {
+            if (_pingInput == null || _netFeedbackLabel == null)
+                return;
+
+            int ms = NetworkManager.PingHost(_pingInput.Text.Trim(), 3000);
+            _netFeedbackLabel.Text = ms >= 0
+                ? $"Ping basarili: {ms} ms"
+                : "Ping zaman asimi veya cozumleme hatasi.";
+            Init.MarkSceneDirty();
         }
 
         private void SetStatusFileName(string path)

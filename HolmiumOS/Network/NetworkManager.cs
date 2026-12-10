@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using CosmosNetworkManager = Cosmos.Kernel.System.Network.NetworkManager;
 using Cosmos.Kernel.System.Network;
 
@@ -7,6 +7,50 @@ namespace HolmiumOS.Network;
 public static class NetworkManager
 {
     public static DnsClient DNSClient { get; private set; } = null!;
+    public static string DnsServerIp { get; private set; } = "1.1.1.1";
+
+    public static bool IsConnected =>
+        CosmosNetworkManager.DeviceCount > 0 &&
+        CosmosNetworkManager.Ready &&
+        CosmosNetworkManager.Primary.IPConfig != null;
+
+    public static string LocalIp =>
+        CosmosNetworkManager.Primary.IPConfig?.Address.ToString() ?? "Yok";
+
+    public static string GatewayIp =>
+        CosmosNetworkManager.Primary.IPConfig?.DefaultGateway?.ToString() ?? "Yok";
+
+    public static bool SetDns(string dnsIp)
+    {
+        if (string.IsNullOrWhiteSpace(dnsIp))
+            return false;
+
+        try
+        {
+            Address? parsed = Address.Parse(dnsIp.Trim());
+            if (parsed == null)
+                return false;
+
+            try { DNSClient?.Close(); } catch { }
+            DnsConfig.Add(parsed);
+            DNSClient = new DnsClient();
+            DNSClient.Connect(parsed);
+            DnsServerIp = parsed.ToString();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static int PingHost(string hostOrIp, int timeout = 5000)
+    {
+        Address? address = Resolve(hostOrIp);
+        if (address == null)
+            return -1;
+        return Ping(address, timeout);
+    }
 
     public static int Ping(Address address, int timeout = 5000)
 {

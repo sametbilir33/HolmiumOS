@@ -1,4 +1,4 @@
-﻿/*
+/*
  * HolmiumOS - A custom operating system project based on CosmosOS
  *
  * Copyright (C) 2026 Samet Bilir
@@ -96,33 +96,10 @@ namespace HolmiumOS
                 }
             }
 
-            switch (layout)
+            if (!HolmiumOS.System.UserConfig.ApplyKeyboardLayout(layout, save: false))
             {
-                case "us":
-                    KeyboardManager.SetLayout(new USStandardLayout());
-                    break;
-                case "fr":
-                    KeyboardManager.SetLayout(new FRStandardLayout());
-                    break;
-                case "de":
-                    KeyboardManager.SetLayout(new DEStandardLayout());
-                    break;
-                case "es":
-                    KeyboardManager.SetLayout(new ESStandardLayout());
-                    break;
-                case "gb":
-                    KeyboardManager.SetLayout(new GBStandardLayout());
-                    break;
-                case "dvorak":
-                    KeyboardManager.SetLayout(new USDvorakLayout());
-                    break;
-                case "tr":
-                    KeyboardManager.SetLayout(new TRStandardLayout());
-                    break;
-                default:
-                    Console.WriteLine("Bilinmeyen klavye duzeni; Turkce duzen kullaniliyor.");
-                    KeyboardManager.SetLayout(new TRStandardLayout());
-                    break;
+                Console.WriteLine("Bilinmeyen klavye duzeni; Turkce duzen kullaniliyor.");
+                HolmiumOS.System.UserConfig.ApplyKeyboardLayout("tr", save: false);
             }
         }
 
