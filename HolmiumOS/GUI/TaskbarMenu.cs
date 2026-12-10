@@ -136,21 +136,21 @@ namespace HolmiumOS.GUI
 
         private static readonly MenuItem[] BaseItems =
         {
-            new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>(90, 70)),
-            new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>(70, 70)),
+            new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>()),
+            new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>()),
             new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
-            new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>(80, 60)),
-            new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>(50, 50)),
+            new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>()),
+            new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>()),
             new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
-            new MenuItem("Resim Görüntüleyici", "Araçlar", () => AppManager.Run<Apps.ImageViewer>(100, 80)),
-            new MenuItem("Paint", "Araçlar", () => AppManager.Run<Apps.Paint>(80, 60)),
-            new MenuItem("Tablo (Excel)", "Araçlar", () => AppManager.Run<Apps.Spreadsheet>(80, 70)),
-            new MenuItem("Takvim", "Araçlar", () => AppManager.Run<Apps.CalendarApp>(100, 80)),
-            new MenuItem("Saat", "Araçlar", () => AppManager.Run<Apps.Clock>(100, 80)),
-            new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>(120, 100)),
-            new MenuItem("Ağ Araçları", "Araçlar", () => AppManager.Run<Apps.NetTools>(90, 70)),
-            new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>(140, 120)),
-            new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>(70, 70)),
+            new MenuItem("Resim Görüntüleyici", "Araçlar", () => AppManager.Run<Apps.ImageViewer>()),
+            new MenuItem("Paint", "Araçlar", () => AppManager.Run<Apps.Paint>()),
+            new MenuItem("Tablo (Excel)", "Araçlar", () => AppManager.Run<Apps.Spreadsheet>()),
+            new MenuItem("Takvim", "Araçlar", () => AppManager.Run<Apps.CalendarApp>()),
+            new MenuItem("Saat", "Araçlar", () => AppManager.Run<Apps.Clock>()),
+            new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>()),
+            new MenuItem("Ağ Araçları", "Araçlar", () => AppManager.Run<Apps.NetTools>()),
+            new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>()),
+            new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>()),
         };
 
         private static readonly MenuItem[] LiveItems = CreateLiveItems();
@@ -173,7 +173,7 @@ namespace HolmiumOS.GUI
                 if (AppManager.apps[i] is Apps.Installer)
                     return;
 
-            AppManager.Run<Apps.Installer>(60, 60);
+            AppManager.Run<Apps.Installer>();
         }
 
         private static void LaunchFileManager()

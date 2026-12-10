@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 namespace HolmiumOS.GUI
 {
@@ -6,7 +6,7 @@ namespace HolmiumOS.GUI
     {
         public static List<AppBase> apps = new List<AppBase>();
 
-        public static void Run<T>(int x = 100, int y = 100) where T : AppBase, new()
+        public static void Run<T>(int? x = null, int? y = null) where T : AppBase, new()
         {
             int instanceCount = 0;
             for (int i = 0; i < apps.Count; i++)
@@ -17,8 +17,8 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            int spawnX = x + (instanceCount * 30);
-            int spawnY = y + (instanceCount * 30);
+            int? spawnX = x.HasValue ? x.Value + (instanceCount * 30) : null;
+            int? spawnY = y.HasValue ? y.Value + (instanceCount * 30) : null;
 
             T app = new T();
             apps.Add(app);
@@ -26,15 +26,23 @@ namespace HolmiumOS.GUI
             app.Open(spawnX, spawnY);
         }
 
-        public static void Run(AppBase app, int x = 150, int y = 150)
+        public static void Run(AppBase app, int? x = null, int? y = null)
         {
             if (app == null) return;
 
-            int spawnX = x + (apps.Count * 20);
-            int spawnY = y + (apps.Count * 20);
+            int? spawnX = x.HasValue ? x.Value + (apps.Count * 20) : null;
+            int? spawnY = y.HasValue ? y.Value + (apps.Count * 20) : null;
 
             apps.Add(app);
             app.Open(spawnX, spawnY);
+        }
+
+        public static void UpdateApps()
+        {
+            for (int i = 0; i < apps.Count; i++)
+            {
+                apps[i]?.Update();
+            }
         }
 
         public static void Close(AppBase app)

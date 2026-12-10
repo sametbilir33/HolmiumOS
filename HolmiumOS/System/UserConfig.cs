@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using Cosmos.Kernel.System.Input;
@@ -16,6 +17,7 @@ namespace HolmiumOS.System
 
         private static string WallpaperConfigPath => ConfigDir + "/wallpaper";
         private static string KeyboardConfigPath => ConfigDir + "/keyboard-layout";
+        private static string DesktopLayoutConfigPath => ConfigDir + "/desktoplayout";
         private static string SystemKeyboardConfigPath => UserManager.StorageRoot.TrimEnd('/') + "/etc/keyboard-layout";
 
         public static string CurrentKeyboardLayout { get; private set; } = "tr";
@@ -154,6 +156,67 @@ namespace HolmiumOS.System
             }
             catch
             {
+            }
+        }
+
+        public static Dictionary<string, Point> LoadDesktopIconPositions(out string? error)
+        {
+            var positions = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase);
+            error = null;
+
+            try
+            {
+                if (!FileSystemManager.FileExists(DesktopLayoutConfigPath))
+                    return positions;
+
+                string[] lines = FileSystemManager.ReadFile(DesktopLayoutConfigPath).Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i].TrimEnd('\r');
+                    int firstSeparator = line.IndexOf('|');
+                    int secondSeparator = firstSeparator < 0 ? -1 : line.IndexOf('|', firstSeparator + 1);
+                    if (firstSeparator <= 0 || secondSeparator <= firstSeparator + 1)
+                        continue;
+
+                    if (!int.TryParse(line.Substring(0, firstSeparator), out int x) ||
+                        !int.TryParse(line.Substring(firstSeparator + 1, secondSeparator - firstSeparator - 1), out int y))
+                        continue;
+
+                    string path = line.Substring(secondSeparator + 1);
+                    if (!string.IsNullOrWhiteSpace(path))
+                        positions[FileSystemManager.ResolvePath(path)] = new Point(x, y);
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+            }
+
+            return positions;
+        }
+
+        public static bool SaveDesktopIconPositions(IEnumerable<(int X, int Y, string Path)> iconPositions, out string? error)
+        {
+            error = null;
+            if (!UserManager.IsLoggedIn)
+                return false;
+
+            var lines = new List<string>();
+            foreach (var item in iconPositions)
+                lines.Add(item.X + "|" + item.Y + "|" + item.Path);
+
+            try
+            {
+                if (!FileSystemManager.DirectoryExists(ConfigDir))
+                    FileSystemManager.CreateDirectory(ConfigDir);
+
+                FileSystemManager.WriteFile(DesktopLayoutConfigPath, string.Join(Environment.NewLine, lines));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
             }
         }
     }

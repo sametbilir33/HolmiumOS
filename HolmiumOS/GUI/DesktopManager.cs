@@ -1146,53 +1146,22 @@ namespace HolmiumOS.GUI
 
         private static Dictionary<string, Point> LoadIconPositions()
         {
-            var positions = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase);
-            string layoutPath = GetLayoutPath();
-
-            try
+            var positions = UserConfig.LoadDesktopIconPositions(out string? error);
+            if (error == null)
             {
-                if (!FileSystemManager.FileExists(layoutPath))
-                    return positions;
-
-                string[] lines = FileSystemManager.ReadFile(layoutPath).Split('\n');
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    string line = lines[i].TrimEnd('\r');
-                    int firstSeparator = line.IndexOf('|');
-                    int secondSeparator = firstSeparator < 0 ? -1 : line.IndexOf('|', firstSeparator + 1);
-                    if (firstSeparator <= 0 || secondSeparator <= firstSeparator + 1)
-                        continue;
-
-                    if (!int.TryParse(line.Substring(0, firstSeparator), out int x) ||
-                        !int.TryParse(line.Substring(firstSeparator + 1, secondSeparator - firstSeparator - 1), out int y))
-                        continue;
-
-                    string path = line.Substring(secondSeparator + 1);
-                    if (!string.IsNullOrWhiteSpace(path))
-                        positions[FileSystemManager.ResolvePath(path)] = new Point(x, y);
-                }
-
                 layoutReadFailureReported = false;
             }
-            catch (Exception ex)
+            else if (!layoutReadFailureReported)
             {
-                if (!layoutReadFailureReported)
-                {
-                    NotificationManager.Add(
-                        "Masaustu",
-                        "Ikon yerlesimleri okunamadi: " + ex.Message,
-                        NotificationType.Error,
-                        4);
-                    layoutReadFailureReported = true;
-                }
+                NotificationManager.Add(
+                    "Masaustu",
+                    "Ikon yerlesimleri okunamadi: " + error,
+                    NotificationType.Error,
+                    4);
+                layoutReadFailureReported = true;
             }
 
             return positions;
-        }
-
-        private static string GetLayoutPath()
-        {
-            return UserManager.HomeDirectory.TrimEnd('/', '\\') + "/.config/desktoplayout";
         }
 
         private static void SaveIconPositions()
@@ -1200,25 +1169,15 @@ namespace HolmiumOS.GUI
             if (!UserManager.IsLoggedIn)
                 return;
 
-            string configDirectory = UserManager.HomeDirectory.TrimEnd('/', '\\') + "/.config";
-            string layoutPath = GetLayoutPath();
-            var lines = new List<string>(icons.Count);
-
+            var iconPositions = new List<(int X, int Y, string Path)>(icons.Count);
             foreach (DesktopIcon icon in icons)
-                lines.Add(icon.X + "|" + icon.Y + "|" + icon.Path);
+                iconPositions.Add((icon.X, icon.Y, icon.Path));
 
-            try
-            {
-                if (!FileSystemManager.DirectoryExists(configDirectory))
-                    FileSystemManager.CreateDirectory(configDirectory);
-
-                FileSystemManager.WriteFile(layoutPath, string.Join(Environment.NewLine, lines));
-            }
-            catch (Exception ex)
+            if (!UserConfig.SaveDesktopIconPositions(iconPositions, out string? error) && error != null)
             {
                 NotificationManager.Add(
                     "Masaustu",
-                    "Ikon yerlesimleri kaydedilemedi: " + ex.Message,
+                    "Ikon yerlesimleri kaydedilemedi: " + error,
                     NotificationType.Error,
                     4);
             }

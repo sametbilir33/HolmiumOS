@@ -36,6 +36,18 @@ namespace HolmiumOS.GUI.Apps
             Window.UpdateSize();
         }
 
+        private int _lastSecond = -1;
+
+        public override void Update()
+        {
+            int sec = DateTime.Now.Second;
+            if (sec != _lastSecond)
+            {
+                _lastSecond = sec;
+                RefreshClock();
+            }
+        }
+
         public void RefreshClock()
         {
             if (_timeLabel == null || _dateLabel == null || _dayLabel == null)

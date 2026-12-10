@@ -41,7 +41,7 @@ namespace HolmiumOS.GUI.Apps
 
             var agent = new PolkitAgent(request);
             _activeAgent = agent;
-            AppManager.Run(agent, 180, 140);
+            AppManager.Run(agent);
         }
 
         private PolkitAgent(PolkitAuthorizationRequest request) : base("Yonetici Yetkilendirmesi")

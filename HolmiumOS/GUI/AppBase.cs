@@ -1,3 +1,4 @@
+using System;
 using Cosmos.Kernel.System.Input;
 
 namespace HolmiumOS.GUI
@@ -14,15 +15,27 @@ namespace HolmiumOS.GUI
             Icon = AppIconLibrary.GetAppIcon(GetType().Name);
         }
 
-        public void Open(int defaultX = 100, int defaultY = 100)
+        public void Open(int? defaultX = null, int? defaultY = null)
         {
-            this.Window = new Window(this, this.Name, defaultX, defaultY);
+            this.Window = new Window(this, this.Name, defaultX ?? 0, defaultY ?? 0);
 
             WindowManager.Add(this.Window);
             Load();
+
+            if (Init.canvas != null)
+            {
+                if (defaultX == null)
+                    this.Window.X = Math.Max(0, ((int)Init.canvas.Width - this.Window.Width) / 2);
+
+                if (defaultY == null)
+                    this.Window.Y = Math.Max(0, ((int)Init.canvas.Height - this.Window.Height) / 2);
+            }
         }
 
         public abstract void Load();
+
+        public virtual void Update()
+        { }
 
         public virtual void Close()
         { }

@@ -132,6 +132,7 @@ namespace HolmiumOS.GUI
 
                 UserManager.Login("root", "root");
                 UserConfig.ApplyForCurrentUser();
+                AppManager.Run(new MessageBox("Live Mode", "Live mode acik."));
             }
 
             PolkitAgent.Initialize();
@@ -153,7 +154,7 @@ namespace HolmiumOS.GUI
                 bool isLoginAppOpen = CheckIfLoginIsOpen();
                 if (!isLoggedIn && !isLoginAppOpen)
                 {
-                    AppManager.Run<Login>(60, 60);
+                    AppManager.Run<Login>();
                     _sceneDirty = true;
                 }
                 else if (UserManager.IsLocked && !LockScreen.IsActive)
@@ -194,17 +195,11 @@ namespace HolmiumOS.GUI
                 }
 
                 DateTime now = DateTime.Now;
-                long currentTick = Environment.TickCount64;
-                if (currentTick - _lastStopwatchUpdateMs >= 10)
-                {
-                    _lastStopwatchUpdateMs = currentTick;
-                    UpdateOpenStopwatches();
-                }
+                AppManager.UpdateApps();
 
                 if (now.Second != _lastSecond)
                 {
                     _lastSecond = now.Second;
-                    UpdateOpenClocks();
                 }
 
                 if (now.Minute != _lastMinute)
@@ -266,23 +261,6 @@ namespace HolmiumOS.GUI
             }
         }
 
-        private static void UpdateOpenClocks()
-        {
-            for (int i = 0; i < AppManager.apps.Count; i++)
-            {
-                if (AppManager.apps[i] is Clock clock)
-                    clock.RefreshClock();
-            }
-        }
-
-        private static void UpdateOpenStopwatches()
-        {
-            for (int i = 0; i < AppManager.apps.Count; i++)
-            {
-                if (AppManager.apps[i] is Stopwatch sw)
-                    sw.UpdateDisplay();
-            }
-        }
 
         private static void RenderScene(Canvas target, bool isLoggedIn)
         {

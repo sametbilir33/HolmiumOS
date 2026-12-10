@@ -280,7 +280,7 @@ namespace HolmiumOS.GUI
 
                 if (Taskbar.ContainsClock(mx, my, canvas))
                 {
-                    AppManager.Run<Apps.CalendarApp>(50, 50);
+                    AppManager.Run<Apps.CalendarApp>();
                     Init.MarkSceneDirty();
                     wasLeftPressed = isLeftPressed;
                     wasRightPressed = isRightPressed;

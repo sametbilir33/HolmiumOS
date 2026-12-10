@@ -94,6 +94,21 @@ namespace HolmiumOS.GUI.Apps
             Init.MarkSceneDirty();
         }
 
+        private long _lastUpdateMs;
+
+        public override void Update()
+        {
+            if (!_running)
+                return;
+
+            long now = Environment.TickCount64;
+            if (now - _lastUpdateMs >= 10)
+            {
+                _lastUpdateMs = now;
+                UpdateDisplay();
+            }
+        }
+
         public void UpdateDisplay()
         {
             if (_timeLabel == null)
