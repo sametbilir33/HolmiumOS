@@ -1048,7 +1048,7 @@ namespace HolmiumOS.GUI
             for (int i = 0; i < count; i++)
             {
                 var c = Controls[i];
-                if (c == null || !c.Visible) continue;
+                if (c == null || !c.Visible || !c.Enabled) continue;
                 if (c is DatePicker || c is ColorPicker) continue;
                 if (c is ComboBox cb && cb.IsDropped) continue;
 
@@ -1068,7 +1068,7 @@ namespace HolmiumOS.GUI
             for (int i = 0; i < count; i++)
             {
                 var c = Controls[i];
-                if (c == null || !c.Visible) continue;
+                if (c == null || !c.Visible || !c.Enabled) continue;
                 if (c is not ComboBox cb || !cb.IsDropped) continue;
 
                 int originalX = c.X;
@@ -1094,7 +1094,7 @@ namespace HolmiumOS.GUI
             for (int i = 0; i < count; i++)
             {
                 var c = Controls[i];
-                if (c == null || !c.Visible) continue;
+                if (c == null || !c.Visible || !c.Enabled) continue;
                 if (c is not DatePicker && c is not ColorPicker) continue;
 
                 int originalX = c.X;
@@ -1473,7 +1473,7 @@ namespace HolmiumOS.GUI
             for (int i = Controls.Count - 1; i >= 0; i--)
             {
                 var c = Controls[i];
-                if (c == null || !c.Visible) continue;
+                if (c == null || !c.Visible || !c.Enabled) continue;
 
                 if (c is ColorPicker cp && cp.IsOpen)
                 {
@@ -1565,22 +1565,32 @@ namespace HolmiumOS.GUI
             }
         }
 
-        private void ClearAllFocus()
+        public void ClearAllFocus()
         {
-            for (int i = 0; i < Controls.Count; i++)
+            ClearFocusRecursive(Controls);
+        }
+
+        private static void ClearFocusRecursive(IReadOnlyList<Control> controls)
+        {
+            for (int i = 0; i < controls.Count; i++)
             {
-                if (Controls[i] == null) continue;
-                ClearControlFocus(Controls[i]);
-                if (Controls[i] is TabControl tcClear)
+                Control? c = controls[i];
+                if (c == null) continue;
+
+                c.Focused = false;
+
+                if (c is TabControl tabs)
                 {
-                    foreach (var page in tcClear.Tabs)
-                    {
-                        foreach (var pageCtrl in page.Controls)
-                        {
-                            if (pageCtrl != null)
-                                ClearControlFocus(pageCtrl);
-                        }
-                    }
+                    for (int t = 0; t < tabs.Tabs.Count; t++)
+                        ClearFocusRecursive(tabs.Tabs[t].Controls);
+                }
+                else if (c is Panel panel)
+                {
+                    ClearFocusRecursive(panel.Children);
+                }
+                else if (c is GroupBox groupBox)
+                {
+                    ClearFocusRecursive(groupBox.Children);
                 }
             }
         }
@@ -1674,7 +1684,9 @@ namespace HolmiumOS.GUI
 
                 int tabAbsX = X + tc.X;
                 int tabAbsY = Y + TitleBarHeight + contentTop + tc.Y;
+                Rectangle tabBody = tc.GetBodyRectAt(tabAbsX, tabAbsY);
                 int bodyAbsY = tabAbsY + TabControl.TabHeaderHeight;
+                int bodyAbsX = tabBody.X;
 
                 for (int j = page.Controls.Count - 1; j >= 0; j--)
                 {
@@ -1682,7 +1694,7 @@ namespace HolmiumOS.GUI
                     if (pc == null || !pc.Visible) continue;
                     if (pc is not DatePicker && pc is not ColorPicker) continue;
 
-                    int pAbsX = tabAbsX + pc.X;
+                    int pAbsX = bodyAbsX + pc.X;
                     int pAbsY = bodyAbsY + pc.Y;
 
                     bool contains = mx >= pAbsX && mx <= pAbsX + pc.Width &&
@@ -1733,7 +1745,7 @@ namespace HolmiumOS.GUI
             for (int i = count - 1; i >= 0; i--)
             {
                 var c = Controls[i];
-                if (c == null || !c.Visible) continue;
+                if (c == null || !c.Visible || !c.Enabled) continue;
                 if (c is not DatePicker && c is not ColorPicker) continue;
 
                 int absX = X + c.X;
@@ -1782,7 +1794,7 @@ namespace HolmiumOS.GUI
             {
                 var c = Controls[i];
 
-                if (c == null || !c.Visible) continue;
+                if (c == null || !c.Visible || !c.Enabled) continue;
                 if (c is DatePicker || c is ColorPicker) continue; // üst katmanda ele alındı
 
                 int absX = X + c.X;
@@ -1832,8 +1844,7 @@ namespace HolmiumOS.GUI
 
                         tabControl.ClickAt(mx, my);
 
-                        int bodyAbsY = absY + TabControl.TabHeaderHeight;
-                        if (my >= bodyAbsY)
+                        if (tabControl.IsPointInBody(absX, absY, mx, my))
                             tabControl.ClickPageControlAt(absX, absY, mx, my);
 
                         tabControl.X = ox;

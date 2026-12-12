@@ -1,7 +1,6 @@
 using HolmiumOS.GUI.Controls;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using Cosmos.Kernel.System.Graphics.Fonts;
 using Cosmos.Kernel.System.Input;
 
 namespace HolmiumOS.GUI
@@ -117,30 +116,6 @@ namespace HolmiumOS.GUI
                 default:
                     return _infoCardCache;
             }
-        }
-
-        private static int MeasureText(Font font, string text)
-        {
-            if (font is TrueTypeFont trueTypeFont)
-                return trueTypeFont.MeasureString(text ?? "", FontManager.UiFontSize);
-
-            return font.MeasureString(text ?? "");
-        }
-
-        private static int GetFontHeight(Font font)
-        {
-            if (font is TrueTypeFont trueTypeFont)
-                return trueTypeFont.GetLineHeight(FontManager.UiFontSize);
-
-            return font.Height;
-        }
-
-        private static void DrawText(Canvas canvas, string text, Font font, Color color, int x, int y)
-        {
-            if (font is TrueTypeFont trueTypeFont)
-                canvas.DrawString(text ?? "", trueTypeFont, FontManager.UiFontSize, color, x, y);
-            else
-                canvas.DrawString(text ?? "", font, color, x, y);
         }
 
         private static string FitText(string text, int maxWidth)

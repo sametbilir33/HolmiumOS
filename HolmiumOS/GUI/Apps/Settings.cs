@@ -1,10 +1,8 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.IO;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Network;
 using HolmiumOS.System;
+using Cosmos.Kernel.System.FileSystem;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -12,13 +10,22 @@ namespace HolmiumOS.GUI.Apps
     {
         private const int TabX = 12;
         private const int TabY = 12;
-        private const int TabWidth = 520;
+        private const int TabWidth = 700;
         private const int TabHeight = 456;
+        private const int ContentWidth = TabWidth - TabControl.VerticalTabBarWidth;
+        private const int W = 520;
 
         private TabControl? _tabs;
+        private TabControl? _userTabs;
         private Label? _statusLabel;
 
-        // Kullanicilar sekmesi
+        private Label? _homeUserLabel;
+        private Label? _homePermLabel;
+        private Label? _homeNetLabel;
+        private Label? _homeKeyboardLabel;
+        private Label? _homeWallpaperLabel;
+        private Label? _homeStorageLabel;
+
         private ListBox? _usersListBox;
         private readonly List<string> _userNames = new List<string>();
         private string? _selectedUsername;
@@ -28,14 +35,12 @@ namespace HolmiumOS.GUI.Apps
         private Label? _passwordHintLabel;
         private Label? _userStatusLabel;
 
-        // Yetkiler sekmesi
         private Label? _permUserLabel;
         private Label? _permStatusLabel;
         private Label? _permFeedbackLabel;
         private Button? _elevateButton;
         private Button? _revokeButton;
 
-        // Klavye sekmesi
         private ListBox? _keyboardListBox;
         private Label? _keyboardStatusLabel;
         private readonly (string Code, string Name)[] _keyboardLayouts =
@@ -49,13 +54,19 @@ namespace HolmiumOS.GUI.Apps
             ("dvorak", "Dvorak (dvorak)")
         };
 
-        // Ag sekmesi
         private Label? _netStatusLabel;
         private Label? _netIpLabel;
         private Label? _netGatewayLabel;
         private TextBox? _dnsInput;
         private TextBox? _pingInput;
         private Label? _netFeedbackLabel;
+
+        private ListBox? _volumeListBox;
+        private Label? _storageDetailLabel;
+        private Label? _storageBarLabel;
+        private Label? _storageFeedbackLabel;
+        private readonly List<(string Root, long Total, long Free, string Fs)> _volumes =
+            new List<(string, long, long, string)>();
 
         private readonly (string Title, string Path)[] _wallpapers =
         {
@@ -76,69 +87,160 @@ namespace HolmiumOS.GUI.Apps
 
             Window.Title = "Ayarlar";
 
-            _tabs = new TabControl(TabX, TabY, TabWidth, TabHeight);
+            _tabs = new TabControl(TabX, TabY, TabWidth, TabHeight)
+            {
+                TabAlignment = TabAlignment.Vertical
+            };
             _tabs.SelectedIndexChanged = index =>
             {
-                if (index == 1)
-                    RefreshUsers();
-                else if (index == 2)
-                    RefreshPermissionsTab();
-                else if (index == 4)
-                    RefreshNetworkTab();
+                switch (index)
+                {
+                    case 0: RefreshHomeTab(); break;
+                    case 2: RefreshUsers(); RefreshPermissionsTab(); break;
+                    case 4: RefreshNetworkTab(); break;
+                    case 5: RefreshStorageTab(); break;
+                }
                 Init.MarkSceneDirty();
             };
 
-            BuildWallpaperTab(_tabs.AddTab("Duvar Kagidi", showCloseButton: false));
-            BuildUsersTab(_tabs.AddTab("Kullanicilar", showCloseButton: false));
-            BuildPermissionsTab(_tabs.AddTab("Yetkiler", showCloseButton: false));
-            BuildKeyboardTab(_tabs.AddTab("Klavye", showCloseButton: false));
-            BuildNetworkTab(_tabs.AddTab("Ag", showCloseButton: false));
+            BuildHomeTab(_tabs.AddTab("Giris", showCloseButton: false));             // 0
+            BuildWallpaperTab(_tabs.AddTab("Duvar Kagidi", showCloseButton: false)); // 1
+            BuildUsersTab(_tabs.AddTab("Kullanicilar", showCloseButton: false));     // 2
+            BuildKeyboardTab(_tabs.AddTab("Klavye", showCloseButton: false));        // 3
+            BuildNetworkTab(_tabs.AddTab("Ag", showCloseButton: false));             // 4
+            BuildStorageTab(_tabs.AddTab("Depolama", showCloseButton: false));       // 5
 
             _tabs.SelectedIndex = 0;
             _tabs.SyncTabVisibility();
+            RefreshHomeTab();
 
             Window.AddControl(_tabs);
             Window.UpdateSize();
             Init.MarkSceneDirty();
         }
 
+        // =====================================================================
+        //  GIRIS (ANA SAYFA)
+        // =====================================================================
+
+        private void BuildHomeTab(TabPage page)
+        {
+            page.AddControl(new Label("HolmiumOS Ayarlar", 14, 14) { Width = W });
+            page.AddControl(new Label("Sistem ozeti", 14, 40) { Width = W });
+
+            _homeUserLabel = new Label("", 14, 74) { Width = W };
+            _homePermLabel = new Label("", 14, 98) { Width = W };
+            _homeNetLabel = new Label("", 14, 122) { Width = W };
+            _homeKeyboardLabel = new Label("", 14, 146) { Width = W };
+            _homeWallpaperLabel = new Label("", 14, 170) { Width = W };
+            _homeStorageLabel = new Label("", 14, 194) { Width = W };
+
+            page.AddControl(_homeUserLabel);
+            page.AddControl(_homePermLabel);
+            page.AddControl(_homeNetLabel);
+            page.AddControl(_homeKeyboardLabel);
+            page.AddControl(_homeWallpaperLabel);
+            page.AddControl(_homeStorageLabel);
+
+            RefreshHomeTab();
+        }
+
+        private void GoToTab(int index)
+        {
+            if (_tabs == null)
+                return;
+            _tabs.SelectedIndex = index;
+            Init.MarkSceneDirty();
+        }
+
+        private void RefreshHomeTab()
+        {
+            if (_homeUserLabel == null || _homePermLabel == null || _homeNetLabel == null ||
+                _homeKeyboardLabel == null || _homeWallpaperLabel == null || _homeStorageLabel == null)
+                return;
+
+            _homeUserLabel.Text = "Kullanici: " + (UserManager.IsLoggedIn ? UserManager.CurrentUser : "Oturum yok");
+
+            if (UserManager.IsRoot)
+                _homePermLabel.Text = "Yetki: Root (tam yetki)";
+            else if (PermissionManager.IsElevated)
+                _homePermLabel.Text = "Yetki: Yonetici yetkisi aktif";
+            else
+                _homePermLabel.Text = "Yetki: Standart kullanici";
+
+            _homeNetLabel.Text = "Ag: " + (NetworkManager.IsConnected
+                ? "Bagli (" + NetworkManager.LocalIp + ")"
+                : "Bagli degil");
+
+            _homeKeyboardLabel.Text = "Klavye duzeni: " + UserConfig.CurrentKeyboardLayout;
+
+            string wp = Init.CurrentWallpaperPath;
+            _homeWallpaperLabel.Text = "Duvar kagidi: " + (string.IsNullOrEmpty(wp) ? "Duz renk" : Path.GetFileName(wp));
+
+            if (_volumes.Count > 0)
+            {
+                var v = _volumes[0];
+                long used = Math.Max(0, v.Total - v.Free);
+                int percent = v.Total > 0 ? (int)(used * 100 / v.Total) : 0;
+                _homeStorageLabel.Text = $"Depolama ({v.Root}): {FormatSize(used)} / {FormatSize(v.Total)}  (%{percent})";
+            }
+            else
+            {
+                _homeStorageLabel.Text = "Depolama: bilgi yok";
+            }
+        }
+
+
         private void BuildUsersTab(TabPage page)
+        {
+            _userTabs = new TabControl(0, 0, ContentWidth, TabHeight);
+            _userTabs.SelectedIndexChanged = index =>
+            {
+                if (index == 0) RefreshUsers();
+                else RefreshPermissionsTab();
+                Init.MarkSceneDirty();
+            };
+
+            BuildAccountsPage(_userTabs.AddTab("Hesaplar", showCloseButton: false));
+            BuildPermissionsTab(_userTabs.AddTab("Izinler", showCloseButton: false));
+
+            _userTabs.SelectedIndex = 0;
+            _userTabs.SyncTabVisibility();
+            page.AddControl(_userTabs);
+        }
+
+        private void BuildAccountsPage(TabPage page)
         {
             page.AddControl(new Label("Kayitli kullanicilar:", 14, 12));
 
-            _usersListBox = new ListBox(14, 36, 492, 132);
+            _usersListBox = new ListBox(14, 36, W, 120);
             _usersListBox.OnSelectedIndexChanged = (index, _) => OnUserSelected(index);
             page.AddControl(_usersListBox);
 
-            _selectedUserLabel = new Label("Secim yok (yeni kullanici ekleyebilirsiniz)", 14, 178) { Width = 492 };
+            _selectedUserLabel = new Label("Secim yok (yeni kullanici ekleyebilirsiniz)", 14, 166) { Width = W };
             page.AddControl(_selectedUserLabel);
 
-            page.AddControl(new Label("Kullanici adi:", 14, 204));
-            _usernameInput = new TextBox(14, 226, 238, 36) { MaxLength = 32 };
+            page.AddControl(new Label("Kullanici adi:", 14, 192));
+            _usernameInput = new TextBox(14, 214, 252, 36) { MaxLength = 32 };
             page.AddControl(_usernameInput);
 
-            page.AddControl(new Label("Parola:", 268, 204));
-            _passwordInput = new TextBox(268, 226, 238, 36)
+            page.AddControl(new Label("Parola:", 282, 192));
+            _passwordInput = new TextBox(282, 214, 252, 36)
             {
                 MaxLength = 64,
                 PasswordMode = true
             };
             page.AddControl(_passwordInput);
 
-            _passwordHintLabel = new Label("Yeni hesap icin parola zorunludur.", 14, 270) { Width = 492 };
+            _passwordHintLabel = new Label("Yeni hesap icin parola zorunludur.", 14, 258) { Width = W };
             page.AddControl(_passwordHintLabel);
 
-            var addButton = new Button("Ekle", 14, 298, 114, 36) { ClickAction = AddUser };
-            var editButton = new Button("Duzenle", 140, 298, 114, 36) { ClickAction = EditSelectedUser };
-            var deleteButton = new Button("Sil", 266, 298, 114, 36) { ClickAction = DeleteSelectedUser };
-            var clearButton = new Button("Temizle", 392, 298, 114, 36) { ClickAction = ClearUserForm };
+            page.AddControl(new Button("Ekle", 14, 286, 120, 36) { ClickAction = AddUser });
+            page.AddControl(new Button("Duzenle", 146, 286, 120, 36) { ClickAction = EditSelectedUser });
+            page.AddControl(new Button("Sil", 278, 286, 120, 36) { ClickAction = DeleteSelectedUser });
+            page.AddControl(new Button("Temizle", 410, 286, 124, 36) { ClickAction = ClearUserForm });
 
-            page.AddControl(addButton);
-            page.AddControl(editButton);
-            page.AddControl(deleteButton);
-            page.AddControl(clearButton);
-
-            _userStatusLabel = new Label("", 14, 346) { Width = 492 };
+            _userStatusLabel = new Label("", 14, 334) { Width = W };
             page.AddControl(_userStatusLabel);
 
             RefreshUsers();
@@ -148,14 +250,14 @@ namespace HolmiumOS.GUI.Apps
         {
             page.AddControl(new Label("Oturum ve Yetki Yonetimi", 14, 14));
 
-            _permUserLabel = new Label("", 14, 46) { Width = 492 };
-            _permStatusLabel = new Label("", 14, 74) { Width = 492 };
+            _permUserLabel = new Label("", 14, 46) { Width = W };
+            _permStatusLabel = new Label("", 14, 74) { Width = W };
             page.AddControl(_permUserLabel);
             page.AddControl(_permStatusLabel);
 
-            page.AddControl(new Label("Standart kullanicilar yalnizca kendi ev klasoru ve /mnt/tmp icinde", 14, 112) { Width = 492 });
-            page.AddControl(new Label("degisiklik yapabilir. Sistem ve kullanici islemleri root parolasi ister.", 14, 134) { Width = 492 });
-            page.AddControl(new Label("Yetki alindiginda root dogrulamasi 2 dakika boyunca gecerli kalir.", 14, 156) { Width = 492 });
+            page.AddControl(new Label("Standart kullanicilar yalnizca kendi ev klasoru ve /mnt/tmp icinde", 14, 112) { Width = W });
+            page.AddControl(new Label("degisiklik yapabilir. Sistem ve kullanici islemleri root parolasi ister.", 14, 134) { Width = W });
+            page.AddControl(new Label("Yetki alindiginda root dogrulamasi 2 dakika boyunca gecerli kalir.", 14, 156) { Width = W });
 
             _elevateButton = new Button("Yonetici Yetkisi Al", 14, 196, 200, 38)
             {
@@ -165,7 +267,7 @@ namespace HolmiumOS.GUI.Apps
             {
                 ClickAction = RevokeElevation
             };
-            var refreshBtn = new Button("Yenile", 398, 196, 108, 38)
+            var refreshBtn = new Button("Yenile", 398, 196, 136, 38)
             {
                 ClickAction = () =>
                 {
@@ -178,7 +280,7 @@ namespace HolmiumOS.GUI.Apps
             page.AddControl(_revokeButton);
             page.AddControl(refreshBtn);
 
-            _permFeedbackLabel = new Label("", 14, 250) { Width = 492 };
+            _permFeedbackLabel = new Label("", 14, 250) { Width = W };
             page.AddControl(_permFeedbackLabel);
 
             RefreshPermissionsTab();
@@ -347,10 +449,10 @@ namespace HolmiumOS.GUI.Apps
                         {
                             if (UserManager.CreateUser(username, password))
                             {
-                                _userStatusLabel.Text = username + " kullanicisi eklendi.";
                                 ClearUserForm();
                                 RefreshUsers();
                                 SelectUserInList(username);
+                                _userStatusLabel.Text = username + " kullanicisi eklendi.";
                                 NotificationManager.Add("Ayarlar", username + " kullanicisi eklendi.", NotificationType.Success, 4);
                             }
                             else
@@ -639,11 +741,12 @@ namespace HolmiumOS.GUI.Apps
             }
         }
 
+
         private void BuildWallpaperTab(TabPage page)
         {
             page.AddControl(new Label("Duvar Kagitlari:", 14, 12));
 
-            int cardW = 236;
+            int cardW = 258;
             int picH = 88;
             int btnH = 28;
             int colGap = 20;
@@ -690,17 +793,17 @@ namespace HolmiumOS.GUI.Apps
 
             int colorBtnY = colorSectionY + 24;
             AddColorButton(page, "Koyu Gri", Color.FromArgb(20, 20, 24), 14, colorBtnY);
-            AddColorButton(page, "Gece Mavisi", Color.FromArgb(18, 28, 48), 182, colorBtnY);
-            AddColorButton(page, "Zumrut", Color.FromArgb(16, 44, 42), 350, colorBtnY);
+            AddColorButton(page, "Gece Mavisi", Color.FromArgb(18, 28, 48), 194, colorBtnY);
+            AddColorButton(page, "Zumrut", Color.FromArgb(16, 44, 42), 374, colorBtnY);
 
-            _statusLabel = new Label("", 14, colorBtnY + 42) { Width = 492 };
+            _statusLabel = new Label("", 14, colorBtnY + 42) { Width = W };
             SetStatusFileName(Init.CurrentWallpaperPath);
             page.AddControl(_statusLabel);
         }
 
         private void AddColorButton(TabPage page, string title, Color color, int x, int y)
         {
-            var btn = new Button(title, x, y, 156, 30);
+            var btn = new Button(title, x, y, 172, 30);
             btn.ClickAction = () =>
             {
                 Init.SetDesktopBackground(color);
@@ -713,11 +816,21 @@ namespace HolmiumOS.GUI.Apps
             page.AddControl(btn);
         }
 
+        private void SetStatusFileName(string path)
+        {
+            if (_statusLabel == null)
+                return;
+
+            string fileName = string.IsNullOrEmpty(path) ? "Yok" : Path.GetFileName(path);
+            _statusLabel.Text = "Aktif: " + fileName;
+        }
+
+
         private void BuildKeyboardTab(TabPage page)
         {
-            page.AddControl(new Label("Klavye Duzeni Secimi (.config/keyboard-layout):", 14, 14) { Width = 492 });
+            page.AddControl(new Label("Klavye Duzeni Secimi (.config/keyboard-layout):", 14, 14) { Width = W });
 
-            _keyboardListBox = new ListBox(14, 44, 492, 220);
+            _keyboardListBox = new ListBox(14, 44, W, 220);
             int activeIndex = 0;
             for (int i = 0; i < _keyboardLayouts.Length; i++)
             {
@@ -728,13 +841,12 @@ namespace HolmiumOS.GUI.Apps
             _keyboardListBox.SelectIndex(activeIndex);
             page.AddControl(_keyboardListBox);
 
-            var applyBtn = new Button("Klavye Duzenini Uygula", 14, 280, 220, 38)
+            page.AddControl(new Button("Klavye Duzenini Uygula", 14, 280, 220, 38)
             {
                 ClickAction = ApplySelectedKeyboardLayout
-            };
-            page.AddControl(applyBtn);
+            });
 
-            _keyboardStatusLabel = new Label("Aktif duzen: " + UserConfig.CurrentKeyboardLayout, 14, 332) { Width = 492 };
+            _keyboardStatusLabel = new Label("Aktif duzen: " + UserConfig.CurrentKeyboardLayout, 14, 332) { Width = W };
             page.AddControl(_keyboardStatusLabel);
         }
 
@@ -760,34 +872,32 @@ namespace HolmiumOS.GUI.Apps
             Init.MarkSceneDirty();
         }
 
+
         private void BuildNetworkTab(TabPage page)
         {
-            page.AddControl(new Label("Ag Baglantisi ve DNS Ayarlari", 14, 14) { Width = 492 });
+            page.AddControl(new Label("Ag Baglantisi ve DNS Ayarlari", 14, 14) { Width = W });
 
-            _netStatusLabel = new Label("", 14, 44) { Width = 492 };
-            _netIpLabel = new Label("", 14, 70) { Width = 492 };
-            _netGatewayLabel = new Label("", 14, 96) { Width = 492 };
+            _netStatusLabel = new Label("", 14, 44) { Width = W };
+            _netIpLabel = new Label("", 14, 70) { Width = W };
+            _netGatewayLabel = new Label("", 14, 96) { Width = W };
             page.AddControl(_netStatusLabel);
             page.AddControl(_netIpLabel);
             page.AddControl(_netGatewayLabel);
 
             page.AddControl(new Label("DNS Sunucusu:", 14, 132));
-            _dnsInput = new TextBox(14, 156, 220, 36) { Text = NetworkManager.DnsServerIp, MaxLength = 45 };
+            _dnsInput = new TextBox(14, 156, 252, 36) { Text = NetworkManager.DnsServerIp, MaxLength = 45 };
             page.AddControl(_dnsInput);
 
-            var saveDnsBtn = new Button("DNS Kaydet", 246, 156, 120, 36) { ClickAction = SaveDns };
-            var dhcpBtn = new Button("DHCP Yenile", 378, 156, 128, 36) { ClickAction = RenewDhcp };
-            page.AddControl(saveDnsBtn);
-            page.AddControl(dhcpBtn);
+            page.AddControl(new Button("DNS Kaydet", 278, 156, 120, 36) { ClickAction = SaveDns });
+            page.AddControl(new Button("DHCP Yenile", 410, 156, 124, 36) { ClickAction = RenewDhcp });
 
             page.AddControl(new Label("Ping Testi (IP veya Alan Adi):", 14, 210));
-            _pingInput = new TextBox(14, 234, 352, 36) { Text = "1.1.1.1", MaxLength = 64 };
+            _pingInput = new TextBox(14, 234, 384, 36) { Text = "1.1.1.1", MaxLength = 64 };
             page.AddControl(_pingInput);
 
-            var pingBtn = new Button("Ping At", 378, 234, 128, 36) { ClickAction = RunPingTest };
-            page.AddControl(pingBtn);
+            page.AddControl(new Button("Ping At", 410, 234, 124, 36) { ClickAction = RunPingTest });
 
-            _netFeedbackLabel = new Label("", 14, 286) { Width = 492 };
+            _netFeedbackLabel = new Label("", 14, 286) { Width = W };
             page.AddControl(_netFeedbackLabel);
 
             RefreshNetworkTab();
@@ -835,13 +945,118 @@ namespace HolmiumOS.GUI.Apps
             Init.MarkSceneDirty();
         }
 
-        private void SetStatusFileName(string path)
+
+        private void BuildStorageTab(TabPage page)
         {
-            if (_statusLabel == null)
+            page.AddControl(new Label("Depolama Birimleri (Cosmos VFS)", 14, 14) { Width = W });
+
+            _volumeListBox = new ListBox(14, 44, W, 130);
+            _volumeListBox.OnSelectedIndexChanged = (index, _) =>
+            {
+                UpdateStorageDetail(index);
+                Init.MarkSceneDirty();
+            };
+            page.AddControl(_volumeListBox);
+
+            _storageDetailLabel = new Label("", 14, 188) { Width = W };
+            page.AddControl(_storageDetailLabel);
+
+            _storageBarLabel = new Label("", 14, 216) { Width = W };
+            page.AddControl(_storageBarLabel);
+
+            page.AddControl(new Button("Yenile", 14, 256, 120, 36)
+            {
+                ClickAction = () =>
+                {
+                    RefreshStorageTab();
+                    Init.MarkSceneDirty();
+                }
+            });
+
+            _storageFeedbackLabel = new Label("", 14, 304) { Width = W };
+            page.AddControl(_storageFeedbackLabel);
+
+            RefreshStorageTab();
+        }
+
+        private void RefreshStorageTab()
+        {
+            if (_volumeListBox == null || _storageFeedbackLabel == null)
                 return;
 
-            string fileName = string.IsNullOrEmpty(path) ? "Yok" : Path.GetFileName(path);
-            _statusLabel.Text = "Aktif: " + fileName;
+            _volumeListBox.Clear();
+            _volumes.Clear();
+            _storageFeedbackLabel.Text = "";
+
+            try
+            {
+                foreach (VfsMount m in VfsManager.Mounts)
+                {
+                    string root = m.MountPoint;
+                    long total = 0, free = 0;
+                    string fs = m.Name;
+
+                    if (VfsManager.TryStatFs(root, out VfsStatFs stats))
+                    {
+                        total = (long)(stats.Blocks * stats.BlockSize);
+                        free = (long)(stats.AvailableBlocks * stats.BlockSize);
+                    }
+
+                    _volumes.Add((root, total, free, fs));
+                    string ro = m.IsReadOnly ? " (salt okunur)" : "";
+                    _volumeListBox.AddItem($"{root}   {FormatSize(total)}   [{fs}]{ro}");
+                }
+            }
+            catch (Exception)
+            {
+                _storageFeedbackLabel.Text = "Depolama birimleri okunamadi.";
+            }
+
+            if (_volumes.Count == 0)
+            {
+                if (string.IsNullOrEmpty(_storageFeedbackLabel.Text))
+                    _storageFeedbackLabel.Text = "Bagli depolama birimi bulunamadi.";
+                if (_storageDetailLabel != null) _storageDetailLabel.Text = "";
+                if (_storageBarLabel != null) _storageBarLabel.Text = "";
+                return;
+            }
+
+            _volumeListBox.SelectIndex(0);
+            UpdateStorageDetail(0);
+        }
+
+        private void UpdateStorageDetail(int index)
+        {
+            if (_storageDetailLabel == null || _storageBarLabel == null)
+                return;
+
+            if (index < 0 || index >= _volumes.Count)
+            {
+                _storageDetailLabel.Text = "";
+                _storageBarLabel.Text = "";
+                return;
+            }
+
+            var v = _volumes[index];
+            long used = Math.Max(0, v.Total - v.Free);
+            int percent = v.Total > 0 ? (int)(used * 100 / v.Total) : 0;
+
+            _storageDetailLabel.Text =
+                $"{v.Root}  Toplam: {FormatSize(v.Total)}  Kullanilan: {FormatSize(used)}  Bos: {FormatSize(v.Free)}";
+
+            const int barLen = 40;
+            int filled = Math.Clamp(percent * barLen / 100, 0, barLen);
+            _storageBarLabel.Text = "[" + new string('#', filled) + new string('-', barLen - filled) + "] %" + percent;
+        }
+
+        private static string FormatSize(long bytes)
+        {
+            if (bytes <= 0) return "0 B";
+            const long KB = 1024, MB = KB * 1024, GB = MB * 1024;
+            if (bytes >= GB) return (bytes / GB) + "." + ((bytes % GB) * 10 / GB) + " GB";
+            if (bytes >= MB) return (bytes / MB) + "." + ((bytes % MB) * 10 / MB) + " MB";
+            if (bytes >= KB) return (bytes / KB) + " KB";
+            return bytes + " B";
         }
     }
 }

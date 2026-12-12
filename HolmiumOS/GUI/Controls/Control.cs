@@ -17,6 +17,7 @@ namespace HolmiumOS.GUI.Controls
         public int BaseHeight;
 
         public bool Visible = true;
+        public bool Enabled = true;
         public bool Focused = false;
 
         public bool Hovered = false;
@@ -63,6 +64,19 @@ namespace HolmiumOS.GUI.Controls
         // This keeps hover feedback consistent without each control duplicating hit testing.
         public virtual void UpdateInput(int mouseX, int mouseY, bool leftDown)
         {
+            if (!Enabled)
+            {
+                if (Hovered || Pressed || Focused)
+                {
+                    Hovered = false;
+                    Pressed = false;
+                    Focused = false;
+                    Invalidate();
+                    Init.MarkDirtyRect(X, Y, Width + 1, Height + 1);
+                }
+                return;
+            }
+
             bool newHovered = Contains(mouseX, mouseY);
             bool newPressed = newHovered && leftDown;
 

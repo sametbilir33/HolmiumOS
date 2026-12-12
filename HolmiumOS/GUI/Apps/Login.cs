@@ -1,5 +1,6 @@
 using System;
 using Cosmos.Kernel.System;
+using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
 
@@ -7,11 +8,12 @@ namespace HolmiumOS.GUI.Apps
 {
     public class Login : AppBase
     {
+        private const int Margin = 20;
+        private const int ContentW = 300;
+        private const int Gap = 12;
+
         private TextBox? usernameTextBox;
         private TextBox? passwordTextBox;
-        private Button? loginButton;
-        private Button? rebootButton;
-        private Button? shutdownButton;
         private Label? statusLabel;
 
         public Login() : base("Giriş Yap")
@@ -25,46 +27,62 @@ namespace HolmiumOS.GUI.Apps
 
             Window.Title = "Giriş Yap";
 
-            Label welcomeLabel = new Label("HolmiumOS", 20, 20);
-            Label subtitleLabel = new Label("Hesabınıza giriş yapın", 20, 55);
-            Label userTitle = new Label("Kullanıcı adı", 20, 105);
-            usernameTextBox = new TextBox(20, 135, 300, 42)
+            // Başlık bölümü
+            Window.AddControl(new Label("HolmiumOS", Margin, 24));
+            Window.AddControl(new Label("Hesabınıza giriş yapın", Margin, 56));
+
+            // Kullanıcı adı
+            Window.AddControl(new Label("Kullanıcı adı", Margin, 104));
+            usernameTextBox = new TextBox(Margin, 128, ContentW, 44)
             {
                 Text = "",
                 MaxLength = 32
             };
+            Window.AddControl(usernameTextBox);
 
-            Label passTitle = new Label("Şifre", 20, 195);
-            passwordTextBox = new TextBox(20, 225, 300, 42)
+            // Şifre
+            Window.AddControl(new Label("Şifre", Margin, 188));
+            passwordTextBox = new TextBox(Margin, 212, ContentW, 44)
             {
                 Text = "",
-                MaxLength = 64
+                MaxLength = 64,
+                PasswordMode = true
             };
+            Window.AddControl(passwordTextBox);
 
-            statusLabel = new Label("Giriş bilgilerinizi bekliyorum.", 20, 285);
-            loginButton = new Button("Giriş Yap", 20, 330, 300, 50)
+            // Durum mesajı (sadece hata/bilgi olduğunda dolu)
+            statusLabel = new Label("", Margin, 268) { Width = ContentW };
+            Window.AddControl(statusLabel);
+
+            // Ana işlem
+            Window.AddControl(new Button("Giriş Yap", Margin, 306, ContentW, 50)
             {
                 ClickAction = OnLoginButtonClick
-            };
-            rebootButton = new Button("Yeniden Başlat", 20, 395, 180, 45)
+            });
+
+            // İkincil işlemler: eşit genişlikte iki buton
+            int halfW = (ContentW - Gap) / 2;
+            Window.AddControl(new Button("Yeniden Başlat", Margin, 372, halfW, 44)
             {
                 ClickAction = OnRebootClick
-            };
-            shutdownButton = new Button("Kapat", 210, 395, 110, 45)
+            });
+            Window.AddControl(new Button("Kapat", Margin + halfW + Gap, 372, halfW, 44)
             {
                 ClickAction = OnShutdownClick
-            };
+            });
 
-            Window.AddControl(welcomeLabel);
-            Window.AddControl(subtitleLabel);
-            Window.AddControl(userTitle);
-            Window.AddControl(usernameTextBox);
-            Window.AddControl(passTitle);
-            Window.AddControl(passwordTextBox);
-            Window.AddControl(statusLabel);
-            Window.AddControl(loginButton);
-            Window.AddControl(rebootButton);
-            Window.AddControl(shutdownButton);
+            usernameTextBox.Focused = true;
+        }
+
+        public override bool OnKeyDown(KeyEvent keyEvent)
+        {
+            if (keyEvent.Key == Key.Enter)
+            {
+                OnLoginButtonClick();
+                return true;
+            }
+
+            return false;
         }
 
         private void OnLoginButtonClick()
@@ -77,18 +95,17 @@ namespace HolmiumOS.GUI.Apps
 
             if (string.IsNullOrWhiteSpace(username))
             {
-                statusLabel.Text = "Kullanıcı adı boş bırakılamaz.";
+                SetStatus("Kullanıcı adı boş bırakılamaz.");
                 return;
             }
 
             try
             {
-                statusLabel.Text = "Doğrulanıyor...";
+                SetStatus("Doğrulanıyor...");
 
                 if (UserManager.Login(username, password))
                 {
                     UserConfig.ApplyForCurrentUser();
-                    statusLabel.Text = "Giriş başarılı!";
                     SendNotification("Sistem", "Giriş başarılı! Hoş geldiniz.", NotificationType.Success, 5);
 
                     if (Window != null)
@@ -96,13 +113,21 @@ namespace HolmiumOS.GUI.Apps
                 }
                 else
                 {
-                    statusLabel.Text = "Kullanıcı adı veya şifre hatalı.";
+                    passwordTextBox.Text = "";
+                    SetStatus("Kullanıcı adı veya şifre hatalı.");
                 }
             }
             catch (Exception ex)
             {
-                statusLabel.Text = "Giriş hatası: " + ex.GetType().Name;
+                SetStatus("Giriş hatası: " + ex.GetType().Name);
             }
+        }
+
+        private void SetStatus(string text)
+        {
+            if (statusLabel != null)
+                statusLabel.Text = text;
+            Init.MarkSceneDirty();
         }
 
         private void OnRebootClick()

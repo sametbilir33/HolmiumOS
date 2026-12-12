@@ -551,13 +551,15 @@ namespace HolmiumOS.GUI
 
             if (control is TabControl tabs && tabs.SelectedTab is TabPage page)
             {
+                global::System.Drawing.Rectangle body = tabs.GetBodyRectAt(absX, absY);
+
                 for (int i = page.Controls.Count - 1; i >= 0; i--)
                 {
                     Control child = page.Controls[i];
                     Control? hoveredChild = FindHoveredControl(
                         child,
-                        absX + child.X,
-                        absY + TabControl.TabHeaderHeight + child.Y,
+                        body.X + child.X,
+                        body.Y + child.Y,
                         mx,
                         my);
                     if (hoveredChild != null)
@@ -567,6 +569,7 @@ namespace HolmiumOS.GUI
                     }
                 }
             }
+
             else if (control is Panel panel)
             {
                 for (int i = panel.Children.Count - 1; i >= 0; i--)
@@ -696,46 +699,45 @@ namespace HolmiumOS.GUI
             if (activeWindow.App != null && activeWindow.App.OnKeyDown(keyEvent))
                 return;
 
-            int count = activeWindow.Controls.Count;
+            DispatchKeyToFocused(activeWindow.Controls, keyEvent);
+        }
 
-            for (int i = 0; i < count; i++)
+        private static bool DispatchKeyToFocused(IReadOnlyList<Control> controls, KeyEvent keyEvent)
+        {
+            for (int i = 0; i < controls.Count; i++)
             {
-                var control = activeWindow.Controls[i];
+                Control? c = controls[i];
+                if (c == null) continue;
 
-                if (control is TextBox textBox && textBox.Focused)
+                if (c is TextBox textBox && textBox.Focused)
                 {
                     textBox.KeyPressed(keyEvent);
-                    return;
+                    return true;
                 }
 
-                if (control is RichTextBox richTextBox && richTextBox.Focused)
+                if (c is RichTextBox richTextBox && richTextBox.Focused)
                 {
                     richTextBox.KeyPressed(keyEvent);
-                    return;
+                    return true;
                 }
 
-                if (control is TabControl tabControl && tabControl.Visible)
+                if (c is TabControl tabControl && tabControl.Visible)
                 {
                     TabPage? page = tabControl.SelectedTab;
-                    if (page == null) continue;
-
-                    for (int j = 0; j < page.Controls.Count; j++)
-                    {
-                        var pageCtrl = page.Controls[j];
-                        if (pageCtrl is TextBox pageTextBox && pageTextBox.Focused)
-                        {
-                            pageTextBox.KeyPressed(keyEvent);
-                            return;
-                        }
-
-                        if (pageCtrl is RichTextBox pageRichTextBox && pageRichTextBox.Focused)
-                        {
-                            pageRichTextBox.KeyPressed(keyEvent);
-                            return;
-                        }
-                    }
+                    if (page != null && DispatchKeyToFocused(page.Controls, keyEvent))
+                        return true;
+                }
+                else if (c is Panel panel && DispatchKeyToFocused(panel.Children, keyEvent))
+                {
+                    return true;
+                }
+                else if (c is GroupBox groupBox && DispatchKeyToFocused(groupBox.Children, keyEvent))
+                {
+                    return true;
                 }
             }
+
+            return false;
         }
     }
 }
