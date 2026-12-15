@@ -198,19 +198,20 @@ namespace HolmiumOS.GUI.Controls
             IsDropped = false;
         }
 
+
         public void HandleAbsoluteClick(int windowX, int windowY, int mx, int my)
         {
-            int absX = windowX + X;
-            int absY = windowY + Window.TitleBarHeight + Y;
+            HandleAbsoluteClickAt(windowX + X, windowY + Window.TitleBarHeight + Y, mx, my);
+        }
 
+        public void HandleAbsoluteClickAt(int absX, int absY, int mx, int my)
+        {
             int listTop = absY + Height;
             int listBottom = listTop + Items.Count * ItemHeight;
 
             if (mx >= absX && mx <= absX + Width && my >= listTop && my < listBottom)
             {
-                int relativeY = my - listTop;
-                int clickedIndex = relativeY / ItemHeight;
-
+                int clickedIndex = (my - listTop) / ItemHeight;
                 if (clickedIndex >= 0 && clickedIndex < Items.Count)
                 {
                     SelectedIndex = clickedIndex;
@@ -219,6 +220,7 @@ namespace HolmiumOS.GUI.Controls
             }
 
             IsDropped = false;
+            Invalidate();
         }
     }
 }

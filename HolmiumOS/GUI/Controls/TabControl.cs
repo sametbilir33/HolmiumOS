@@ -410,6 +410,28 @@ namespace HolmiumOS.GUI.Controls
                 return true;
             }
 
+            for (int j = page.Controls.Count - 1; j >= 0; j--)
+            {
+                if (page.Controls[j] is not ComboBox cb || !cb.IsDropped || !cb.Visible || !cb.Enabled) continue;
+
+                int pAbsX = bodyAbsX + cb.X;
+                int pAbsY = bodyAbsY + cb.Y;
+                int listTop = pAbsY + cb.Height;
+                int listBottom = listTop + cb.Items.Count * 36;
+
+                bool inDropdown = mx >= pAbsX && mx <= pAbsX + cb.Width && my >= listTop && my < listBottom;
+                bool inComboBox = mx >= pAbsX && mx <= pAbsX + cb.Width && my >= pAbsY && my <= pAbsY + cb.Height;
+
+                if (inDropdown)
+                {
+                    cb.HandleAbsoluteClickAt(pAbsX, pAbsY, mx, my);
+                    return true;
+                }
+
+                if (!inComboBox)
+                    cb.CloseDropdown();
+            }
+
             // 2) Normal kontroller
             for (int j = page.Controls.Count - 1; j >= 0; j--)
             {
@@ -706,20 +728,25 @@ namespace HolmiumOS.GUI.Controls
             return baseSize > 0 ? (float)size / baseSize : fallback;
         }
 
+
         private static void DrawPageControls(Canvas canvas, TabPage page, int originX, int originY)
         {
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < 3; pass++)
             {
-                bool drawPickers = pass == 1;
+                bool drawComboPopups = pass == 1;
+                bool drawPickers = pass == 2;
+
                 for (int i = 0; i < page.Controls.Count; i++)
                 {
                     Control? control = page.Controls[i];
-                    if (control == null || !control.Visible)
-                        continue;
+                    if (control == null || !control.Visible) continue;
 
                     bool isPicker = control is DatePicker || control is ColorPicker;
-                    if (isPicker != drawPickers)
-                        continue;
+                    bool isDroppedCombo = control is ComboBox combo && combo.IsDropped;
+
+                    if (pass == 0 && (isPicker || isDroppedCombo)) continue;
+                    if (drawComboPopups && !isDroppedCombo) continue;
+                    if (drawPickers && !isPicker) continue;
 
                     int oldX = control.X;
                     int oldY = control.Y;
