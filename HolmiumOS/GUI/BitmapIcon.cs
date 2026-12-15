@@ -109,7 +109,8 @@ namespace HolmiumOS.GUI
             ["Spreadsheet"] = "spreadsheet",
             ["NumberGuess"] = "numberguess",
             ["Installer"] = "application",
-            ["PolkitAgent"] = "application"
+            ["PolkitAgent"] = "application",
+            ["LogViewer"] = "application"
         };
 
         private static readonly Dictionary<string, int> IconIndices = new Dictionary<string, int>

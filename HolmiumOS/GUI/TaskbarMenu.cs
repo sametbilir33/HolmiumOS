@@ -107,8 +107,8 @@ namespace HolmiumOS.GUI
         private static BitmapIcon? _lockIcon;
         private static BitmapIcon? _logoutIcon;
 
-        private static readonly Canvas?[] _tileNormalCache = new Canvas?[16];
-        private static readonly Canvas?[] _tileHoverCache = new Canvas?[16];
+        private static readonly Canvas?[] _tileNormalCache = new Canvas?[17]; //TODO: Her Yeni APP Eklendiğinde Burayı Güncelle
+        private static readonly Canvas?[] _tileHoverCache = new Canvas?[17]; //TODO: Her Yeni APP Eklendiğinde Burayı Güncelle
 
         private static readonly Canvas?[] _chipNormalCache = new Canvas?[4];
         private static readonly Canvas?[] _chipSelectedCache = new Canvas?[4];
@@ -139,6 +139,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>()),
             new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>()),
             new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
+            new MenuItem("Günlük Görüntüleyici", "Sistem", () => AppManager.Run<Apps.LogViewer>()),
             new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>()),
             new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>()),
             new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
