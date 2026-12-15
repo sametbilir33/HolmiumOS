@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Cosmos.Kernel.HAL.Devices.Storage;
 using Cosmos.Kernel.System.FileSystem;
 using Cosmos.Kernel.System.FileSystem.Ext2;

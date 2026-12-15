@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Cosmos.Kernel.HAL.Devices.Storage;
 using CosmosStorageManager = Cosmos.Kernel.System.Storage.StorageManager;
 using HolmiumOS.Storage.Models;
@@ -27,8 +25,7 @@ namespace HolmiumOS.Storage
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine(
-                            "Block device " + i + " bilgisi okunamadi: " + ex.Message);
+                        Console.WriteLine("Block device " + i + " bilgisi okunamadi: " + ex.Message);
                     }
                 }
 

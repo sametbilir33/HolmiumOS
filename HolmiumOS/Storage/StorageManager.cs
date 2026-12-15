@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using HolmiumOS.Storage.Models;
 
 namespace HolmiumOS.Storage
@@ -12,11 +10,11 @@ namespace HolmiumOS.Storage
 
         public static bool IsLiveMode { get; private set; }
         public static MountedFileSystem? BootMedia { get; private set; }
-        public static global::System.Collections.Generic.IReadOnlyList<DiskInfo> Disks =>
+        public static IReadOnlyList<DiskInfo> Disks =>
             DiskManager.Disks;
-        public static global::System.Collections.Generic.IReadOnlyList<PartitionInfo> Partitions =>
+        public static IReadOnlyList<PartitionInfo> Partitions =>
             PartitionManager.Partitions;
-        public static global::System.Collections.Generic.IReadOnlyList<MountedFileSystem> MountedFileSystems =>
+        public static IReadOnlyList<MountedFileSystem> MountedFileSystems =>
             FilesystemManager.Mounts;
 
         public static bool Initialize()
