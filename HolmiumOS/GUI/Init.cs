@@ -80,7 +80,7 @@ namespace HolmiumOS.GUI
             return (IsLiveMode ? "/bootmedia/" : "/mnt/boot/") + relativePath;
         }
 
-        public static void SetDesktopBackground(global::System.Drawing.Color color)
+        public static void SetDesktopBackground(Color color)
         {
             _desktopBackground = color;
             _useCustomDesktopBackground = true;
@@ -166,8 +166,8 @@ namespace HolmiumOS.GUI
                     LockScreen.Deactivate();
                 }
 
-                int mx = (int)MouseManager.X;
-                int my = (int)MouseManager.Y;
+                int mx = MouseManager.X;
+                int my = MouseManager.Y;
                 bool leftBtn = MouseManager.LeftButton;
                 bool rightBtn = MouseManager.RightButton;
 

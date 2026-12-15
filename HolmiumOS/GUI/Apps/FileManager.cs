@@ -82,17 +82,14 @@ namespace HolmiumOS.GUI.Apps
                     dosyaMenu.Add(new MenuItem("Ac", OpenSelectedItem));
                     dosyaMenu.Add(new MenuItem("Kopyala", CopySelectedItem, "Ctrl+C"));
                     dosyaMenu.Add(new MenuItem("Yapistir", PasteCopiedItem, "Ctrl+V"));
-                    dosyaMenu.Add(new MenuItem("Yeniden Adlandir", RenameSelectedItem));
-                    dosyaMenu.Add(new MenuItem("Sil", DeleteSelectedItem));
+                    dosyaMenu.Add(new MenuItem("Yeniden Adlandir", RenameSelectedItem, "F2"));
+                    dosyaMenu.Add(new MenuItem("Sil", DeleteSelectedItem, "Delete"));
                     dosyaMenu.Add(MenuItem.Separator());
                 }
                 dosyaMenu.Add(new MenuItem("Kapat", () => AppManager.Close(this)));
 
                 var gorunumMenu = new MenuItem("Gorunum");
-                gorunumMenu.Add(new MenuItem("Yenile", () =>
-                {
-                    LoadDirectory(currentPath);
-                }));
+                gorunumMenu.Add(new MenuItem("Yenile", () => LoadDirectory(currentPath), "F5"));
                 gorunumMenu.Add(new MenuItem("Kok Dizin (/)", () =>
                 {
                     LoadDirectory("/");
@@ -1037,24 +1034,50 @@ namespace HolmiumOS.GUI.Apps
 
         public override bool OnKeyDown(KeyEvent keyEvent)
         {
-            if (fileSelected != null)
+            if (fileSelected != null || txtPath?.Focused == true)
                 return false;
 
-            bool ctrlDown = KeyboardManager.ControlPressed ||
-                            (keyEvent.Modifiers & ConsoleModifiers.Control) != 0;
-            if (!ctrlDown)
-                return false;
-
+            bool ctrlDown = KeyboardManager.ControlPressed || (keyEvent.Modifiers & ConsoleModifiers.Control) != 0;
+            bool altDown = (keyEvent.Modifiers & ConsoleModifiers.Alt) != 0;
+            string key = keyEvent.Key.ToString();
             char lowerChar = char.ToLowerInvariant(keyEvent.KeyChar);
-            if (keyEvent.Key == Key.C || lowerChar == 'c' || keyEvent.KeyChar == '\x03')
+
+            if (ctrlDown)
             {
-                CopySelectedItem();
+                if (keyEvent.Key == Key.C || lowerChar == 'c' || keyEvent.KeyChar == '\x03')
+                {
+                    CopySelectedItem();
+                    return true;
+                }
+
+                if (keyEvent.Key == Key.V || lowerChar == 'v' || keyEvent.KeyChar == '\x16')
+                {
+                    PasteCopiedItem();
+                    return true;
+                }
+            }
+
+            if (key == "F2")
+            {
+                RenameSelectedItem();
                 return true;
             }
 
-            if (keyEvent.Key == Key.V || lowerChar == 'v' || keyEvent.KeyChar == '\x16')
+            if (key == "Delete")
             {
-                PasteCopiedItem();
+                DeleteSelectedItem();
+                return true;
+            }
+
+            if (key == "F5")
+            {
+                LoadDirectory(currentPath);
+                return true;
+            }
+
+            if (altDown && (key == "UpArrow" || key == "Up"))
+            {
+                DoNavigateBack();
                 return true;
             }
 
