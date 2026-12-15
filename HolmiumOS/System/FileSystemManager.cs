@@ -371,6 +371,7 @@ namespace HolmiumOS.System
             return Directory.GetFiles(virtualPath);
         }
 
+
         public static string[] GetDirectories(string path = null)
         {
             string virtualPath = ResolvePath(path);
@@ -378,7 +379,25 @@ namespace HolmiumOS.System
             if (!PermissionManager.CanRead(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
-            return Directory.GetDirectories(virtualPath);
+            string[] existingDirectories = Directory.GetDirectories(virtualPath);
+            List<string> directories = new List<string>(existingDirectories);
+            HashSet<string> knownDirectories = new HashSet<string>(existingDirectories, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var mount in Storage.StorageManager.MountedFileSystems)
+            {
+                string mountPath = NormalizePath(mount.MountPoint);
+                if (mountPath == "/" || mountPath == virtualPath)
+                    continue;
+
+                int separator = mountPath.LastIndexOf('/');
+                string parentPath = separator <= 0 ? "/" : mountPath.Substring(0, separator);
+
+                if (string.Equals(parentPath, virtualPath, StringComparison.OrdinalIgnoreCase) && knownDirectories.Add(mountPath))
+                    directories.Add(mountPath);
+            }
+
+            return directories.ToArray();
         }
+
     }
 }

@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cosmos.Kernel.System.Input;
-using HolmiumOS.GUI;
+using HolmiumOS.Storage;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
 
@@ -183,6 +180,8 @@ namespace HolmiumOS.GUI.Apps
                     currentPath = FileSystemManager.ResolvePath(initialPathOverride);
                 else if (UserManager.IsLoggedIn && !string.IsNullOrEmpty(UserManager.HomeDirectory) && FileSystemManager.DirectoryExists(UserManager.HomeDirectory))
                     currentPath = FileSystemManager.ResolvePath(UserManager.HomeDirectory);
+                else if (FileSystemManager.DirectoryExists("/mnt"))
+                    currentPath = "/mnt";
                 else
                     currentPath = "/";
             }
@@ -269,25 +268,22 @@ namespace HolmiumOS.GUI.Apps
         /// <summary>
         /// Sol panel: Sadece sabit konumları (Home ve / altındaki dizinler) listeler.
         /// </summary>
+
         private void BuildPlacesSidebar()
         {
-            if (Window == null)
-                return;
+            if (Window == null) return;
 
             placePaths.Clear();
             if (lstPlaces == null)
                 lstPlaces = new ListBox(PlacesX, PlacesY + 20, PlacesWidth, PlacesHeight - 20);
             else
                 lstPlaces.Clear();
+
             lstPlaces.ItemIconProvider = (index, _) =>
             {
-                if (index < 0 || index >= placePaths.Count)
-                    return null;
-
+                if (index < 0 || index >= placePaths.Count) return null;
                 string path = placePaths[index];
-                string home = UserManager.IsLoggedIn && !string.IsNullOrEmpty(UserManager.HomeDirectory)
-                    ? FileSystemManager.ResolvePath(UserManager.HomeDirectory)
-                    : "";
+                string home = UserManager.IsLoggedIn && !string.IsNullOrEmpty(UserManager.HomeDirectory) ? FileSystemManager.ResolvePath(UserManager.HomeDirectory) : "";
                 bool isHome = path == home && path != "/";
                 return AppIconLibrary.GetFileIcon(path, true, !isHome);
             };
@@ -302,44 +298,22 @@ namespace HolmiumOS.GUI.Apps
                 }
             }
 
-            lstPlaces.AddItem("Disk: /");
-            placePaths.Add("/");
-
-            try
+            foreach (var mount in StorageManager.MountedFileSystems)
             {
-                string[]? rootDirs = FileSystemManager.GetDirectories("/");
-                if (rootDirs != null)
-                {
-                    for (int i = 0; i < rootDirs.Length; i++)
-                    {
-                        string dir = rootDirs[i];
-                        if (string.IsNullOrEmpty(dir))
-                            continue;
+                string path = FileSystemManager.ResolvePath(mount.MountPoint);
+                if (placePaths.Contains(path)) continue;
 
-                        string resolved = FileSystemManager.ResolvePath(dir);
-                        if (resolved == "/")
-                            continue;
-
-                        string name = ExtractName(resolved);
-                        lstPlaces.AddItem("Disk: " + Shorten(name, 13));
-                        placePaths.Add(resolved);
-                    }
-                }
-            }
-            catch
-            {
+                string label = path == "/mnt" ? "Sistem" : path == "/bootmedia" ? "Boot Medyasi" : "Disk: " + Shorten(ExtractName(path), 13);
+                lstPlaces.AddItem(label);
+                placePaths.Add(path);
             }
 
             lstPlaces.OnSelectedIndexChanged = (idx, _) =>
             {
-                if (idx < 0 || idx >= placePaths.Count)
-                    return;
-
+                if (idx < 0 || idx >= placePaths.Count) return;
                 string target = placePaths[idx];
                 if (!string.IsNullOrEmpty(target) && FileSystemManager.DirectoryExists(target))
-                {
                     LoadDirectory(target);
-                }
             };
 
             if (!Window.Controls.Contains(lstPlaces))
