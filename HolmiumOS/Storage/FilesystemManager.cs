@@ -586,9 +586,7 @@ namespace HolmiumOS.Storage
 
         private static bool MountPointsConflict(string left, string right)
         {
-            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase) ||
-                   left.StartsWith(right + "/", StringComparison.OrdinalIgnoreCase) ||
-                   right.StartsWith(left + "/", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
         }
     }
 }
