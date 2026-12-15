@@ -4,6 +4,7 @@ using Cosmos.Kernel.System.FileSystem.Ext2;
 using Cosmos.Kernel.System.FileSystem.Fat;
 using Cosmos.Kernel.System.FileSystem.Iso9660;
 using HolmiumOS.Storage.Models;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.Storage
 {
@@ -36,7 +37,7 @@ namespace HolmiumOS.Storage
                     !RegisterFileSystem(Ext2DriverName, new Ext2FileSystemType()) ||
                     !RegisterFileSystem(IsoDriverName, new Iso9660FileSystemType()))
                 {
-                    Console.WriteLine("Dosya sistemi suruculeri kaydedilemedi.");
+                    LogManager.Error("FilesystemManager", "Dosya sistemi suruculeri kaydedilemedi.");
                     return false;
                 }
 
@@ -45,7 +46,7 @@ namespace HolmiumOS.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Dosya sistemi baslatilamadi: " + ex.Message);
+                LogManager.Error("FilesystemManager", "Dosya sistemi baslatilamadi: " + ex.Message);
                 return false;
             }
         }
@@ -102,7 +103,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = "ISO9660 mount islemi basarisiz: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("FilesystemManager", error);
                 return false;
             }
         }
@@ -159,7 +160,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = fileSystem + " mount islemi basarisiz: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("FilesystemManager", error);
                 return false;
             }
         }
@@ -229,7 +230,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = "FAT32 bicimlendirme basarisiz: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("FilesystemManager", error);
                 return false;
             }
         }
@@ -265,7 +266,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = "Ext2 bicimlendirme basarisiz: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("FilesystemManager", error);
                 return false;
             }
         }
@@ -336,7 +337,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = "Live Mode dosya sistemi baslatilamadi: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("FilesystemManager", error);
                 return false;
             }
         }
@@ -368,7 +369,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = "Unmount islemi basarisiz: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("FilesystemManager", error);
                 return false;
             }
         }

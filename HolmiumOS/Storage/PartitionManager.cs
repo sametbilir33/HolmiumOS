@@ -3,6 +3,7 @@ using CosmosGpt = Cosmos.Kernel.System.Storage.Gpt;
 using CosmosMbr = Cosmos.Kernel.System.Storage.Mbr;
 using CosmosStorageManager = Cosmos.Kernel.System.Storage.StorageManager;
 using HolmiumOS.Storage.Models;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.Storage
 {
@@ -46,8 +47,7 @@ namespace HolmiumOS.Storage
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(
-                        "Bolum tablosu okunamadi (" + disk.Name + "): " + ex.Message);
+                    LogManager.Error("PartitionManager", "Bolum tablosu okunamadi (" + disk.Name + "): " + ex.Message);
                 }
             }
 
@@ -162,7 +162,7 @@ namespace HolmiumOS.Storage
             catch (Exception ex)
             {
                 error = "Disk bolumlenemedi: " + ex.Message;
-                Console.WriteLine(error);
+                LogManager.Error("PartitionManager", error);
                 return false;
             }
         }

@@ -1,4 +1,4 @@
-using System;
+using HolmiumOS.Messaging.Logging;
 using CosmosNetworkManager = Cosmos.Kernel.System.Network.NetworkManager;
 using Cosmos.Kernel.System.Network;
 
@@ -62,12 +62,12 @@ public static class NetworkManager
         icmp.Connect(address);
         icmp.SendEcho();
 
-        Cosmos.Kernel.System.Network.EndPoint source = new Cosmos.Kernel.System.Network.EndPoint(Address4.Zero, 0);
+        EndPoint source = new EndPoint(Address4.Zero, 0);
         return icmp.Receive(ref source, timeout);
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"ICMP error: {ex.Message}");
+        LogManager.Error("NetworkManager", $"ICMP error: {ex.Message}");
         return -1;
     }
     finally
@@ -123,8 +123,8 @@ public static class NetworkManager
         }
         catch (Exception ex)
         {
-            Console.WriteLine("[Network] Initialization failed.");
-            Console.WriteLine(ex.Message);
+            LogManager.Error("NetworkManager", "[Network] Initialization failed.");
+            LogManager.Error("NetworkManager", ex.Message);
         }
     }
 
@@ -186,6 +186,6 @@ public static class NetworkManager
         {
         }
 
-        Console.WriteLine("[Network] Shutdown completed.");
+        LogManager.Info("NetworkManager", "[Network] Shutdown completed.");
     }
 }

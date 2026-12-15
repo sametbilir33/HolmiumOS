@@ -25,7 +25,7 @@ namespace HolmiumOS.Messaging.Logging
         {
             List<LogEntry> result = new List<LogEntry>();
             foreach (LogEntry entry in entries)
-                if (string.Equals(entry.Source, source, System.StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(entry.Source, source, StringComparison.OrdinalIgnoreCase))
                     result.Add(entry);
             return result.ToArray();
         }

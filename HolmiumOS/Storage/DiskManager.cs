@@ -1,6 +1,7 @@
 using Cosmos.Kernel.HAL.Devices.Storage;
 using CosmosStorageManager = Cosmos.Kernel.System.Storage.StorageManager;
 using HolmiumOS.Storage.Models;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.Storage
 {
@@ -25,7 +26,7 @@ namespace HolmiumOS.Storage
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine("Block device " + i + " bilgisi okunamadi: " + ex.Message);
+                        LogManager.Warning("DiskManager", "Block device " + i + " bilgisi okunamadi: " + ex.Message);
                     }
                 }
 
@@ -33,7 +34,7 @@ namespace HolmiumOS.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Block device taramasi basarisiz: " + ex.Message);
+                LogManager.Error("DiskManager", "Block device taramasi basarisiz: " + ex.Message);
                 return false;
             }
         }

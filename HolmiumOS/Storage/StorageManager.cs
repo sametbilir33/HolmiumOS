@@ -1,4 +1,5 @@
 using HolmiumOS.Storage.Models;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.Storage
 {
@@ -22,14 +23,9 @@ namespace HolmiumOS.Storage
             if (_initialized)
                 return true;
 
-            Console.Clear();
-            Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.WriteLine("=== HolmiumOS Storage Manager ===");
-            Console.ResetColor();
-
             if (!FilesystemManager.Initialize())
             {
-                Console.WriteLine("FilesystemManager baslatilamadi.");
+                LogManager.Error("StorageManager", "FilesystemManager baslatilamadi.");
                 return false;
             }
 
@@ -43,9 +39,7 @@ namespace HolmiumOS.Storage
             BootMedia = bootMedia;
             if (bootMedia != null)
             {
-                Console.WriteLine(
-                    "Boot medyasi bulundu: " + bootMedia.Device.Name +
-                    " (" + bootMedia.MountPoint + ")");
+                LogManager.Info("StorageManager", "Boot medyasi bulundu: " + bootMedia.Device.Name + " (" + bootMedia.MountPoint + ")");
 
                 if (!InitializeLiveStorage())
                     return false;
@@ -88,9 +82,7 @@ namespace HolmiumOS.Storage
                                     mounted.MountPoint,
                                     out string unmountError))
                             {
-                                Console.WriteLine(
-                                    "Kurulu disk boot medyasi olarak kaldirilamadi: " +
-                                    unmountError);
+                                LogManager.Error("StorageManager", "Kurulu disk boot medyasi olarak kaldirilamadi: " + unmountError);
                                 return null;
                             }
 
@@ -119,9 +111,7 @@ namespace HolmiumOS.Storage
                                     mounted.MountPoint,
                                     out string unmountError))
                             {
-                                Console.WriteLine(
-                                    "Kurulu bolum boot medyasi olarak kaldirilamadi: " +
-                                    unmountError);
+                                LogManager.Error("StorageManager", "Kurulu bolum boot medyasi olarak kaldirilamadi: " + unmountError);
                                 return null;
                             }
 
@@ -133,7 +123,7 @@ namespace HolmiumOS.Storage
                 }
             }
 
-            Console.WriteLine("ISO9660 boot medyasi bulunamadi.");
+            LogManager.Info("StorageManager", "ISO9660 boot medyasi bulunamadi.");
             return null;
         }
 
@@ -146,7 +136,7 @@ namespace HolmiumOS.Storage
         {
             if (!EnsureMediaDirectory())
             {
-                Console.WriteLine("Ek diskler mount edilmeden devam ediliyor.");
+                LogManager.Info("StorageManager", "Ek diskler mount edilmeden devam ediliyor.");
                 return;
             }
 
@@ -164,8 +154,7 @@ namespace HolmiumOS.Storage
                         out _,
                         out string error))
                 {
-                    Console.WriteLine(
-                        "Bolum kullanilamiyor (" + partition.Name + "): " + error);
+                    LogManager.Warning("StorageManager", "Bolum kullanilamiyor (" + partition.Name + "): " + error);
                 }
             }
         }
@@ -214,17 +203,13 @@ namespace HolmiumOS.Storage
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(
-                        "Kurulum isareti okunamadi (" + candidate.MountPoint +
-                        "): " + ex.Message);
+                    LogManager.Error("StorageManager", "Kurulum isareti okunamadi (" + candidate.MountPoint +"): " + ex.Message);
                     continue;
                 }
 
                 if (!FilesystemManager.Unmount(candidate.MountPoint, out string unmountError))
                 {
-                    Console.WriteLine(
-                        "Kurulu sistem adayi mount noktasindan kaldirilamadi: " +
-                        unmountError);
+                    LogManager.Error("StorageManager", "Kurulu sistem adayi mount noktasindan kaldirilamadi: " + unmountError);
                     continue;
                 }
 
@@ -235,8 +220,7 @@ namespace HolmiumOS.Storage
                         out _,
                         out string mountError))
                 {
-                    Console.WriteLine(
-                        "Kurulu sistem /mnt konumuna mount edilemedi: " + mountError);
+                    LogManager.Error("StorageManager", "Kurulu sistem /mnt konumuna mount edilemedi: " + mountError);
                     if (!FilesystemManager.TryMountPartition(
                             candidatePartition,
                             candidate.MountPoint,
@@ -244,17 +228,13 @@ namespace HolmiumOS.Storage
                             out _,
                             out string restoreError))
                     {
-                        Console.WriteLine(
-                            "Kurulum bolumu eski mount noktasina geri alinamadi: " +
-                            restoreError);
+                        LogManager.Error("StorageManager", "Kurulum bolumu eski mount noktasina geri alinamadi: " + restoreError);
                     }
 
                     continue;
                 }
 
-                Console.WriteLine(
-                    "Kurulu HolmiumOS bulundu: " + candidatePartition.Name +
-                    " -> /mnt");
+                LogManager.Info("StorageManager", "Kurulu HolmiumOS bulundu: " + candidatePartition.Name + " -> /mnt");
                 return true;
             }
 
@@ -265,9 +245,6 @@ namespace HolmiumOS.Storage
         {
             try
             {
-                Console.WriteLine();
-                Console.WriteLine("=== HolmiumOS Live Mode ===");
-
                 _liveDisk = new MemoryBlockDevice("HOLMIUM_RAM", 512, 65536);
                 if (!FilesystemManager.FormatAndMountLiveFat16(
                         _liveDisk,
@@ -276,23 +253,19 @@ namespace HolmiumOS.Storage
                         out _,
                         out string error))
                 {
-                    Console.WriteLine("Live Mode baslatilamadi: " + error);
+                    LogManager.Error("StorageManager", "Live Mode baslatilamadi: " + error);
                     return false;
                 }
 
                 IsLiveMode = true;
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("Live Mode basariyla baslatildi.");
-                Console.WriteLine("RAM disk: 32 MiB");
-                Console.WriteLine("Mount: /mnt");
-                Console.ResetColor();
+                LogManager.Info("StorageManager", "Live Mode basariyla baslatildi.");
+                LogManager.Info("StorageManager", "RAM disk: 32 MiB");
+                LogManager.Info("StorageManager", "Mount: /mnt");
                 return true;
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("Live Mode hatasi: " + ex.Message);
-                Console.ResetColor();
+                LogManager.Error("StorageManager", "Live Mode hatasi: " + ex.Message);
                 return false;
             }
         }
@@ -306,7 +279,7 @@ namespace HolmiumOS.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Media dizini olusturulamadi; ek diskler atlanacak: " + ex.Message);
+                LogManager.Error("StorageManager", "Media dizini olusturulamadi; ek diskler atlanacak: " + ex.Message);
                 return false;
             }
         }

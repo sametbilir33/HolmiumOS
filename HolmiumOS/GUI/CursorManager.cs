@@ -1,7 +1,6 @@
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using System;
-using System.IO;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.GUI
 {
@@ -130,7 +129,7 @@ namespace HolmiumOS.GUI
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Cursor hatasi: " + ex);
+                LogManager.Error("CursorManager", "Cursor hatasi: " + ex);
                 return null;
             }
         }

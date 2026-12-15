@@ -1,5 +1,6 @@
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.GUI
 {
@@ -145,7 +146,7 @@ namespace HolmiumOS.GUI
         {
             if (!AppIcons.TryGetValue(appTypeName, out string? key))
             {
-                Console.WriteLine("No app icon mapping for " + appTypeName + "; using generic icon.");
+                LogManager.Warning("AppIconLibrary", "No app icon mapping for " + appTypeName + "; using generic icon.");
                 key = "application";
             }
 
