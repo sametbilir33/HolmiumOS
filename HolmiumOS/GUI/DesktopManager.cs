@@ -201,8 +201,8 @@ namespace HolmiumOS.GUI
             {
                 for (int px = minX; px <= maxX; px++)
                 {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : (px + 0.5f - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : (py + 0.5f - cy);
 
                     if (dx <= 0f || dy <= 0f) continue;
 
@@ -227,8 +227,8 @@ namespace HolmiumOS.GUI
             {
                 for (int px = minX; px <= maxX; px++)
                 {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
+                    float dx = sx < 0 ? (cx - (px + 0.5f)) : (px + 0.5f - cx);
+                    float dy = sy < 0 ? (cy - (py + 0.5f)) : (py + 0.5f - cy);
 
                     if (dx <= -1f || dy <= -1f) continue;
 

@@ -3,6 +3,8 @@ using HolmiumOS.GUI.Controls;
 using HolmiumOS.Network;
 using HolmiumOS.System;
 using Cosmos.Kernel.System.FileSystem;
+using HolmiumOS.Storage;
+using HolmiumOS.Storage.Models;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -65,8 +67,7 @@ namespace HolmiumOS.GUI.Apps
         private Label? _storageDetailLabel;
         private Label? _storageBarLabel;
         private Label? _storageFeedbackLabel;
-        private readonly List<(string Root, long Total, long Free, string Fs)> _volumes =
-            new List<(string, long, long, string)>();
+        private readonly List<DiskInfo> _disks = new List<DiskInfo>();
 
         private readonly (string Title, string Path)[] _wallpapers =
         {
@@ -145,14 +146,6 @@ namespace HolmiumOS.GUI.Apps
             RefreshHomeTab();
         }
 
-        private void GoToTab(int index)
-        {
-            if (_tabs == null)
-                return;
-            _tabs.SelectedIndex = index;
-            Init.MarkSceneDirty();
-        }
-
         private void RefreshHomeTab()
         {
             if (_homeUserLabel == null || _homePermLabel == null || _homeNetLabel == null ||
@@ -177,19 +170,16 @@ namespace HolmiumOS.GUI.Apps
             string wp = Init.CurrentWallpaperPath;
             _homeWallpaperLabel.Text = "Duvar kagidi: " + (string.IsNullOrEmpty(wp) ? "Duz renk" : Path.GetFileName(wp));
 
-            if (_volumes.Count > 0)
+            if (StorageManager.Disks.Count > 0)
             {
-                var v = _volumes[0];
-                long used = Math.Max(0, v.Total - v.Free);
-                int percent = v.Total > 0 ? (int)(used * 100 / v.Total) : 0;
-                _homeStorageLabel.Text = $"Depolama ({v.Root}): {FormatSize(used)} / {FormatSize(v.Total)}  (%{percent})";
+                DiskInfo disk = StorageManager.Disks[0];
+                _homeStorageLabel.Text = $"Disk: {disk.Name} ({FormatSize(disk.SizeBytes)}) | {StorageManager.Disks.Count} aygit";
             }
             else
             {
-                _homeStorageLabel.Text = "Depolama: bilgi yok";
+                _homeStorageLabel.Text = "Depolama: fiziksel disk bulunamadi";
             }
         }
-
 
         private void BuildUsersTab(TabPage page)
         {
@@ -955,10 +945,9 @@ namespace HolmiumOS.GUI.Apps
             Init.MarkSceneDirty();
         }
 
-
         private void BuildStorageTab(TabPage page)
         {
-            page.AddControl(new Label("Depolama Birimleri (Cosmos VFS)", 14, 14) { Width = W });
+            page.AddControl(new Label("Fiziksel Diskler", 14, 14) { Width = W });
 
             _volumeListBox = new ListBox(14, 44, W, 130)
             {
@@ -974,12 +963,15 @@ namespace HolmiumOS.GUI.Apps
             page.AddControl(_storageDetailLabel);
 
             _storageBarLabel = new Label("", 14, 216) { Width = W };
+
             page.AddControl(_storageBarLabel);
 
             page.AddControl(new Button("Yenile", 14, 256, 120, 36)
             {
                 ClickAction = () =>
                 {
+                    Storage.DiskManager.Refresh();
+                    PartitionManager.Refresh();
                     RefreshStorageTab();
                     Init.MarkSceneDirty();
                 }
@@ -997,39 +989,36 @@ namespace HolmiumOS.GUI.Apps
                 return;
 
             _volumeListBox.Clear();
-            _volumes.Clear();
+            _disks.Clear();
             _storageFeedbackLabel.Text = "";
 
             try
             {
-                foreach (VfsMount m in VfsManager.Mounts)
+                foreach (DiskInfo disk in StorageManager.Disks)
                 {
-                    string root = m.MountPoint;
-                    long total = 0, free = 0;
-                    string fs = m.Name;
+                    _disks.Add(disk);
 
-                    if (VfsManager.TryStatFs(root, out VfsStatFs stats))
-                    {
-                        total = (long)(stats.Blocks * stats.BlockSize);
-                        free = (long)(stats.AvailableBlocks * stats.BlockSize);
-                    }
+                    string removable = disk.IsRemovable ? " [Cikarilabilir]" : "";
+                    string readOnly = disk.IsReadOnly ? " [Salt okunur]" : "";
 
-                    _volumes.Add((root, total, free, fs));
-                    string ro = m.IsReadOnly ? " (salt okunur)" : "";
-                    _volumeListBox.AddItem($"{root}   {FormatSize(total)}   [{fs}]{ro}");
+                    _volumeListBox.AddItem($"{disk.Name}   {FormatSize(disk.SizeBytes)}{removable}{readOnly}");
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                _storageFeedbackLabel.Text = "Depolama birimleri okunamadi.";
+                _storageFeedbackLabel.Text = "Disk bilgileri okunamadi: " + ex.Message;
             }
 
-            if (_volumes.Count == 0)
+            if (_disks.Count == 0)
             {
-                if (string.IsNullOrEmpty(_storageFeedbackLabel.Text))
-                    _storageFeedbackLabel.Text = "Bagli depolama birimi bulunamadi.";
-                if (_storageDetailLabel != null) _storageDetailLabel.Text = "";
-                if (_storageBarLabel != null) _storageBarLabel.Text = "";
+                _storageFeedbackLabel.Text = "Fiziksel disk bulunamadi.";
+
+                if (_storageDetailLabel != null)
+                    _storageDetailLabel.Text = "";
+
+                if (_storageBarLabel != null)
+                    _storageBarLabel.Text = "";
+
                 return;
             }
 
@@ -1042,32 +1031,32 @@ namespace HolmiumOS.GUI.Apps
             if (_storageDetailLabel == null || _storageBarLabel == null)
                 return;
 
-            if (index < 0 || index >= _volumes.Count)
+            if (index < 0 || index >= _disks.Count)
             {
                 _storageDetailLabel.Text = "";
                 _storageBarLabel.Text = "";
                 return;
             }
 
-            var v = _volumes[index];
-            long used = Math.Max(0, v.Total - v.Free);
-            int percent = v.Total > 0 ? (int)(used * 100 / v.Total) : 0;
+            DiskInfo disk = _disks[index];
+            IReadOnlyList<PartitionInfo> partitions = PartitionManager.GetPartitions(disk);
 
             _storageDetailLabel.Text =
-                $"{v.Root}  Toplam: {FormatSize(v.Total)}  Kullanilan: {FormatSize(used)}  Bos: {FormatSize(v.Free)}";
+                $"{disk.Name}  Toplam: {FormatSize(disk.SizeBytes)}  Bolum: {partitions.Count}";
 
-            const int barLen = 40;
-            int filled = Math.Clamp(percent * barLen / 100, 0, barLen);
-            _storageBarLabel.Text = "[" + new string('#', filled) + new string('-', barLen - filled) + "] %" + percent;
+            _storageBarLabel.Text =
+                $"Blok: {disk.BlockCount}  |  Sektor boyutu: {disk.BlockSize} B";
         }
 
-        private static string FormatSize(long bytes)
+        private static string FormatSize(ulong bytes)
         {
-            if (bytes <= 0) return "0 B";
-            const long KB = 1024, MB = KB * 1024, GB = MB * 1024;
-            if (bytes >= GB) return (bytes / GB) + "." + ((bytes % GB) * 10 / GB) + " GB";
-            if (bytes >= MB) return (bytes / MB) + "." + ((bytes % MB) * 10 / MB) + " MB";
+            const ulong KB = 1024UL, MB = KB * 1024UL, GB = MB * 1024UL, TB = GB * 1024UL;
+
+            if (bytes >= TB) return (bytes / TB) + " TB";
+            if (bytes >= GB) return (bytes / GB) + " GB";
+            if (bytes >= MB) return (bytes / MB) + " MB";
             if (bytes >= KB) return (bytes / KB) + " KB";
+
             return bytes + " B";
         }
     }

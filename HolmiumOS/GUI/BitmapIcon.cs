@@ -166,8 +166,8 @@ namespace HolmiumOS.GUI
 
                 _atlas ??= BitmapIcon.Load(IconAtlasPath);
 
-                int x = (index % AtlasColumns) * AtlasIconSize;
-                int y = (index / AtlasColumns) * AtlasIconSize;
+                int x = index % AtlasColumns * AtlasIconSize;
+                int y = index / AtlasColumns * AtlasIconSize;
 
                 icon = _atlas.CropRegion(x, y, AtlasIconSize, AtlasIconSize);
                 Icons.Add(key, icon);

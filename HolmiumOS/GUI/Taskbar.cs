@@ -236,18 +236,6 @@ namespace HolmiumOS.GUI
                 SelectedWindow = null;
         }
 
-        private static bool IsWindowOpen(Window window)
-        {
-            for (int i = 0; i < AppManager.apps.Count; i++)
-            {
-                var app = AppManager.apps[i];
-                if (app != null && app.Window == window)
-                    return true;
-            }
-
-            return false;
-        }
-
         public static void Draw(Canvas canvas)
         {
             if (canvas == null) return;

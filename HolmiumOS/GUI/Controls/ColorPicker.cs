@@ -40,7 +40,7 @@ namespace HolmiumOS.GUI.Controls
             if (delta <= 0f)
                 _hue = 0f;
             else if (maximum == red)
-                _hue = ((green - blue) / delta) / 6f;
+                _hue = (green - blue) / delta / 6f;
             else if (maximum == green)
                 _hue = (2f + (blue - red) / delta) / 6f;
             else

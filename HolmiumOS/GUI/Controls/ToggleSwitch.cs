@@ -104,7 +104,7 @@ namespace HolmiumOS.GUI.Controls
             if (!string.IsNullOrEmpty(Text))
             {
                 int textX = X + TrackWidth + LabelGap;
-                int availableWidth = Math.Max(0, (X + Width) - textX);
+                int availableWidth = Math.Max(0, X + Width - textX);
                 string label = ControlVisuals.Ellipsis(Text, availableWidth);
                 int textHeight = ControlVisuals.TextHeight();
                 int textY = Y + (Height - textHeight) / 2;

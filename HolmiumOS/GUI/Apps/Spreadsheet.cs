@@ -186,16 +186,6 @@ namespace HolmiumOS.GUI.Apps
             return sb.ToString();
         }
 
-        private double ResolveOperand(string token, int depth)
-        {
-            if (TryParseRef(token, out int r, out int c))
-            {
-                string v = EvaluateCell(r, c, depth);
-                return double.TryParse(v, out double d) ? d : 0;
-            }
-            return double.TryParse(token, out double num) ? num : 0;
-        }
-
         private static bool TryParseRef(string s, out int row, out int col)
         {
             row = -1;

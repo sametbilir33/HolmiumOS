@@ -67,7 +67,7 @@ namespace HolmiumOS.Crypto
                     if (i < 16) { f = (b & c) | (~b & d); g = i; }
                     else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
                     else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
-                    else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+                    else { f = c ^ (b | ~d); g = 7 * i % 16; }
 
                     uint temp = d;
                     d = c;

@@ -52,7 +52,7 @@ namespace HolmiumOS.Crypto
 
             byte[] output = new byte[outputLength];
             for (int i = 0; i < outputLength; i++)
-                output[i] = (byte)(h[i / 8] >> ((i % 8) * 8));
+                output[i] = (byte)(h[i / 8] >> (i % 8 * 8));
 
             return output;
         }

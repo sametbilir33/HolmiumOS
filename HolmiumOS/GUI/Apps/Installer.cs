@@ -128,9 +128,9 @@ namespace HolmiumOS.GUI.Apps
         {
             _disks.Clear();
             DiskInfo? bootDisk = StorageManager.BootMedia?.Disk;
-            foreach (DiskInfo device in DiskManager.Disks)
+            foreach (DiskInfo device in StorageManager.Disks)
             {
-                if (!DiskManager.IsWritable(device) ||
+                if (!Storage.DiskManager.IsWritable(device) ||
                     (bootDisk != null &&
                      ReferenceEquals(bootDisk.Device, device.Device)))
                     continue;

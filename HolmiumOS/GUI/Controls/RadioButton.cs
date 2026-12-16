@@ -73,8 +73,8 @@ namespace HolmiumOS.GUI.Controls
             {
                 for (int px = minX; px <= maxX; px++)
                 {
-                    float dx = (px + 0.5f) - cx;
-                    float dy = (py + 0.5f) - cy;
+                    float dx = px + 0.5f - cx;
+                    float dy = py + 0.5f - cy;
                     float dist = (float)Math.Sqrt(dx * dx + dy * dy);
                     float cov = Clamp01(radius - dist + 0.5f);
 
@@ -98,8 +98,8 @@ namespace HolmiumOS.GUI.Controls
             {
                 for (int px = minX; px <= maxX; px++)
                 {
-                    float dx = (px + 0.5f) - cx;
-                    float dy = (py + 0.5f) - cy;
+                    float dx = px + 0.5f - cx;
+                    float dy = py + 0.5f - cy;
                     float dist = (float)Math.Sqrt(dx * dx + dy * dy);
 
                     float outerCov = Clamp01(outerR - dist + 0.5f);

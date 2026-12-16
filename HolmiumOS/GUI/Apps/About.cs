@@ -144,12 +144,12 @@ namespace HolmiumOS.GUI.Apps
 
 			try
 			{
-				AddLine(page, ref y, "Aygit sayisi", DiskManager.Disks.Count.ToString());
+				AddLine(page, ref y, "Aygit sayisi", StorageManager.Disks.Count.ToString());
 				AddLine(page, ref y, "Bolum sayisi", PartitionManager.Partitions.Count.ToString());
 
-				for (int i = 0; i < DiskManager.Disks.Count; i++)
+				for (int i = 0; i < StorageManager.Disks.Count; i++)
 				{
-					var device = DiskManager.Disks[i];
+					var device = StorageManager.Disks[i];
 					string name = device.Name;
 					ulong totalBytes = device.SizeBytes;
 

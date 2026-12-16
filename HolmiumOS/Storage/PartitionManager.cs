@@ -167,6 +167,108 @@ namespace HolmiumOS.Storage
             }
         }
 
+
+        private static readonly Guid BasicDataPartitionGuid = new Guid("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7");
+
+        public static bool CreatePartition(DiskInfo disk, ulong startSector, ulong sectorCount, out PartitionInfo? created, out string error)
+        {
+            created = null;
+            error = string.Empty;
+
+            if (!DiskManager.IsWritable(disk)) { error = "Disk yazilabilir degil."; return false; }
+            if (startSector == 0 || sectorCount == 0 || startSector >= disk.BlockCount || sectorCount > disk.BlockCount - startSector) { error = "Gecersiz sektor araligi."; return false; }
+
+            bool isGpt = CosmosGpt.IsGpt(disk.Device);
+            bool isMbr = CosmosMbr.IsMbr(disk.Device);
+            if (!isGpt && !isMbr) { error = "Diskte GPT veya MBR bolum tablosu bulunamadi. Once bolum tablosu olusturulmalidir."; return false; }
+
+            try
+            {
+                if (!CosmosPartitionManager.Create(disk.Device, startSector, sectorCount, 0x0C, BasicDataPartitionGuid)) { error = "Bolum olusturulamadi. Bos alan veya uygun bolum tablosu yeri bulunamamis olabilir."; return false; }
+                CosmosStorageManager.RescanPartitions(disk.Device);
+                Refresh();
+
+                foreach (PartitionInfo item in GetPartitions(disk))
+                {
+                    if (item.StartSector == startSector && item.SectorCount == sectorCount) { created = item; return true; }
+                }
+
+                error = "Bolum yazildi ancak yeniden taramada bulunamadi.";
+                return false;
+            }
+            catch (Exception ex)
+            {
+                error = "Bolum olusturma hatasi: " + ex.Message;
+                LogManager.Error("PartitionManager", error);
+                return false;
+            }
+        }
+
+        public static bool DeletePartition(PartitionInfo partition, out string error)
+        {
+            error = string.Empty;
+
+            if (!DiskManager.IsWritable(partition.Disk)) { error = "Disk yazilabilir degil."; return false; }
+            if (partition.IsWholeDevice) { error = "Tum disk aygiti bolum olarak silinemez."; return false; }
+
+            foreach (MountedFileSystem mount in FilesystemManager.Mounts)
+            {
+                if (mount.Partition != null && ReferenceEquals(mount.Partition.Disk.Device, partition.Disk.Device) && mount.Partition.StartSector == partition.StartSector)
+                {
+                    error = "Bu bolum halen mount edilmis: " + mount.MountPoint;
+                    return false;
+                }
+            }
+
+            try
+            {
+                var location = new CosmosPartitionManager.PartitionLocation(partition.StartSector, partition.SectorCount);
+                if (!CosmosPartitionManager.Delete(partition.Disk.Device, location)) { error = "Bolum silinemedi."; return false; }
+                CosmosStorageManager.RescanPartitions(partition.Disk.Device);
+                Refresh();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "Bolum silme hatasi: " + ex.Message;
+                LogManager.Error("PartitionManager", error);
+                return false;
+            }
+        }
+
+        public static bool ResizePartitionTable(PartitionInfo partition, ulong newSectorCount, bool filesystemResizeCompleted, out string error)
+        {
+            error = string.Empty;
+
+            if (!filesystemResizeCompleted) { error = "Dosya sistemi boyutu once guvenli sekilde degistirilmelidir. Cosmos suruculerinde bu islem henuz desteklenmiyor."; return false; }
+            if (!DiskManager.IsWritable(partition.Disk)) { error = "Disk yazilabilir degil."; return false; }
+            if (partition.IsWholeDevice || newSectorCount == 0 || newSectorCount > partition.Disk.BlockCount - partition.StartSector) { error = "Gecersiz yeni bolum boyutu."; return false; }
+
+            foreach (MountedFileSystem mount in FilesystemManager.Mounts)
+            {
+                if (mount.Partition != null && ReferenceEquals(mount.Partition.Disk.Device, partition.Disk.Device) && mount.Partition.StartSector == partition.StartSector)
+                {
+                    error = "Mount edilmis bolum boyutlandirilamaz: " + mount.MountPoint;
+                    return false;
+                }
+            }
+
+            try
+            {
+                var location = new CosmosPartitionManager.PartitionLocation(partition.StartSector, partition.SectorCount);
+                if (!CosmosPartitionManager.Resize(partition.Disk.Device, location, newSectorCount)) { error = "Bolum tablosu boyutlandirilamadi. Komşu bolumlerle cakisma olabilir."; return false; }
+                CosmosStorageManager.RescanPartitions(partition.Disk.Device);
+                Refresh();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "Boyutlandirma hatasi: " + ex.Message;
+                LogManager.Error("PartitionManager", error);
+                return false;
+            }
+        }
+
         private static bool TryGetGptPartitionSize(
             DiskInfo disk,
             out ulong sectorCount,

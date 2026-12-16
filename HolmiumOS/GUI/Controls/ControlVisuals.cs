@@ -70,8 +70,8 @@ namespace HolmiumOS.GUI.Controls
             {
                 for (int px = minX; px <= maxX; px++)
                 {
-                    float dx = directionX < 0 ? centerX - (px + .5f) : (px + .5f) - centerX;
-                    float dy = directionY < 0 ? centerY - (py + .5f) : (py + .5f) - centerY;
+                    float dx = directionX < 0 ? centerX - (px + .5f) : px + .5f - centerX;
+                    float dy = directionY < 0 ? centerY - (py + .5f) : py + .5f - centerY;
                     if (dx < 0f || dy < 0f) continue;
 
                     float distance = (float)Math.Sqrt(dx * dx + dy * dy);

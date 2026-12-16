@@ -22,7 +22,7 @@ namespace HolmiumOS.Crypto
             secret = secret ?? Array.Empty<byte>();
             associatedData = associatedData ?? Array.Empty<byte>();
 
-            int memoryBlocks = memoryKiB / (4 * parallelism) * (4 * parallelism);
+            int memoryBlocks = memoryKiB / (4 * parallelism) * 4 * parallelism;
             int laneLength = memoryBlocks / parallelism;
             int segmentLength = laneLength / 4;
 

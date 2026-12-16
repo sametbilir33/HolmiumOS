@@ -107,8 +107,8 @@ namespace HolmiumOS.GUI
         private static BitmapIcon? _lockIcon;
         private static BitmapIcon? _logoutIcon;
 
-        private static readonly Canvas?[] _tileNormalCache = new Canvas?[17]; //TODO: Her Yeni APP Eklendiğinde Burayı Güncelle
-        private static readonly Canvas?[] _tileHoverCache = new Canvas?[17]; //TODO: Her Yeni APP Eklendiğinde Burayı Güncelle
+        private static readonly Canvas?[] _tileNormalCache = new Canvas?[18]; //TODO: Her Yeni APP Eklendiğinde Burayı Güncelle
+        private static readonly Canvas?[] _tileHoverCache = new Canvas?[18]; //TODO: Her Yeni APP Eklendiğinde Burayı Güncelle
 
         private static readonly Canvas?[] _chipNormalCache = new Canvas?[4];
         private static readonly Canvas?[] _chipSelectedCache = new Canvas?[4];
@@ -140,6 +140,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>()),
             new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
             new MenuItem("Günlük Görüntüleyici", "Sistem", () => AppManager.Run<Apps.LogViewer>()),
+            new MenuItem("Disk Yöneticisi", "Sistem", () => AppManager.Run<Apps.DiskManager>()),
             new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>()),
             new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>()),
             new MenuItem("Not Defteri", "Araçlar", () => AppManager.Run<Apps.Notepad>(null)),
@@ -448,9 +449,6 @@ namespace HolmiumOS.GUI
 
         private static int GetGridY(int menuY) => menuY + 140;
 
-        private static int GetTileX(int menuX, int visibleIndex) => GetGridX(menuX) + (visibleIndex % gridColumns) * (tileSize + tileSpacing);
-        private static int GetTileY(int menuY, int visibleIndex) => GetGridY(menuY) + (visibleIndex / gridColumns) * (tileSize + tileSpacing);
-
         private static int GetChipAt(int menuX, int menuY, int mouseX, int mouseY)
         {
             Font font = FontManager.UiFont;
@@ -638,7 +636,7 @@ namespace HolmiumOS.GUI
                 int sbX = x + menuWidth - 6 - sbW;
                 int sbH = Math.Max(28, (int)((float)viewHeight * viewHeight / Math.Max(1, _contentHeight)));
                 int sbMaxScroll = Math.Max(1, _maxScrollY);
-                int sbY = viewTop + (int)((Math.Min(_scrollY, sbMaxScroll) / sbMaxScroll) * (viewHeight - sbH));
+                int sbY = viewTop + (int)(Math.Min(_scrollY, sbMaxScroll) / sbMaxScroll * (viewHeight - sbH));
 
                 Color sbColor = _draggingScrollbar ? ActiveBorderColor : _scrollbarHovered ? Color.FromArgb(160, 160, 178) : Color.FromArgb(95, 95, 108);
                 canvas.DrawFilledRectangle(sbColor, sbX, sbY, sbW, sbH);
