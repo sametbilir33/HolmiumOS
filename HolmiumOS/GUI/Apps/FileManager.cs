@@ -106,23 +106,33 @@ namespace HolmiumOS.GUI.Apps
                 Window.SetMenuBar(menuBar);
 
                 // Sade Araç Çubuğu
-                btnBack = new Button("<", 10, BarY, 34, BarHeight);
-                btnBack.ClickAction = DoNavigateBack;
-
-                txtPath = new TextBox(48, BarY, 446, BarHeight);
-                txtPath.Text = currentPath;
-                txtPath.MaxLength = 120;
-
-                btnGo = new Button("Git", 498, BarY, 54, BarHeight);
-                btnGo.ClickAction = NavigateToTypedPath;
-
-                btnOpen = new Button(fileSelected == null ? "Ac" : "Sec", 556, BarY, 54, BarHeight);
-                btnOpen.ClickAction = OpenSelectedItem;
-
-                btnRefresh = new Button("Yenile", 614, BarY, 76, BarHeight);
-                btnRefresh.ClickAction = () =>
+                btnBack = new Button("<", 10, BarY, 34, BarHeight)
                 {
-                    LoadDirectory(currentPath);
+                    ClickAction = DoNavigateBack
+                };
+
+                txtPath = new TextBox(48, BarY, 446, BarHeight)
+                {
+                    Text = currentPath,
+                    MaxLength = 120
+                };
+
+                btnGo = new Button("Git", 498, BarY, 54, BarHeight)
+                {
+                    ClickAction = NavigateToTypedPath
+                };
+
+                btnOpen = new Button(fileSelected == null ? "Ac" : "Sec", 556, BarY, 54, BarHeight)
+                {
+                    ClickAction = OpenSelectedItem
+                };
+
+                btnRefresh = new Button("Yenile", 614, BarY, 76, BarHeight)
+                {
+                    ClickAction = () =>
+                    {
+                        LoadDirectory(currentPath);
+                    }
                 };
 
                 lblPlacesTitle = new Label("Diskler ve Konumlar", PlacesX + 2, PlacesY - 2);

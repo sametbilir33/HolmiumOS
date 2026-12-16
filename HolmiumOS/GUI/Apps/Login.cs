@@ -1,4 +1,3 @@
-using System;
 using Cosmos.Kernel.System;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;

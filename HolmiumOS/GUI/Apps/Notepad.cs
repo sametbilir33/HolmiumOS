@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
@@ -67,13 +65,15 @@ namespace HolmiumOS.GUI.Apps
             menuBar.AddMenu(duzenMenu);
             Window.SetMenuBar(menuBar);
 
-            _tabs = new TabControl(10, 10, 580, 390);
-            _tabs.SelectedIndexChanged = _ =>
+            _tabs = new TabControl(10, 10, 580, 390)
             {
-                UpdateWindowTitle();
-                Init.MarkSceneDirty();
+                SelectedIndexChanged = _ =>
+                {
+                    UpdateWindowTitle();
+                    Init.MarkSceneDirty();
+                },
+                OnTabCloseRequested = HandleTabCloseRequested
             };
-            _tabs.OnTabCloseRequested = HandleTabCloseRequested;
 
             _lblStatus = new Label("Hazir", 10, 412);
 

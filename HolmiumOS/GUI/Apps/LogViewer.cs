@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Messaging;
 using HolmiumOS.Messaging.Logging;

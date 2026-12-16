@@ -1,4 +1,3 @@
-using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 

@@ -1,4 +1,3 @@
-using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -96,8 +95,8 @@ namespace HolmiumOS.GUI.Controls
 
         public void Update(bool allowInput = true)
         {
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool pressed = MouseManager.LeftButton;
             bool click = allowInput && pressed && !_lastPressed;
             _lastPressed = pressed;

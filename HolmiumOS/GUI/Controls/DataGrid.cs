@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 
@@ -21,7 +19,7 @@ namespace HolmiumOS.GUI.Controls
 
         public override void Click()
         {
-            int row = ((int)MouseManager.Y - Y - HeaderHeight - 2) / RowHeight;
+            int row = (MouseManager.Y - Y - HeaderHeight - 2) / RowHeight;
             if (row < 0 || row >= Rows.Count) return;
 
             SelectedRow = row;

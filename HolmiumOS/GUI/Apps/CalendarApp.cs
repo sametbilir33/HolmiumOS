@@ -1,4 +1,3 @@
-using System;
 using System.Globalization;
 using HolmiumOS.GUI.Controls;
 
@@ -42,21 +41,31 @@ namespace HolmiumOS.GUI.Apps
 
             _selectedLabel = new Label("Secili: --/--/----", 16, 14);
 
-            _prevMonthButton = new Button("< Onceki Ay", 16, 48, 102, 34);
-            _prevMonthButton.ClickAction = PreviousMonth;
+            _prevMonthButton = new Button("< Onceki Ay", 16, 48, 102, 34)
+            {
+                ClickAction = PreviousMonth
+            };
 
-            _nextMonthButton = new Button("Sonraki Ay >", 124, 48, 102, 34);
-            _nextMonthButton.ClickAction = NextMonth;
+            _nextMonthButton = new Button("Sonraki Ay >", 124, 48, 102, 34)
+            {
+                ClickAction = NextMonth
+            };
 
-            _todayButton = new Button("Bugun", 16, 90, 102, 34);
-            _todayButton.ClickAction = GoToCurrentDate;
+            _todayButton = new Button("Bugun", 16, 90, 102, 34)
+            {
+                ClickAction = GoToCurrentDate
+            };
 
-            _goToDateButton = new Button("Tarihe Git", 124, 90, 102, 34);
-            _goToDateButton.ClickAction = PromptGoToDate;
+            _goToDateButton = new Button("Tarihe Git", 124, 90, 102, 34)
+            {
+                ClickAction = PromptGoToDate
+            };
 
-            _calendar = new CalendarControl(16, 136, 420, 330);
-            _calendar.DateSelected = OnCalendarDateSelected;
-            _calendar.DisplayMonthChanged = () => Init.MarkSceneDirty();
+            _calendar = new CalendarControl(16, 136, 420, 330)
+            {
+                DateSelected = OnCalendarDateSelected,
+                DisplayMonthChanged = () => Init.MarkSceneDirty()
+            };
 
             Window.AddControl(_selectedLabel);
             Window.AddControl(_prevMonthButton);

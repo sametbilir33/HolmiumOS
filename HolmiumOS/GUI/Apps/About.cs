@@ -28,10 +28,12 @@ namespace HolmiumOS.GUI.Apps
 
 			Window.Title = "HolmiumOS Hakkında";
 
-			_tabs = new TabControl(TabX, TabY, TabWidth, TabHeight);
-			_tabs.SelectedIndexChanged = _ => Init.MarkSceneDirty();
+            _tabs = new TabControl(TabX, TabY, TabWidth, TabHeight)
+            {
+                SelectedIndexChanged = _ => Init.MarkSceneDirty()
+            };
 
-			BuildSystemTab(_tabs.AddTab("Sistem", showCloseButton: false));
+            BuildSystemTab(_tabs.AddTab("Sistem", showCloseButton: false));
 			BuildFeaturesTab(_tabs.AddTab("Ozellikler", showCloseButton: false));
 			BuildGraphicsTab(_tabs.AddTab("Grafik", showCloseButton: false));
 			BuildStorageTab(_tabs.AddTab("Depolama", showCloseButton: false));
@@ -120,7 +122,7 @@ namespace HolmiumOS.GUI.Apps
 					return;
 				}
 
-				AddLine(page, ref y, "Cozunurluk", (int)canvas.Mode.Width + " x " + (int)canvas.Mode.Height);
+				AddLine(page, ref y, "Cozunurluk", canvas.Mode.Width + " x " + canvas.Mode.Height);
 				AddLine(page, ref y, "Renk derinligi", (int)canvas.Mode.ColorDepth + " bit");
 				AddLine(page, ref y, "Yenileme hizi", canvas.RefreshRate + " Hz");
 

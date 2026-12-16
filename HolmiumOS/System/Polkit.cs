@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace HolmiumOS.System
 {
     public static class PolkitActions
@@ -196,7 +193,6 @@ namespace HolmiumOS.System
                 long expiresAt = Environment.TickCount64 + GrantLifetimeMs;
                 var grant = new AuthorizationGrant(pending.request.UserName, expiresAt);
                 Grants[pending.request.ActionId] = grant;
-                // Root parolasiyla yapilan dogrulama ayni oturum suresince yonetici yetkisini acar
                 Grants[PolkitActions.Administrator] = grant;
             }
 

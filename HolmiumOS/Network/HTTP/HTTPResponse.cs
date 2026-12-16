@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace HolmiumOS.Network.HTTP
 {
     public sealed class HTTPResponse

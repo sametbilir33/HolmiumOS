@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Network.FTP;
 using HolmiumOS.Network.HTTP;
@@ -42,8 +39,10 @@ namespace HolmiumOS.GUI.Apps
 
             Window.Title = "Ag Araclari (HTTPS / FTP / Crawler)";
 
-            _tabs = new TabControl(12, 12, 620, 460);
-            _tabs.SelectedIndexChanged = _ => Init.MarkSceneDirty();
+            _tabs = new TabControl(12, 12, 620, 460)
+            {
+                SelectedIndexChanged = _ => Init.MarkSceneDirty()
+            };
 
             BuildHttpTab(_tabs.AddTab("HTTPS Tarayici", showCloseButton: false));
             BuildFtpTab(_tabs.AddTab("FTP (CosmosFTP)", showCloseButton: false));

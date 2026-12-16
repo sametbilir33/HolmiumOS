@@ -1,5 +1,3 @@
-
-using System.IO;
 using Cosmos.Kernel.System.Graphics.Fonts;
 
 namespace HolmiumOS.GUI

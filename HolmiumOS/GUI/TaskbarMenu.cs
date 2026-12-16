@@ -142,7 +142,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Günlük Görüntüleyici", "Sistem", () => AppManager.Run<Apps.LogViewer>()),
             new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>()),
             new MenuItem("Hesap Makinesi", "Araçlar", () => AppManager.Run<Apps.Calculator>()),
-            new MenuItem("Not Defteri", "Araçlar", LaunchNotepad),
+            new MenuItem("Not Defteri", "Araçlar", () => AppManager.Run<Apps.Notepad>(null)),
             new MenuItem("Resim Görüntüleyici", "Araçlar", () => AppManager.Run<Apps.ImageViewer>()),
             new MenuItem("Paint", "Araçlar", () => AppManager.Run<Apps.Paint>()),
             new MenuItem("Tablo (Excel)", "Araçlar", () => AppManager.Run<Apps.Spreadsheet>()),
@@ -183,12 +183,6 @@ namespace HolmiumOS.GUI
             AppManager.Run(app);
         }
 
-        private static void LaunchNotepad()
-        {
-            var app = new Apps.Notepad(null);
-            AppManager.Run(app);
-        }
-
         private static void Reboot() => Power.Reboot();
         private static void Shutdown() => Power.Shutdown();
 
@@ -212,7 +206,7 @@ namespace HolmiumOS.GUI
         }
 
         private static int GetMenuX(Canvas canvas) => menuMargin;
-        private static int GetMenuY(Canvas canvas) => (int)canvas.Mode.Height - Taskbar.Height - menuHeight - 12;
+        private static int GetMenuY(Canvas canvas) => canvas.Mode.Height - Taskbar.Height - menuHeight - 12;
 
         private static int MeasureText(string text, Font font)
         {
@@ -720,8 +714,8 @@ namespace HolmiumOS.GUI
             int viewBottom = y + menuHeight - footerHeight - 8;
             int viewHeight = viewBottom - viewTop;
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool leftDown = MouseManager.LeftButton;
             bool leftClick = leftDown && !_lastLeftDown;
 

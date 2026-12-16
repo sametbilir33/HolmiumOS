@@ -23,8 +23,8 @@ namespace HolmiumOS.GUI
         {
             using FileStream stream = File.OpenRead(path);
             Png png = new Png(stream);
-            int width = (int)png.Width;
-            int height = (int)png.Height;
+            int width = png.Width;
+            int height = png.Height;
             int[]? rawData = png.RawData;
 
             if (width <= 0 || width > 1024 || height <= 0 || height > 1024 || rawData == null || rawData.Length < width * height)

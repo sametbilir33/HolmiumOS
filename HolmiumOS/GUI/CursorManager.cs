@@ -85,12 +85,12 @@ namespace HolmiumOS.GUI
             int offsetY = Current == CursorType.Default ? 0 : -(img.Height / 2);
 
             int x = Clamp(
-                (int)MouseManager.X + offsetX,
+                MouseManager.X + offsetX,
                 0,
                 canvas.Width - 1);
 
             int y = Clamp(
-                (int)MouseManager.Y + offsetY,
+                MouseManager.Y + offsetY,
                 0,
                 canvas.Height - 1);
 

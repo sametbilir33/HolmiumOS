@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
@@ -68,10 +66,14 @@ namespace HolmiumOS.GUI.Apps
             };
             _statusLabel = new Label("", 18, 176) { Width = 440 };
 
-            var allowButton = new Button("Yetkilendir", 18, 212, 212, 40);
-            allowButton.ClickAction = Authorize;
-            var denyButton = new Button("Iptal", 246, 212, 212, 40);
-            denyButton.ClickAction = Deny;
+            var allowButton = new Button("Yetkilendir", 18, 212, 212, 40)
+            {
+                ClickAction = Authorize
+            };
+            var denyButton = new Button("Iptal", 246, 212, 212, 40)
+            {
+                ClickAction = Deny
+            };
 
             Window.AddControl(_actionLabel);
             Window.AddControl(_reasonLabel);

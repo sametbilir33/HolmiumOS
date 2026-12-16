@@ -7,7 +7,7 @@ namespace HolmiumOS.GUI.Controls
     {
         public string Text;
         public bool Checked { get; set; } = false;
-        public global::System.Action<bool>? OnCheckedChanged;
+        public Action<bool>? OnCheckedChanged;
 
         private const int BoxSize = 20;
         private const float CornerRadius = 5f;

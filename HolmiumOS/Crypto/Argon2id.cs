@@ -9,7 +9,7 @@ namespace HolmiumOS.Crypto
         private const int MaximumMemoryKiB = 65536;
         private const int MaximumParallelism = 16;
 
-        public static byte[] Hash(byte[] password, byte[] salt, int iterations = 2, int memoryKiB = 19456, int parallelism = 1, int outputLength = 32, byte[] secret = null, byte[] associatedData = null)
+        public static byte[] Hash(byte[] password, byte[] salt, int iterations = 2, int memoryKiB = 19456, int parallelism = 1, int outputLength = 32, byte[]? secret = null, byte[]? associatedData = null)
         {
             if (password == null) throw new ArgumentNullException(nameof(password));
             if (salt == null) throw new ArgumentNullException(nameof(salt));
@@ -111,7 +111,7 @@ namespace HolmiumOS.Crypto
             bool independentAddressing = pass == 0 && slice < 2;
             int startIndex = pass == 0 && slice == 0 ? 2 : 0;
 
-            ulong[] addresses = independentAddressing
+            ulong[]? addresses = independentAddressing
                 ? Argon2Addressing.GenerateAddresses((uint)pass, (uint)lane, (uint)slice, (uint)memoryBlocks, (uint)iterations, Type, segmentLength)
                 : null;
 
@@ -123,7 +123,7 @@ namespace HolmiumOS.Crypto
                 int previousBlockIndex = lane * laneLength + previousPosition;
 
                 ulong pseudoRandom = independentAddressing
-                    ? addresses[index]
+                    ? addresses![index]
                     : memory[previousBlockIndex].Words[0];
 
                 int referenceLane = Argon2Addressing.GetReferenceLane(pseudoRandom, parallelism, lane, pass, slice);

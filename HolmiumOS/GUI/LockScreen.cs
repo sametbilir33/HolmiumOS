@@ -1,6 +1,4 @@
-using System;
 using System.Drawing;
-using System.IO;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
@@ -185,8 +183,8 @@ namespace HolmiumOS.GUI
             if (_cardPanel == null)
                 return;
 
-            int width = (int)canvas.Mode.Width;
-            int height = (int)canvas.Mode.Height;
+            int width = canvas.Mode.Width;
+            int height = canvas.Mode.Height;
 
             float progress = GetAnimationProgress();
             float eased = AnimationTiming.Ease(progress);
@@ -248,12 +246,12 @@ namespace HolmiumOS.GUI
             if (_cardPanel == null || _passwordInput == null || _unlockButton == null || _logoutButton == null)
                 return;
 
-            int width = (int)canvas.Mode.Width;
-            int height = (int)canvas.Mode.Height;
+            int width = canvas.Mode.Width;
+            int height = canvas.Mode.Height;
             int cardX = (width - CardWidth) / 2;
             int cardY = (height - CardHeight) / 2 + 20;
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool leftPressed = MouseManager.LeftButton;
 
             _cardPanel.X = cardX;

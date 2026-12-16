@@ -1,6 +1,4 @@
-﻿
-using System;
-using HolmiumOS.GUI.Controls;
+﻿using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -55,19 +53,25 @@ namespace HolmiumOS.GUI.Apps
 
             if (ShowInput)
             {
-                txtInput = new TextBox(20, currentY, 300, 42);
-                txtInput.Text = defaultInput;
-                txtInput.Focused = true;
+                txtInput = new TextBox(20, currentY, 300, 42)
+                {
+                    Text = defaultInput,
+                    Focused = true
+                };
                 Window.AddControl(txtInput);
 
                 currentY += 60;
             }
 
-            Button btnConfirm = new Button(confirmBtnText, 20, currentY, 145, 48);
-            btnConfirm.ClickAction = OnConfirmClicked;
+            Button btnConfirm = new Button(confirmBtnText, 20, currentY, 145, 48)
+            {
+                ClickAction = OnConfirmClicked
+            };
 
-            Button btnCancel = new Button(cancelBtnText, 175, currentY, 145, 48);
-            btnCancel.ClickAction = OnCancelClicked;
+            Button btnCancel = new Button(cancelBtnText, 175, currentY, 145, 48)
+            {
+                ClickAction = OnCancelClicked
+            };
 
             Window.AddControl(lblMessage);
             Window.AddControl(btnConfirm);

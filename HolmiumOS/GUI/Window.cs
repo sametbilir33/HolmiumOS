@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -233,155 +232,6 @@ namespace HolmiumOS.GUI
                 canvas.DrawString(text ?? "", font, color, x, y);
         }
 
-        private static Color BlendAlpha(Color src, float coverage)
-        {
-            float clamped = Math.Clamp(coverage, 0f, 1f);
-            int alpha = (int)(src.A * clamped);
-            if (alpha <= 0) return Color.FromArgb(0, src.R, src.G, src.B);
-            return Color.FromArgb(alpha, src.R, src.G, src.B);
-        }
-
-        private static void FillRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
-            if (radius <= 0.5f)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
-            }
-
-            int rCeil = (int)Math.Ceiling(radius);
-
-            int midX = x + rCeil;
-            int midW = width - rCeil * 2;
-            if (midW > 0)
-                canvas.DrawFilledRectangle(color, midX, y, midW, height);
-
-            int midY = y + rCeil;
-            int midH = height - rCeil * 2;
-            if (midH > 0)
-            {
-                canvas.DrawFilledRectangle(color, x, midY, rCeil, midH);
-                canvas.DrawFilledRectangle(color, x + width - rCeil, midY, rCeil, midH);
-            }
-
-            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
-            DrawCornerFillAA(canvas, color, x + radius, y + height - radius, radius, -1, 1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + height - radius, radius, 1, 1);
-        }
-
-        private static void DrawCornerFillAA(Canvas canvas, Color color, float cx, float cy, float radius, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - radius - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + radius + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - radius - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + radius + 1f);
-
-            for (int py = minY; py <= maxY; py++)
-            {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
-
-                    if (dx <= 0f || dy <= 0f) continue;
-
-                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-                    float coverage = Math.Clamp(radius - dist + 0.5f, 0f, 1f);
-
-                    Color pt = BlendAlpha(color, coverage);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
-
-        private static void DrawRoundedOutlineAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius, float thickness = 1f)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(1f, Math.Min(radius, Math.Min(width, height) / 2f));
-            float innerR = Math.Max(0f, radius - thickness);
-            int rCeil = (int)Math.Ceiling(radius);
-
-            if (width - rCeil * 2 > 0)
-            {
-                canvas.DrawLine(color, x + rCeil, y, x + width - rCeil - 1, y);
-                canvas.DrawLine(color, x + rCeil, y + height - 1, x + width - rCeil - 1, y + height - 1);
-            }
-
-            if (height - rCeil * 2 > 0)
-            {
-                canvas.DrawLine(color, x, y + rCeil, x, y + height - rCeil - 1);
-                canvas.DrawLine(color, x + width - 1, y + rCeil, x + width - 1, y + height - rCeil - 1);
-            }
-
-            DrawCornerRingAA(canvas, color, x + radius, y + radius, radius, innerR, -1, -1);
-            DrawCornerRingAA(canvas, color, x + width - radius, y + radius, radius, innerR, 1, -1);
-            DrawCornerRingAA(canvas, color, x + radius, y + height - radius, radius, innerR, -1, 1);
-            DrawCornerRingAA(canvas, color, x + width - radius, y + height - radius, radius, innerR, 1, 1);
-        }
-
-        private static void DrawCornerRingAA(Canvas canvas, Color color, float cx, float cy, float outerR, float innerR, int sx, int sy)
-        {
-            int minX = (int)Math.Floor(sx < 0 ? cx - outerR - 1f : cx - 1f);
-            int maxX = (int)Math.Ceiling(sx < 0 ? cx + 1f : cx + outerR + 1f);
-            int minY = (int)Math.Floor(sy < 0 ? cy - outerR - 1f : cy - 1f);
-            int maxY = (int)Math.Ceiling(sy < 0 ? cy + 1f : cy + outerR + 1f);
-
-            for (int py = minY; py <= maxY; py++)
-            {
-                for (int px = minX; px <= maxX; px++)
-                {
-                    float dx = sx < 0 ? (cx - (px + 0.5f)) : ((px + 0.5f) - cx);
-                    float dy = sy < 0 ? (cy - (py + 0.5f)) : ((py + 0.5f) - cy);
-
-                    if (dx <= -1f || dy <= -1f) continue;
-
-                    float posDx = Math.Max(0f, dx);
-                    float posDy = Math.Max(0f, dy);
-                    float dist = (float)Math.Sqrt(posDx * posDx + posDy * posDy);
-
-                    float outerCov = Math.Clamp(outerR - dist + 0.5f, 0f, 1f);
-                    float innerCov = innerR > 0f ? Math.Clamp(dist - innerR + 0.5f, 0f, 1f) : 1f;
-                    float cov = Math.Min(outerCov, innerCov);
-
-                    Color pt = BlendAlpha(color, cov);
-                    if (pt.A > 0)
-                        canvas.DrawPoint(pt, px, py);
-                }
-            }
-        }
-
-        private static void FillTopRoundedRectAA(Canvas canvas, Color color, int x, int y, int width, int height, float radius)
-        {
-            if (canvas == null || width <= 0 || height <= 0) return;
-
-            radius = Math.Max(0f, Math.Min(radius, Math.Min(width, height)));
-            if (radius <= 0.5f)
-            {
-                canvas.DrawFilledRectangle(color, x, y, width, height);
-                return;
-            }
-
-            int rCeil = (int)Math.Ceiling(radius);
-
-            if (width - rCeil * 2 > 0)
-                canvas.DrawFilledRectangle(color, x + rCeil, y, width - rCeil * 2, height);
-
-            if (height - rCeil > 0)
-            {
-                canvas.DrawFilledRectangle(color, x, y + rCeil, rCeil, height - rCeil);
-                canvas.DrawFilledRectangle(color, x + width - rCeil, y + rCeil, rCeil, height - rCeil);
-            }
-
-            DrawCornerFillAA(canvas, color, x + radius, y + radius, radius, -1, -1);
-            DrawCornerFillAA(canvas, color, x + width - radius, y + radius, radius, 1, -1);
-        }
-
         private int GetCloseButtonX(int winLeft) => winLeft + Width - ButtonSize - 7;
         private int GetMaxButtonX(int winLeft) => GetCloseButtonX(winLeft) - ButtonSize - ButtonGap;
         private int GetMinButtonX(int winLeft) => GetMaxButtonX(winLeft) - ButtonSize - ButtonGap;
@@ -432,7 +282,7 @@ namespace HolmiumOS.GUI
             int cacheH = Height + ShadowPadTop + ShadowPadBottom;
 
             if (_frameCache == null || _frameCache.Width != cacheW || _frameCache.Height != cacheH)
-                _frameCache = new Canvas((int)cacheW, (int)cacheH);
+                _frameCache = new Canvas(cacheW, cacheH);
 
             _frameCache.Clear(Color.Transparent);
 
@@ -450,7 +300,7 @@ namespace HolmiumOS.GUI
                 {
                     float t = 1f - (float)(i - 1) / shadowLayers;
                     int layerAlpha = Math.Max(1, (int)(maxAlpha * t * t));
-                    FillRoundedRectAA(
+                    ControlVisuals.FillRoundedRectAA(
                                 _frameCache,
                                 Color.FromArgb(layerAlpha, 0, 0, 0),
                                 winX - i,
@@ -460,11 +310,11 @@ namespace HolmiumOS.GUI
                                 WinRadius + i * 0.85f);
                 }
 
-                FillRoundedRectAA(_frameCache, WindowColor, winX, winY, Width, Height, radius);
+                ControlVisuals.FillRoundedRectAA(_frameCache, WindowColor, winX, winY, Width, Height, radius);
 
                 int titleH = Math.Min(TitleBarHeight, Height);
                 float titleRadius = IsMaximized ? 0f : Math.Max(1f, WinRadius - 1f);
-                FillTopRoundedRectAA(_frameCache, Active ? TitleBarColor : InactiveTitleBarColor, winX + 1, winY + 1, Width - 2, titleH - 1, titleRadius);
+                ControlVisuals.FillRoundedRectAA(_frameCache, Active ? TitleBarColor : InactiveTitleBarColor, winX + 1, winY + 1, Width - 2, titleH - 1, titleRadius);
 
                 if (Height > TitleBarHeight)
                     _frameCache.DrawLine(SeparatorColor, winX + 1, winY + TitleBarHeight, winX + Width - 2, winY + TitleBarHeight);
@@ -489,27 +339,27 @@ namespace HolmiumOS.GUI
                 Color closeFill = GetCaptionFill(CaptionButton.Close);
                 Color closeIcon = GetCaptionIcon(CaptionButton.Close);
 
-                FillRoundedRectAA(_frameCache, minFill, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
-                DrawRoundedOutlineAA(_frameCache, btnBorder, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+                ControlVisuals.FillRoundedRectAA(_frameCache, minFill, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+                ControlVisuals.DrawRoundedOutlineAA(_frameCache, btnBorder, minX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
                 _frameCache.DrawLine(minIcon, minX + 7, buttonY + 17, minX + ButtonSize - 7, buttonY + 17);
                 _frameCache.DrawLine(minIcon, minX + 7, buttonY + 18, minX + ButtonSize - 7, buttonY + 18);
 
-                FillRoundedRectAA(_frameCache, maxFill, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
-                DrawRoundedOutlineAA(_frameCache, btnBorder, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+                ControlVisuals.FillRoundedRectAA(_frameCache, maxFill, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+                ControlVisuals.DrawRoundedOutlineAA(_frameCache, btnBorder, maxX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
 
                 if (!IsMaximized)
                 {
-                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 7, buttonY + 7, ButtonSize - 14, ButtonSize - 14, 1.5f, 1f);
+                    ControlVisuals.DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 7, buttonY + 7, ButtonSize - 14, ButtonSize - 14, 1.5f);
                 }
                 else
                 {
-                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 10, buttonY + 7, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
-                    FillRoundedRectAA(_frameCache, maxFill, maxX + 6, buttonY + 11, ButtonSize - 16, ButtonSize - 16, 1.5f);
-                    DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 6, buttonY + 11, ButtonSize - 16, ButtonSize - 16, 1.5f, 1f);
+                    ControlVisuals.DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 10, buttonY + 7, ButtonSize - 16, ButtonSize - 16, 1.5f);
+                    ControlVisuals.FillRoundedRectAA(_frameCache, maxFill, maxX + 6, buttonY + 11, ButtonSize - 16, ButtonSize - 16, 1.5f);
+                    ControlVisuals.DrawRoundedOutlineAA(_frameCache, maxIcon, maxX + 6, buttonY + 11, ButtonSize - 16, ButtonSize - 16, 1.5f);
                 }
 
-                FillRoundedRectAA(_frameCache, closeFill, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
-                DrawRoundedOutlineAA(_frameCache, btnBorder, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius, 1f);
+                ControlVisuals.FillRoundedRectAA(_frameCache, closeFill, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
+                ControlVisuals.DrawRoundedOutlineAA(_frameCache, btnBorder, closeX, buttonY, ButtonSize, ButtonSize, ButtonRadius);
                 _frameCache.DrawLine(closeIcon, closeX + 8, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 8);
                 _frameCache.DrawLine(closeIcon, closeX + 9, buttonY + 8, closeX + ButtonSize - 8, buttonY + ButtonSize - 9);
                 _frameCache.DrawLine(closeIcon, closeX + ButtonSize - 8, buttonY + 8, closeX + 8, buttonY + ButtonSize - 8);
@@ -530,7 +380,7 @@ namespace HolmiumOS.GUI
                 if (IsMaximized)
                     _frameCache.DrawRectangle(borderColor, winX, winY, Width, Height);
                 else
-                    DrawRoundedOutlineAA(_frameCache, borderColor, winX, winY, Width, Height, WinRadius, 1f);
+                    ControlVisuals.DrawRoundedOutlineAA(_frameCache, borderColor, winX, winY, Width, Height, WinRadius);
 
                 _cacheDirty = false;
             }
@@ -867,8 +717,8 @@ namespace HolmiumOS.GUI
                 return false;
             }
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool consumed = false;
 
             bool ctxConsumed = false;

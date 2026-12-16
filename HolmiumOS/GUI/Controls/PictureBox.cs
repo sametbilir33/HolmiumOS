@@ -1,6 +1,4 @@
-using System;
 using System.Drawing;
-using System.IO;
 using Cosmos.Kernel.System.Graphics;
 
 namespace HolmiumOS.GUI.Controls
@@ -113,8 +111,8 @@ namespace HolmiumOS.GUI.Controls
 
         private void DrawPngIntoCache(Canvas target, Png png, int dx, int dy, int dw, int dh)
         {
-            int srcW = (int)png.Width;
-            int srcH = (int)png.Height;
+            int srcW = png.Width;
+            int srcH = png.Height;
             if (srcW <= 0 || srcH <= 0 || dw <= 0 || dh <= 0)
                 return;
 
@@ -172,7 +170,7 @@ namespace HolmiumOS.GUI.Controls
             {
                 int innerW = Math.Max(1, Width - Padding * 2);
                 int innerH = Math.Max(1, Height - Padding * 2);
-                GetDestinationRect((int)Image.Width, (int)Image.Height, innerW, innerH, out int dx, out int dy, out int dw, out int dh);
+                GetDestinationRect(Image.Width, Image.Height, innerW, innerH, out int dx, out int dy, out int dw, out int dh);
                 DrawPngIntoCache(_pictureCache, Image, dx, dy, dw, dh);
             }
 

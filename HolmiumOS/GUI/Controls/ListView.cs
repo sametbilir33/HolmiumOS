@@ -1,9 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using HolmiumOS.GUI;
 
 namespace HolmiumOS.GUI.Controls
 {
@@ -158,7 +155,7 @@ namespace HolmiumOS.GUI.Controls
 
         public override void Click()
         {
-            ClickAt((int)MouseManager.X, (int)MouseManager.Y);
+            ClickAt(MouseManager.X, MouseManager.Y);
         }
 
         public override void ClickAt(int mouseX, int mouseY)

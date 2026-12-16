@@ -89,18 +89,18 @@ namespace HolmiumOS.GUI.Apps
 
             _tabs = new TabControl(TabX, TabY, TabWidth, TabHeight)
             {
-                TabAlignment = TabAlignment.Vertical
-            };
-            _tabs.SelectedIndexChanged = index =>
-            {
-                switch (index)
-                {
-                    case 0: RefreshHomeTab(); break;
-                    case 2: RefreshUsers(); RefreshPermissionsTab(); break;
-                    case 4: RefreshNetworkTab(); break;
-                    case 5: RefreshStorageTab(); break;
-                }
-                Init.MarkSceneDirty();
+                TabAlignment = TabAlignment.Vertical,
+                SelectedIndexChanged = index =>
+                    {
+                        switch (index)
+                        {
+                            case 0: RefreshHomeTab(); break;
+                            case 2: RefreshUsers(); RefreshPermissionsTab(); break;
+                            case 4: RefreshNetworkTab(); break;
+                            case 5: RefreshStorageTab(); break;
+                        }
+                        Init.MarkSceneDirty();
+                    }
             };
 
             BuildHomeTab(_tabs.AddTab("Giris", showCloseButton: false));             // 0
@@ -193,12 +193,14 @@ namespace HolmiumOS.GUI.Apps
 
         private void BuildUsersTab(TabPage page)
         {
-            _userTabs = new TabControl(0, 0, ContentWidth, TabHeight);
-            _userTabs.SelectedIndexChanged = index =>
+            _userTabs = new TabControl(0, 0, ContentWidth, TabHeight)
             {
-                if (index == 0) RefreshUsers();
-                else RefreshPermissionsTab();
-                Init.MarkSceneDirty();
+                SelectedIndexChanged = index =>
+                {
+                    if (index == 0) RefreshUsers();
+                    else RefreshPermissionsTab();
+                    Init.MarkSceneDirty();
+                }
             };
 
             BuildAccountsPage(_userTabs.AddTab("Hesaplar", showCloseButton: false));
@@ -213,8 +215,10 @@ namespace HolmiumOS.GUI.Apps
         {
             page.AddControl(new Label("Kayitli kullanicilar:", 14, 12));
 
-            _usersListBox = new ListBox(14, 36, W, 120);
-            _usersListBox.OnSelectedIndexChanged = (index, _) => OnUserSelected(index);
+            _usersListBox = new ListBox(14, 36, W, 120)
+            {
+                OnSelectedIndexChanged = (index, _) => OnUserSelected(index)
+            };
             page.AddControl(_usersListBox);
 
             _selectedUserLabel = new Label("Secim yok (yeni kullanici ekleyebilirsiniz)", 14, 166) { Width = W };
@@ -765,24 +769,28 @@ namespace HolmiumOS.GUI.Apps
                 string title = _wallpapers[i].Title;
                 string path = _wallpapers[i].Path;
 
-                var pic = new PictureBox(x, y, cardW, picH);
-                pic.SizeMode = PictureBoxSizeMode.Zoom;
+                var pic = new PictureBox(x, y, cardW, picH)
+                {
+                    SizeMode = PictureBoxSizeMode.Zoom
+                };
                 pic.LoadFromFile(path);
                 page.AddControl(pic);
 
-                var applyBtn = new Button($"{title} Uygula", x, y + picH + 4, cardW, btnH);
-                applyBtn.ClickAction = () =>
+                var applyBtn = new Button($"{title} Uygula", x, y + picH + 4, cardW, btnH)
                 {
-                    if (Init.SetWallpaper(path))
+                    ClickAction = () =>
                     {
-                        UserConfig.SaveWallpaper(path);
-                        SetStatusFileName(path);
-                        Init.MarkSceneDirty();
-                        NotificationManager.Add("Ayarlar", Path.GetFileName(path) + " uygulandi.", NotificationType.Success, 3);
-                    }
-                    else
-                    {
-                        NotificationManager.Add("Hata", "Yuklenemedi: " + Path.GetFileName(path), NotificationType.Error, 4);
+                        if (Init.SetWallpaper(path))
+                        {
+                            UserConfig.SaveWallpaper(path);
+                            SetStatusFileName(path);
+                            Init.MarkSceneDirty();
+                            NotificationManager.Add("Ayarlar", Path.GetFileName(path) + " uygulandi.", NotificationType.Success, 3);
+                        }
+                        else
+                        {
+                            NotificationManager.Add("Hata", "Yuklenemedi: " + Path.GetFileName(path), NotificationType.Error, 4);
+                        }
                     }
                 };
                 page.AddControl(applyBtn);
@@ -803,15 +811,17 @@ namespace HolmiumOS.GUI.Apps
 
         private void AddColorButton(TabPage page, string title, Color color, int x, int y)
         {
-            var btn = new Button(title, x, y, 172, 30);
-            btn.ClickAction = () =>
+            var btn = new Button(title, x, y, 172, 30)
             {
-                Init.SetDesktopBackground(color);
-                UserConfig.SaveBackgroundColor(color);
-                if (_statusLabel != null)
-                    _statusLabel.Text = "Aktif: " + title;
-                Init.MarkSceneDirty();
-                NotificationManager.Add("Ayarlar", title + " arka plan uygulandi.", NotificationType.Info, 3);
+                ClickAction = () =>
+                {
+                    Init.SetDesktopBackground(color);
+                    UserConfig.SaveBackgroundColor(color);
+                    if (_statusLabel != null)
+                        _statusLabel.Text = "Aktif: " + title;
+                    Init.MarkSceneDirty();
+                    NotificationManager.Add("Ayarlar", title + " arka plan uygulandi.", NotificationType.Info, 3);
+                }
             };
             page.AddControl(btn);
         }
@@ -950,11 +960,13 @@ namespace HolmiumOS.GUI.Apps
         {
             page.AddControl(new Label("Depolama Birimleri (Cosmos VFS)", 14, 14) { Width = W });
 
-            _volumeListBox = new ListBox(14, 44, W, 130);
-            _volumeListBox.OnSelectedIndexChanged = (index, _) =>
+            _volumeListBox = new ListBox(14, 44, W, 130)
             {
-                UpdateStorageDetail(index);
-                Init.MarkSceneDirty();
+                OnSelectedIndexChanged = (index, _) =>
+                {
+                    UpdateStorageDetail(index);
+                    Init.MarkSceneDirty();
+                }
             };
             page.AddControl(_volumeListBox);
 

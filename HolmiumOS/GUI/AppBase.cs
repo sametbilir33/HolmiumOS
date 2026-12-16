@@ -1,4 +1,3 @@
-using System;
 using Cosmos.Kernel.System.Input;
 
 namespace HolmiumOS.GUI
@@ -25,10 +24,10 @@ namespace HolmiumOS.GUI
             if (Init.canvas != null)
             {
                 if (defaultX == null)
-                    this.Window.X = Math.Max(0, ((int)Init.canvas.Width - this.Window.Width) / 2);
+                    this.Window.X = Math.Max(0, (Init.canvas.Width - this.Window.Width) / 2);
 
                 if (defaultY == null)
-                    this.Window.Y = Math.Max(0, ((int)Init.canvas.Height - this.Window.Height) / 2);
+                    this.Window.Y = Math.Max(0, (Init.canvas.Height - this.Window.Height) / 2);
             }
         }
 

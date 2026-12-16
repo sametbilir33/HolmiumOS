@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -439,8 +436,8 @@ namespace HolmiumOS.GUI
                 }
 
                 var positionedIcons = new List<(DesktopIcon Icon, Point? SavedPosition)>(entryList.Count);
-                int screenWidth = (int)(Init.canvas?.Width ?? 1024);
-                int screenHeight = (int)(Init.canvas?.Height ?? 768);
+                int screenWidth = Init.canvas?.Width ?? 1024;
+                int screenHeight = Init.canvas?.Height ?? 768;
 
                 foreach (var entry in entryList)
                 {
@@ -614,8 +611,8 @@ namespace HolmiumOS.GUI
 
         public static void UpdateMouse(Canvas canvas)
         {
-            int mouseX = (int)MouseManager.X;
-            int mouseY = (int)MouseManager.Y;
+            int mouseX = MouseManager.X;
+            int mouseY = MouseManager.Y;
             bool leftPressed = MouseManager.LeftButton;
             bool rightPressed = MouseManager.RightButton;
 
@@ -704,7 +701,7 @@ namespace HolmiumOS.GUI
                 return;
             }
 
-            if ((int)MouseManager.Y >= canvas.Height - Taskbar.Height)
+            if (MouseManager.Y >= canvas.Height - Taskbar.Height)
             {
                 isSelecting = false;
                 wasLeftPressed = MouseManager.LeftButton;
@@ -970,8 +967,8 @@ namespace HolmiumOS.GUI
             contextMenuX = x;
             contextMenuY = y;
 
-            int screenWidth = (int)canvas.Mode.Width;
-            int screenHeight = (int)canvas.Mode.Height;
+            int screenWidth = canvas.Mode.Width;
+            int screenHeight = canvas.Mode.Height;
             int menuWidth = GetContextMenuWidth();
             int menuHeight = contextMenu.Count * ContextMenuItemHeight;
 

@@ -1,4 +1,3 @@
-using System.Drawing;
 using HolmiumOS.GUI.Controls;
 namespace HolmiumOS.GUI.Apps
 {
@@ -13,8 +12,10 @@ namespace HolmiumOS.GUI.Apps
             Window.AddControl(picker);
             var preview = new StatusBar("Önizleme hazır", 16, 92, 240);
             Window.AddControl(preview);
-            var apply = new Button("Uygula", 166, 48, 90, 32);
-            apply.ClickAction = () => { Init.SetDesktopBackground(picker.SelectedColor); preview.Text = "Arka plan güncellendi"; };
+            var apply = new Button("Uygula", 166, 48, 90, 32)
+            {
+                ClickAction = () => { Init.SetDesktopBackground(picker.SelectedColor); preview.Text = "Arka plan güncellendi"; }
+            };
             Window.AddControl(apply);
             Window.UpdateSize();
         }

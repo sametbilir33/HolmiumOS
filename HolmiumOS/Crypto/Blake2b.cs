@@ -65,7 +65,7 @@ namespace HolmiumOS.Crypto
             for (int i = 0; i < 16; i++)
             {
                 int p = offset + i * 8;
-                m[i] = (ulong)block[p] | ((ulong)block[p + 1] << 8) | ((ulong)block[p + 2] << 16) | ((ulong)block[p + 3] << 24) |
+                m[i] = block[p] | ((ulong)block[p + 1] << 8) | ((ulong)block[p + 2] << 16) | ((ulong)block[p + 3] << 24) |
                        ((ulong)block[p + 4] << 32) | ((ulong)block[p + 5] << 40) | ((ulong)block[p + 6] << 48) | ((ulong)block[p + 7] << 56);
             }
 

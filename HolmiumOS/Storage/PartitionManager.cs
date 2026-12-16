@@ -100,7 +100,7 @@ namespace HolmiumOS.Storage
             else if (tableKind == PartitionTableKind.Mbr)
             {
                 if (disk.BlockCount <= FirstInstallerSector ||
-                    disk.BlockCount > (ulong)uint.MaxValue + 1UL)
+                    disk.BlockCount > uint.MaxValue + 1UL)
                 {
                     error = "Secilen disk MBR bolumleme sinirlarini asiyor.";
                     return false;

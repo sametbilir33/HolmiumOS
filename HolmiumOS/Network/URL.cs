@@ -1,5 +1,4 @@
-﻿using System;
-using Cosmos.Kernel.System.Network;
+﻿using Cosmos.Kernel.System.Network;
 
 namespace HolmiumOS.Network;
 

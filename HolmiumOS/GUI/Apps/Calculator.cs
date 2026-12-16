@@ -1,6 +1,3 @@
-
-using System;
-using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
 using SysMath = System.Math;
 
@@ -22,9 +19,11 @@ namespace HolmiumOS.GUI.Apps
 
             Window.Title = "Hesap Makinesi";
 
-            displayTextBox = new TextBox(15, 15, 300, 42);
-            displayTextBox.Text = "0";
-            displayTextBox.MaxLength = 25;
+            displayTextBox = new TextBox(15, 15, 300, 42)
+            {
+                Text = "0",
+                MaxLength = 25
+            };
             Window.AddControl(displayTextBox);
 
             string[,] keys =
@@ -51,9 +50,11 @@ namespace HolmiumOS.GUI.Apps
 
         private void AddButton(string text, int x, int y, int width, int height)
         {
-            Button button = new Button(text, x, y, width, height);
-            button.ClickAction = () => ProcessInput(text);
-            button.ToolTipText = GetToolTip(text);
+            Button button = new Button(text, x, y, width, height)
+            {
+                ClickAction = () => ProcessInput(text),
+                ToolTipText = GetToolTip(text)
+            };
             Window?.AddControl(button);
         }
 

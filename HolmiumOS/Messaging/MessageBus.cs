@@ -16,7 +16,7 @@ namespace HolmiumOS.Messaging
             if (handler == null)
                 return;
 
-            if (!typedSubscribers.TryGetValue(type, out List<Action<SystemMessage>> handlers))
+            if (!typedSubscribers.TryGetValue(type, out List<Action<SystemMessage>>? handlers))
             {
                 handlers = new List<Action<SystemMessage>>();
                 typedSubscribers[type] = handlers;
@@ -39,7 +39,7 @@ namespace HolmiumOS.Messaging
 
         public static void Unsubscribe(MessageType type, Action<SystemMessage> handler)
         {
-            if (handler != null && typedSubscribers.TryGetValue(type, out List<Action<SystemMessage>> handlers))
+            if (handler != null && typedSubscribers.TryGetValue(type, out List<Action<SystemMessage>>? handlers))
                 handlers.Remove(handler);
         }
 
@@ -54,7 +54,7 @@ namespace HolmiumOS.Messaging
             foreach (Action<SystemMessage> handler in globalHandlers)
                 handler(message);
 
-            if (typedSubscribers.TryGetValue(message.Type, out List<Action<SystemMessage>> handlers))
+            if (typedSubscribers.TryGetValue(message.Type, out List<Action<SystemMessage>>? handlers))
             {
                 Action<SystemMessage>[] typeHandlers = handlers.ToArray();
                 foreach (Action<SystemMessage> handler in typeHandlers)

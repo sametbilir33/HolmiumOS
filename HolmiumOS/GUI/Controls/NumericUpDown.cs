@@ -1,4 +1,3 @@
-using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -255,8 +254,8 @@ namespace HolmiumOS.GUI.Controls
         public override void Click()
         {
             Focused = true;
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
 
             SpinnerHit hit = HitTestSpinner(mx, my);
             if (hit == SpinnerHit.Up)

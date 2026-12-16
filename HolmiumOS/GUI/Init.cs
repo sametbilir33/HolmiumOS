@@ -52,8 +52,8 @@ namespace HolmiumOS.GUI
 
             if (canvas != null)
             {
-                DirtyRectManager.Add(rect, (int)canvas.Width, (int)canvas.Height);
-                Rectangle screen = new Rectangle(0, 0, (int)canvas.Width, (int)canvas.Height);
+                DirtyRectManager.Add(rect, canvas.Width, canvas.Height);
+                Rectangle screen = new Rectangle(0, 0, canvas.Width, canvas.Height);
                 rect = Rectangle.Intersect(rect, screen);
                 if (rect.IsEmpty)
                     return;
@@ -66,7 +66,7 @@ namespace HolmiumOS.GUI
         public static void MarkMovedRect(Rectangle oldRect, Rectangle newRect)
         {
             if (canvas != null)
-                DirtyRectManager.AddMove(oldRect, newRect, (int)canvas.Width, (int)canvas.Height);
+                DirtyRectManager.AddMove(oldRect, newRect, canvas.Width, canvas.Height);
             MarkDirtyRect(oldRect);
             MarkDirtyRect(newRect);
         }
@@ -250,7 +250,7 @@ namespace HolmiumOS.GUI
                 }
 
                 long renderStart = Environment.TickCount64;
-                DirtyRectManager.BeginFrame((int)canvas.Width, (int)canvas.Height);
+                DirtyRectManager.BeginFrame(canvas.Width, canvas.Height);
                 RenderScene(_sceneCache, isLoggedIn);
                 canvas.DrawCanvas(_sceneCache, 0, 0);
                 canvas.Display();
@@ -305,8 +305,8 @@ namespace HolmiumOS.GUI
                 return;
             }
 
-            int screenW = (int)target.Mode.Width;
-            int screenH = (int)target.Mode.Height;
+            int screenW = target.Mode.Width;
+            int screenH = target.Mode.Height;
             EnsureScaledWallpaper(screenW, screenH);
 
             if (_scaledWallpaperCache != null)
@@ -329,8 +329,8 @@ namespace HolmiumOS.GUI
             _scaledWallpaperWidth = screenW;
             _scaledWallpaperHeight = screenH;
 
-            int srcW = (int)wallpaper.Width;
-            int srcH = (int)wallpaper.Height;
+            int srcW = wallpaper.Width;
+            int srcH = wallpaper.Height;
             if (srcW <= 0 || srcH <= 0)
             {
                 _scaledWallpaperCache.Clear(_desktopBackground);

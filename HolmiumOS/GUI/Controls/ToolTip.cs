@@ -1,7 +1,5 @@
-using System;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
-using HolmiumOS.GUI;
 
 namespace HolmiumOS.GUI.Controls
 {

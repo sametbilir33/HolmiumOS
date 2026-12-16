@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -194,8 +192,8 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!IsOpen || !Visible) return false;
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool leftDown = MouseManager.LeftButton;
             bool justClicked = leftDown && !_lastLeftDown;
             _lastLeftDown = leftDown;
@@ -271,8 +269,8 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!IsOpen || !Visible || canvas == null || Width <= 0 || Height <= 0) return;
 
-            _screenW = Math.Max(1, (int)canvas.Mode.Width);
-            _screenH = Math.Max(1, (int)canvas.Mode.Height);
+            _screenW = Math.Max(1, canvas.Mode.Width);
+            _screenH = Math.Max(1, canvas.Mode.Height);
             ClampToScreen();
 
             bool needsRebuild = _cacheDirty ||

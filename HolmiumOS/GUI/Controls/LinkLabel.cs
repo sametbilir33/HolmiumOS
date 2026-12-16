@@ -1,4 +1,3 @@
-using System;
 using Cosmos.Kernel.System.Graphics;
 
 namespace HolmiumOS.GUI.Controls

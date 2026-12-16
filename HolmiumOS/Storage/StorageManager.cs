@@ -129,7 +129,7 @@ namespace HolmiumOS.Storage
             {
                 if (IsBootMediaPartition(partition) || IsSystemPartition(partition)) continue;
 
-                string mountPoint = "/mnt/media/" + GetLinuxDiskName(partition.Disk) + GetPartitionSuffix(partition);
+                string mountPoint = "/mnt/media/" + GetUnixDiskName(partition.Disk) + GetPartitionSuffix(partition);
                 if (!FilesystemManager.TryDetectAndMount(partition, mountPoint, out _, out string error))
                     LogManager.Warning("StorageManager", "Bolum kullanilamiyor (" + mountPoint + "): " + error);
                 else
@@ -154,7 +154,7 @@ namespace HolmiumOS.Storage
         {
             foreach (PartitionInfo partition in PartitionManager.Partitions)
             {
-                string probeMountPoint = "/probe/" + GetLinuxDiskName(partition.Disk) + GetPartitionSuffix(partition);
+                string probeMountPoint = "/probe/" + GetUnixDiskName(partition.Disk) + GetPartitionSuffix(partition);
                 if (!FilesystemManager.TryDetectAndMount(partition, probeMountPoint, out MountedFileSystem? candidate, out string error) || candidate == null)
                 {
                     LogManager.Debug("StorageManager", "Kurulum adayi degil (" + probeMountPoint + "): " + error);
@@ -255,7 +255,7 @@ namespace HolmiumOS.Storage
             return (partition.Disk.Name.StartsWith("nvme", StringComparison.OrdinalIgnoreCase) ? "p" : "") + (partition.Index + 1);
         }
 
-        private static string GetLinuxDiskName(DiskInfo disk)
+        private static string GetUnixDiskName(DiskInfo disk)
         {
             string name = disk.Name;
             if (name.StartsWith("nvme", StringComparison.OrdinalIgnoreCase)) return name;

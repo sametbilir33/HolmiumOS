@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace HolmiumOS.GUI
+﻿namespace HolmiumOS.GUI
 {
     public enum NotificationType
     {

@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -172,8 +170,8 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!Visible) return false;
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool pressed = MouseManager.LeftButton;
             bool click = pressed && !_lastPressed;
             _lastPressed = pressed;
@@ -283,7 +281,7 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!Visible || canvas == null || Width <= 0 || Height <= 0) return;
 
-            _screenW = (int)canvas.Mode.Width;
+            _screenW = canvas.Mode.Width;
             EnsureBarCache();
 
             if (_barCache != null)
@@ -347,7 +345,7 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!Visible || canvas == null) return;
 
-            _screenW = (int)canvas.Mode.Width;
+            _screenW = canvas.Mode.Width;
             int fh = ControlVisuals.TextHeight();
 
             for (int lvl = 0; lvl < _chain.Count; lvl++)

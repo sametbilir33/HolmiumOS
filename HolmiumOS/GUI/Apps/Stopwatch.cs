@@ -1,4 +1,3 @@
-using System;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
@@ -28,16 +27,22 @@ namespace HolmiumOS.GUI.Apps
             _timeLabel = new Label("00:00:00.00", 18, 24);
             Window.AddControl(_timeLabel);
 
-            _startStopBtn = new Button("Baslat", 16, 68, 96, 34);
-            _startStopBtn.ClickAction = Toggle;
+            _startStopBtn = new Button("Baslat", 16, 68, 96, 34)
+            {
+                ClickAction = Toggle
+            };
             Window.AddControl(_startStopBtn);
 
-            var resetBtn = new Button("Sifirla", 120, 68, 96, 34);
-            resetBtn.ClickAction = Reset;
+            var resetBtn = new Button("Sifirla", 120, 68, 96, 34)
+            {
+                ClickAction = Reset
+            };
             Window.AddControl(resetBtn);
 
-            var lapBtn = new Button("Tur", 224, 68, 76, 34);
-            lapBtn.ClickAction = RecordLap;
+            var lapBtn = new Button("Tur", 224, 68, 76, 34)
+            {
+                ClickAction = RecordLap
+            };
             Window.AddControl(lapBtn);
 
             _lapsList = new ListBox(16, 114, 284, 210);

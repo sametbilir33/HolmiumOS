@@ -1,4 +1,3 @@
-using System;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps

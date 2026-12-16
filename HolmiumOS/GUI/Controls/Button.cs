@@ -1,5 +1,4 @@
-﻿using System;
-using System.Drawing;
+﻿using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 
 namespace HolmiumOS.GUI.Controls
@@ -9,7 +8,6 @@ namespace HolmiumOS.GUI.Controls
         public string Text;
         public Action? ClickAction;
 
-        // Windows 11 / modern buton köşe yarıçapı ve gölge payı
         private const float CornerRadius = 8f;
         private const int ShadowPadX = 3;
         private const int ShadowPadTop = 2;

@@ -1,4 +1,3 @@
-using System;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
@@ -36,12 +35,16 @@ namespace HolmiumOS.GUI.Apps
             _formulaBox = new TextBox(54, 12, 240, 28);
             Window.AddControl(_formulaBox);
 
-            var applyBtn = new Button("Uygula", 302, 12, 76, 28);
-            applyBtn.ClickAction = ApplyFormula;
+            var applyBtn = new Button("Uygula", 302, 12, 76, 28)
+            {
+                ClickAction = ApplyFormula
+            };
             Window.AddControl(applyBtn);
 
-            var clearBtn = new Button("Temizle", 386, 12, 76, 28);
-            clearBtn.ClickAction = ClearAll;
+            var clearBtn = new Button("Temizle", 386, 12, 76, 28)
+            {
+                ClickAction = ClearAll
+            };
             Window.AddControl(clearBtn);
 
             for (int c = 0; c < Cols; c++)
@@ -58,8 +61,10 @@ namespace HolmiumOS.GUI.Apps
                     _raw[r, c] = "";
                     int rr = r;
                     int cc = c;
-                    var cellBtn = new Button("", GridX + c * CellW, GridY + r * CellH, CellW - 2, CellH - 2);
-                    cellBtn.ClickAction = () => SelectCell(rr, cc);
+                    var cellBtn = new Button("", GridX + c * CellW, GridY + r * CellH, CellW - 2, CellH - 2)
+                    {
+                        ClickAction = () => SelectCell(rr, cc)
+                    };
                     _cells[r, c] = cellBtn;
                     Window.AddControl(cellBtn);
                 }

@@ -252,8 +252,8 @@ namespace HolmiumOS.GUI
         {
             if (canvas == null) return;
 
-            int screenWidth = (int)canvas.Mode.Width;
-            int screenHeight = (int)canvas.Mode.Height;
+            int screenWidth = canvas.Mode.Width;
+            int screenHeight = canvas.Mode.Height;
             int panelX = GetPanelX(screenWidth);
             int panelY = GetPanelY(screenHeight);
             int panelWidth = GetPanelWidth(screenWidth);
@@ -331,8 +331,8 @@ namespace HolmiumOS.GUI
         {
             if (canvas == null) return false;
 
-            int screenWidth = (int)canvas.Mode.Width;
-            int screenHeight = (int)canvas.Mode.Height;
+            int screenWidth = canvas.Mode.Width;
+            int screenHeight = canvas.Mode.Height;
             int panelX = GetPanelX(screenWidth);
             int panelY = GetPanelY(screenHeight);
             int panelWidth = GetPanelWidth(screenWidth);
@@ -358,8 +358,8 @@ namespace HolmiumOS.GUI
                 return;
             }
 
-            int screenWidth = (int)canvas.Mode.Width;
-            int screenHeight = (int)canvas.Mode.Height;
+            int screenWidth = canvas.Mode.Width;
+            int screenHeight = canvas.Mode.Height;
             int panelX = GetPanelX(screenWidth);
             int panelY = GetPanelY(screenHeight);
             int panelWidth = GetPanelWidth(screenWidth);

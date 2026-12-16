@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
@@ -194,7 +192,7 @@ namespace HolmiumOS.GUI.Controls
                 for (int col = 0; col < 7; col++)
                 {
                     int idx = row * 7 + col;
-                    long ticks = firstOfMonth.Ticks + (long)(idx - leadingDays) * TimeSpan.TicksPerDay;
+                    long ticks = firstOfMonth.Ticks + (idx - leadingDays) * TimeSpan.TicksPerDay;
                     DateTime? date = ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks
                         ? new DateTime(ticks)
                         : null;
@@ -239,8 +237,8 @@ namespace HolmiumOS.GUI.Controls
 
             EnsureCellsAligned();
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool leftDown = MouseManager.LeftButton;
             bool clicked = leftDown && !_lastLeftDown;
             _lastLeftDown = leftDown;
@@ -296,8 +294,8 @@ namespace HolmiumOS.GUI.Controls
         {
             EnsureCellsAligned();
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
 
             HeaderButtonHit headerBtn = HitTestHeaderButton(mx, my);
             if (headerBtn == HeaderButtonHit.Prev)

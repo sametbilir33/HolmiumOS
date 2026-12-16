@@ -330,8 +330,8 @@ namespace HolmiumOS.GUI.Controls
                 return;
             }
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool leftDown = MouseManager.LeftButton;
             bool clicked = leftDown && !_lastLeftDown;
             _lastLeftDown = leftDown;
@@ -355,8 +355,8 @@ namespace HolmiumOS.GUI.Controls
         public override void Click()
         {
             if (!Enabled) return;
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             TriggerCloseOrSelect(mx, my);
         }
 

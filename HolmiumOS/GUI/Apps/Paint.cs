@@ -1,6 +1,4 @@
-using System;
 using System.Drawing;
-using System.IO;
 using System.Text;
 using Cosmos.Kernel.System.Graphics;
 using HolmiumOS.GUI.Controls;
@@ -65,15 +63,19 @@ namespace HolmiumOS.GUI.Apps
                 Init.MarkSceneDirty();
             };
 
-            var clearButton = new Button("Temizle", 452, 12, 84, 34);
-            clearButton.ClickAction = () =>
+            var clearButton = new Button("Temizle", 452, 12, 84, 34)
             {
-                _surface?.ClearSurface();
-                SetStatus("Tuval temizlendi");
+                ClickAction = () =>
+                {
+                    _surface?.ClearSurface();
+                    SetStatus("Tuval temizlendi");
+                }
             };
 
-            var saveButton = new Button("PNG Kaydet", 544, 12, 92, 34);
-            saveButton.ClickAction = SaveAs;
+            var saveButton = new Button("PNG Kaydet", 544, 12, 92, 34)
+            {
+                ClickAction = SaveAs
+            };
 
             Window.AddControl(colorPicker);
             Window.AddControl(brushLabel);

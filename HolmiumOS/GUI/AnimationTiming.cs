@@ -1,5 +1,3 @@
-using System;
-
 namespace HolmiumOS.GUI
 {
     internal static class AnimationTiming

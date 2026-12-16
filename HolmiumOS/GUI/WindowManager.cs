@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
-using HolmiumOS.GUI.Apps;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
 
@@ -218,8 +215,8 @@ namespace HolmiumOS.GUI
             UpdateControlCursor();
             UpdateToolTip(canvas);
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool isLeftPressed = MouseManager.LeftButton;
             bool isRightPressed = MouseManager.RightButton;
 
@@ -429,8 +426,8 @@ namespace HolmiumOS.GUI
 
         private static void UpdateToolTip(Canvas canvas)
         {
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             object? target = null;
             string? text = null;
 
@@ -481,7 +478,7 @@ namespace HolmiumOS.GUI
                 }
             }
 
-            ToolTip.UpdateHover(target, text, mx, my, (int)canvas.Width, (int)canvas.Height);
+            ToolTip.UpdateHover(target, text, mx, my, canvas.Width, canvas.Height);
         }
 
         private static void UpdateControlCursor()
@@ -499,8 +496,8 @@ namespace HolmiumOS.GUI
             if (activeWindow == null || activeWindow.IsMinimized)
                 return;
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
 
             for (int i = activeWindow.Controls.Count - 1; i >= 0; i--)
             {
@@ -680,7 +677,7 @@ namespace HolmiumOS.GUI
             {
                 Canvas? canvas = Init.canvas;
                 if (canvas != null)
-                    activeWindow.ToggleSystemMenu((int)canvas.Width, (int)canvas.Height);
+                    activeWindow.ToggleSystemMenu(canvas.Width, canvas.Height);
                 return;
             }
 

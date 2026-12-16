@@ -44,10 +44,10 @@ namespace HolmiumOS.GUI
         private static int GetScreenWidth(Canvas? canvas = null)
         {
             if (canvas != null)
-                return (int)canvas.Mode.Width;
+                return canvas.Mode.Width;
 
             if (Init.canvas != null)
-                return (int)Init.canvas.Mode.Width;
+                return Init.canvas.Mode.Width;
 
             return 0;
         }
@@ -181,8 +181,8 @@ namespace HolmiumOS.GUI
 
             if (leftPressed && !wasLeftPressed && notifications.Count > 0 && screenWidth > 0)
             {
-                int mx = (int)MouseManager.X;
-                int my = (int)MouseManager.Y;
+                int mx = MouseManager.X;
+                int my = MouseManager.Y;
                 int x = GetNotificationX(screenWidth);
                 int visibleCount = Math.Min(notifications.Count, MaxVisible);
 

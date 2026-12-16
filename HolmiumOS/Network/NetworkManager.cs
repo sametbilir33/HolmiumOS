@@ -28,14 +28,13 @@ public static class NetworkManager
         try
         {
             Address? parsed = Address.Parse(dnsIp.Trim());
-            if (parsed == null)
-                return false;
+            if (parsed is null) return false;
 
             try { DNSClient?.Close(); } catch { }
             DnsConfig.Add(parsed);
             DNSClient = new DnsClient();
             DNSClient.Connect(parsed);
-            DnsServerIp = parsed.ToString();
+            DnsServerIp = parsed.ToString()!;
             return true;
         }
         catch
@@ -47,34 +46,33 @@ public static class NetworkManager
     public static int PingHost(string hostOrIp, int timeout = 5000)
     {
         Address? address = Resolve(hostOrIp);
-        if (address == null)
-            return -1;
+        if (address is null) return -1;
         return Ping(address, timeout);
     }
 
     public static int Ping(Address address, int timeout = 5000)
-{
-    IcmpClient? icmp = null;
+    {
+        IcmpClient? icmp = null;
 
-    try
-    {
-        icmp = new IcmpClient();
-        icmp.Connect(address);
-        icmp.SendEcho();
+        try
+        {
+            icmp = new IcmpClient();
+            icmp.Connect(address);
+            icmp.SendEcho();
 
-        EndPoint source = new EndPoint(Address4.Zero, 0);
-        return icmp.Receive(ref source, timeout);
+            EndPoint source = new EndPoint(Address4.Zero, 0);
+            return icmp.Receive(ref source, timeout);
+        }
+        catch (Exception ex)
+        {
+            LogManager.Error("NetworkManager", $"ICMP error: {ex.Message}");
+            return -1;
+        }
+        finally
+        {
+            try { icmp?.Close(); } catch { }
+        }
     }
-    catch (Exception ex)
-    {
-        LogManager.Error("NetworkManager", $"ICMP error: {ex.Message}");
-        return -1;
-    }
-    finally
-    {
-        try { icmp?.Close(); } catch { }
-    }
-}
 
     public static void Init()
     {

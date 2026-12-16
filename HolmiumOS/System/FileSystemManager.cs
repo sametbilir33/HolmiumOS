@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-
 namespace HolmiumOS.System
 {
     public static class FileSystemManager
@@ -25,7 +21,7 @@ namespace HolmiumOS.System
 
         public static void Subscribe(Action callback)
         {
-            if (callback != null && !subscribers.Contains(callback))
+            if (callback is not null && !subscribers.Contains(callback))
                 subscribers.Add(callback);
         }
 
@@ -34,14 +30,12 @@ namespace HolmiumOS.System
             subscribers.Remove(callback);
         }
 
-        // Dosya sisteminde değişiklik olduğunu bildirir (dağıtım Dispatch ile yapılır)
         public static void NotifyChanged()
         {
             changePending = true;
             GUI.DesktopManager.RefreshIcons();
         }
 
-        // Ana döngüde / Draw içinde her karede bir kez çağrılır
         public static void Dispatch()
         {
             if (!changePending)
@@ -293,7 +287,6 @@ namespace HolmiumOS.System
 
             File.WriteAllText(virtualPath, content);
 
-            // Sadece yeni dosya oluştuysa bildir (içerik değişimi listeleri etkilemez)
             if (!existed)
                 NotifyChanged();
         }
@@ -361,9 +354,9 @@ namespace HolmiumOS.System
             NotifyChanged();
         }
 
-        public static string[] GetFiles(string path = null)
+        public static string[] GetFiles(string? path = null)
         {
-            string virtualPath = ResolvePath(path);
+            string virtualPath = ResolvePath(path ?? "");
 
             if (!PermissionManager.CanRead(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
@@ -372,15 +365,15 @@ namespace HolmiumOS.System
         }
 
 
-        public static string[] GetDirectories(string path = null)
+        public static string[] GetDirectories(string? path = null)
         {
-            string virtualPath = ResolvePath(path);
+            string virtualPath = ResolvePath(path ?? "");
 
             if (!PermissionManager.CanRead(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
             string[] existingDirectories = Directory.GetDirectories(virtualPath);
-            List<string> directories = new List<string>(existingDirectories);
+            List<string> directories = [.. existingDirectories];
             HashSet<string> knownDirectories = new HashSet<string>(existingDirectories, StringComparer.OrdinalIgnoreCase);
 
             foreach (var mount in Storage.StorageManager.MountedFileSystems)

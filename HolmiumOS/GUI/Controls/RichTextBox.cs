@@ -1,5 +1,4 @@
-﻿using System;
-using System.Drawing;
+﻿using System.Drawing;
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Graphics.Fonts;
@@ -318,8 +317,8 @@ namespace HolmiumOS.GUI.Controls
         {
             if (!Visible) return;
 
-            int mx = (int)MouseManager.X;
-            int my = (int)MouseManager.Y;
+            int mx = MouseManager.X;
+            int my = MouseManager.Y;
             bool leftDown = MouseManager.LeftButton;
             bool justPressed = leftDown && !_wasLeftDown;
             _wasLeftDown = leftDown;
@@ -353,7 +352,7 @@ namespace HolmiumOS.GUI.Controls
         private static int GetCharacterWidth(Font font, char character, int fontSize)
         {
             if (font is TrueTypeFont trueTypeFont)
-                return Math.Max(1, (int)trueTypeFont.MeasureString(character.ToString(), fontSize));
+                return Math.Max(1, trueTypeFont.MeasureString(character.ToString(), fontSize));
 
             return Math.Max(1, (int)font.Width);
         }

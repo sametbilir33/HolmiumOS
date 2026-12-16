@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using HolmiumOS.GUI.Controls;
+﻿using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -42,25 +40,33 @@ namespace HolmiumOS.GUI.Apps
             Label headerLabel = new Label("Gorev Yoneticisi", 16, 12);
             Label descLabel = new Label("Acik uygulamalar ve pencere durumlari", 16, 36);
 
-            _tabs = new TabControl(16, 66, 480, 440);
-            _tabs.SelectedIndexChanged = _ =>
+            _tabs = new TabControl(16, 66, 480, 440)
             {
-                Init.MarkSceneDirty();
+                SelectedIndexChanged = _ =>
+                {
+                    Init.MarkSceneDirty();
+                }
             };
 
             // Sekme 1: Uygulamalar
             TabPage appsTab = _tabs.AddTab("Uygulamalar");
 
-            _applicationList = new ListBox(14, 14, 452, 265);
-            _applicationList.OnSelectedIndexChanged = OnApplicationSelected;
+            _applicationList = new ListBox(14, 14, 452, 265)
+            {
+                OnSelectedIndexChanged = OnApplicationSelected
+            };
 
             _selectedLabel = new Label("Secili uygulama: Yok", 14, 292);
 
-            _closeButton = new Button("Gorevi Sonlandir", 14, 326, 185, 42);
-            _closeButton.ClickAction = CloseSelectedApplication;
+            _closeButton = new Button("Gorevi Sonlandir", 14, 326, 185, 42)
+            {
+                ClickAction = CloseSelectedApplication
+            };
 
-            _refreshButton = new Button("Yenile", 210, 326, 110, 42);
-            _refreshButton.ClickAction = RefreshTaskList;
+            _refreshButton = new Button("Yenile", 210, 326, 110, 42)
+            {
+                ClickAction = RefreshTaskList
+            };
 
             appsTab.AddControl(_applicationList);
             appsTab.AddControl(_selectedLabel);
@@ -77,8 +83,10 @@ namespace HolmiumOS.GUI.Apps
 
             _windowStateList = new ListBox(14, 78, 452, 225);
 
-            Button sysRefreshButton = new Button("Durumu Yenile", 14, 326, 155, 42);
-            sysRefreshButton.ClickAction = RefreshTaskList;
+            Button sysRefreshButton = new Button("Durumu Yenile", 14, 326, 155, 42)
+            {
+                ClickAction = RefreshTaskList
+            };
 
             systemTab.AddControl(_summaryAppsLabel);
             systemTab.AddControl(_summaryWindowsLabel);

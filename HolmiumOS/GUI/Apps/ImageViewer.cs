@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using HolmiumOS.GUI.Controls;
 
 namespace HolmiumOS.GUI.Apps
@@ -43,16 +41,22 @@ namespace HolmiumOS.GUI.Apps
             BuildContextMenu();
 
             // Ust toolbar
-            var openBtn = new Button("Resim Ac", 12, 10, 100, 30);
-            openBtn.ClickAction = PromptForPath;
+            var openBtn = new Button("Resim Ac", 12, 10, 100, 30)
+            {
+                ClickAction = PromptForPath
+            };
             Window.AddControl(openBtn);
 
-            var modeBtn = new Button("Mod Degistir", 120, 10, 118, 30);
-            modeBtn.ClickAction = CycleSizeMode;
+            var modeBtn = new Button("Mod Degistir", 120, 10, 118, 30)
+            {
+                ClickAction = CycleSizeMode
+            };
             Window.AddControl(modeBtn);
 
-            var wallBtn = new Button("Duvar Kagidi Yap", 246, 10, 136, 30);
-            wallBtn.ClickAction = ApplyCurrentAsWallpaper;
+            var wallBtn = new Button("Duvar Kagidi Yap", 246, 10, 136, 30)
+            {
+                ClickAction = ApplyCurrentAsWallpaper
+            };
             Window.AddControl(wallBtn);
 
             // Dosya adi ve aktif mod bilgisi
@@ -63,8 +67,10 @@ namespace HolmiumOS.GUI.Apps
             Window.AddControl(_modeLabel);
 
             // Ana gorsel alani
-            _pictureBox = new PictureBox(12, 72, 468, 286);
-            _pictureBox.SizeMode = _modes[_modeIndex];
+            _pictureBox = new PictureBox(12, 72, 468, 286)
+            {
+                SizeMode = _modes[_modeIndex]
+            };
             Window.AddControl(_pictureBox);
 
             // Alt durum satiri

@@ -1,4 +1,3 @@
-
 using System.Security.Cryptography;
 using HolmiumOS.GUI.Controls;
 
@@ -29,15 +28,19 @@ namespace HolmiumOS.GUI.Apps
             _input = new TextBox(16, 70, 140, 30);
             Window.AddControl(_input);
 
-            var guessBtn = new Button("Tahmin Et", 168, 70, 100, 30);
-            guessBtn.ClickAction = CheckGuess;
+            var guessBtn = new Button("Tahmin Et", 168, 70, 100, 30)
+            {
+                ClickAction = CheckGuess
+            };
             Window.AddControl(guessBtn);
 
             _attemptsLabel = new Label("Deneme: 0", 16, 110);
             Window.AddControl(_attemptsLabel);
 
-            var newBtn = new Button("Yeni Oyun", 16, 150, 252, 30);
-            newBtn.ClickAction = StartNewGame;
+            var newBtn = new Button("Yeni Oyun", 16, 150, 252, 30)
+            {
+                ClickAction = StartNewGame
+            };
             Window.AddControl(newBtn);
 
             StartNewGame();
