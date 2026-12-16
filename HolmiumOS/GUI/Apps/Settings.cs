@@ -81,6 +81,26 @@ namespace HolmiumOS.GUI.Apps
         {
         }
 
+        private int _lastPermissionSecond = -1;
+
+        public override void Update()
+        {
+            if (_tabs == null || _userTabs == null)
+                return;
+
+            if (_tabs.SelectedIndex != 2 || _userTabs.SelectedIndex != 1)
+                return;
+
+            int remaining = Polkit.GetRemainingSeconds();
+
+            if (remaining != _lastPermissionSecond)
+            {
+                _lastPermissionSecond = remaining;
+                RefreshPermissionsTab();
+                Init.MarkSceneDirty();
+            }
+        }
+
         public override void Load()
         {
             if (Window == null)
@@ -261,18 +281,9 @@ namespace HolmiumOS.GUI.Apps
             {
                 ClickAction = RevokeElevation
             };
-            var refreshBtn = new Button("Yenile", 398, 196, 136, 38)
-            {
-                ClickAction = () =>
-                {
-                    RefreshPermissionsTab();
-                    Init.MarkSceneDirty();
-                }
-            };
 
             page.AddControl(_elevateButton);
             page.AddControl(_revokeButton);
-            page.AddControl(refreshBtn);
 
             _permFeedbackLabel = new Label("", 14, 250) { Width = W };
             page.AddControl(_permFeedbackLabel);
