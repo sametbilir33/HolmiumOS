@@ -5,7 +5,7 @@ namespace HolmiumOS.Crypto
     public static class Sha256
     {
         private static readonly uint[] K =
-        {
+        [
             0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5, 0x3956C25B, 0x59F111F1, 0x923F82A4, 0xAB1C5ED5,
             0xD807AA98, 0x12835B01, 0x243185BE, 0x550C7DC3, 0x72BE5D74, 0x80DEB1FE, 0x9BDC06A7, 0xC19BF174,
             0xE49B69C1, 0xEFBE4786, 0x0FC19DC6, 0x240CA1CC, 0x2DE92C6F, 0x4A7484AA, 0x5CB0A9DC, 0x76F988DA,
@@ -14,7 +14,7 @@ namespace HolmiumOS.Crypto
             0xA2BFE8A1, 0xA81A664B, 0xC24B8B70, 0xC76C51A3, 0xD192E819, 0xD6990624, 0xF40E3585, 0x106AA070,
             0x19A4C116, 0x1E376C08, 0x2748774C, 0x34B0BCB5, 0x391C0CB3, 0x4ED8AA4A, 0x5B9CCA4F, 0x682E6FF3,
             0x748F82EE, 0x78A5636F, 0x84C87814, 0x8CC70208, 0x90BEFFFA, 0xA4506CEB, 0xBEF9A3F7, 0xC67178F2
-        };
+        ];
 
         public static string hash(byte[] data) => ComputeHash(data);
         public static string hash(string data) => ComputeHash(Encoding.UTF8.GetBytes(data));
@@ -25,7 +25,7 @@ namespace HolmiumOS.Crypto
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
 
-            uint[] h = { 0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19 };
+            uint[] h = [0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19];
             ulong bitLength = (ulong)data.Length * 8;
             int paddedLength = (data.Length + 9 + 63) / 64 * 64;
             byte[] padded = new byte[paddedLength];

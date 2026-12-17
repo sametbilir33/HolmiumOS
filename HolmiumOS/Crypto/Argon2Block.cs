@@ -37,7 +37,7 @@ namespace HolmiumOS.Crypto
 
         private static void RoundColumn(ulong[] v, int s)
         {
-            int[] x = { s, s + 1, s + 16, s + 17, s + 32, s + 33, s + 48, s + 49, s + 64, s + 65, s + 80, s + 81, s + 96, s + 97, s + 112, s + 113 };
+            int[] x = [s, s + 1, s + 16, s + 17, s + 32, s + 33, s + 48, s + 49, s + 64, s + 65, s + 80, s + 81, s + 96, s + 97, s + 112, s + 113];
 
             G(v, x[0], x[4], x[8], x[12]);
             G(v, x[1], x[5], x[9], x[13]);

@@ -31,7 +31,7 @@ namespace HolmiumOS.GUI.Controls
 
         public override void Click() { }
 
-        private static string[] _lines = new string[0];
+        private static string[] _lines = [];
         private static int _bx, _by, _bw, _bh;
 
         public static bool IsVisible { get; private set; }

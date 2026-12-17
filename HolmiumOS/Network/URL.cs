@@ -52,7 +52,7 @@ public sealed class URL
             value = value[(schemeSeparator + 3)..];
         }
 
-        int authorityEnd = value.IndexOfAny(new[] { '/', '?', '#' });
+        int authorityEnd = value.IndexOfAny(['/', '?', '#']);
 
         string authority;
 

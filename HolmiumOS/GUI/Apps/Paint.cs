@@ -175,7 +175,7 @@ namespace HolmiumOS.GUI.Apps
         {
             private const byte ZlibHeaderCompressionMethod = 0x78;
             private const byte ZlibHeaderNoCompression = 0x01;
-            private static readonly byte[] PngSignature = { 137, 80, 78, 71, 13, 10, 26, 10 };
+            private static readonly byte[] PngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 
             private Canvas _bitmap;
             private Color[] _pixels;

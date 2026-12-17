@@ -13,12 +13,12 @@ namespace HolmiumOS.GUI.Apps
         private Label? _statusLabel;
 
         private static readonly PictureBoxSizeMode[] _modes =
-        {
+        [
             PictureBoxSizeMode.Zoom,
             PictureBoxSizeMode.Stretch,
             PictureBoxSizeMode.Center,
             PictureBoxSizeMode.Normal
-        };
+        ];
 
         private int _modeIndex;
 

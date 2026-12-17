@@ -46,7 +46,7 @@ namespace HolmiumOS.GUI.Apps
         private ListBox? _keyboardListBox;
         private Label? _keyboardStatusLabel;
         private readonly (string Code, string Name)[] _keyboardLayouts =
-        {
+        [
             ("tr", "Turkce Q (tr)"),
             ("us", "Ingilizce ABD (us)"),
             ("de", "Almanca (de)"),
@@ -54,7 +54,7 @@ namespace HolmiumOS.GUI.Apps
             ("gb", "Ingilizce BK (gb)"),
             ("es", "Ispanyolca (es)"),
             ("dvorak", "Dvorak (dvorak)")
-        };
+        ];
 
         private Label? _netStatusLabel;
         private Label? _netIpLabel;
@@ -70,12 +70,12 @@ namespace HolmiumOS.GUI.Apps
         private readonly List<DiskInfo> _disks = new List<DiskInfo>();
 
         private readonly (string Title, string Path)[] _wallpapers =
-        {
+        [
             ("Varsayilan", Init.ResourcePath("Resources/Wallpaper.png")),
             ("Cosmos", Init.ResourcePath("Resources/WallpaperCosmos.png")),
             ("Holmium", Init.ResourcePath("Resources/WallpaperHolmium.png")),
             ("Gunbatimi", Init.ResourcePath("Resources/WallpaperSunset.png"))
-        };
+        ];
 
         public Settings() : base("Ayarlar")
         {

@@ -15,12 +15,12 @@ namespace HolmiumOS.GUI.Controls
 
         private enum HeaderButtonHit { None, Prev, Next }
 
-        private static readonly string[] DayNames = { "Pzt", "Sal", "Car", "Per", "Cum", "Cmt", "Paz" };
+        private static readonly string[] DayNames = ["Pzt", "Sal", "Car", "Per", "Cum", "Cmt", "Paz"];
         private static readonly string[] MonthNames =
-        {
+        [
             "Ocak", "Subat", "Mart", "Nisan", "Mayis", "Haziran",
             "Temmuz", "Agustos", "Eylul", "Ekim", "Kasim", "Aralik"
-        };
+        ];
 
         private readonly List<DayCell> _cells = new List<DayCell>(42);
 

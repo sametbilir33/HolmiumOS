@@ -125,11 +125,11 @@ namespace HolmiumOS.GUI.Apps
 
                     string trimmed = input.Trim();
                     string[] formats =
-                    {
+                    [
                         "dd/MM/yyyy", "d/M/yyyy",
                         "dd.MM.yyyy", "d.M.yyyy",
                         "yyyy-MM-dd", "yyyy/MM/dd"
-                    };
+                    ];
 
                     if (DateTime.TryParseExact(
                         trimmed,

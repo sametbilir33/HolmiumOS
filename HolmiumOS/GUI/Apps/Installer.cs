@@ -11,18 +11,18 @@ namespace HolmiumOS.GUI.Apps
     {
         private const string InstallMountPoint = "/install";
 
-        private static readonly string[] LayoutIds = { "tr", "us", "gb", "de", "fr", "es", "dvorak" };
+        private static readonly string[] LayoutIds = ["tr", "us", "gb", "de", "fr", "es", "dvorak"];
         private static readonly string[] LayoutNames =
-        {
+        [
             "Turkce Q", "US QWERTY", "UK QWERTY", "Almanca QWERTZ",
             "Fransizca AZERTY", "Ispanyolca QWERTY", "US Dvorak"
-        };
+        ];
         private static readonly string[] PartitionTableNames =
-        {
+        [
             "GPT (Onerilen)", "MBR (Uyumluluk)"
-        };
+        ];
         private static readonly string[] RequiredInstallFiles =
-        {
+        [
             "boot/HolmiumOS.elf",
             "boot/limine/limine.conf",
             "EFI/BOOT/BOOTX64.EFI",
@@ -47,7 +47,7 @@ namespace HolmiumOS.GUI.Apps
             "Resources/WallpaperCosmos.png",
             "Resources/WallpaperHolmium.png",
             "Resources/WallpaperSunset.png"
-        };
+        ];
 
         private readonly List<DiskInfo> _disks = new List<DiskInfo>();
         private ComboBox? _diskSelector;

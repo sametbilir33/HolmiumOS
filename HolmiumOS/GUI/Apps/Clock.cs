@@ -5,9 +5,9 @@ namespace HolmiumOS.GUI.Apps
     public class Clock : AppBase
     {
         private static readonly string[] DayNames =
-        {
+        [
             "Pazar", "Pazartesi", "Sali", "Carsamba", "Persembe", "Cuma", "Cumartesi"
-        };
+        ];
 
         private Label? _timeLabel;
         private Label? _dateLabel;

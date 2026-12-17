@@ -14,11 +14,11 @@ namespace HolmiumOS.Storage
         private const string Ext2DriverName = "holmium-ext2";
         private const string IsoDriverName = "holmium-iso9660";
         private static readonly FileSystemKind[] _supportedFileSystems =
-        {
+        [
             FileSystemKind.Fat,
             FileSystemKind.Ext2,
             FileSystemKind.Iso9660
-        };
+        ];
         private static readonly List<MountedFileSystem> _mounts =
             new List<MountedFileSystem>();
         private static bool _initialized;

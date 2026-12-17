@@ -62,7 +62,7 @@ namespace HolmiumOS.GUI
         private static int hoveredIndex = -1;
         private static string searchText = "";
         private static bool searchFocused;
-        private static readonly string[] Categories = { "Tümü", "Sistem", "Araçlar", "Eğlence" };
+        private static readonly string[] Categories = ["Tümü", "Sistem", "Araçlar", "Eğlence"];
         private static int selectedCategory;
 
         private static float _scrollY;
@@ -97,13 +97,13 @@ namespace HolmiumOS.GUI
         private static readonly Canvas?[] _footerNormalCache = new Canvas?[4];
         private static readonly Canvas?[] _footerHoverCache = new Canvas?[4];
         private static readonly object[] FooterToolTipTargets =
-        {
+        [
             new object(), new object(), new object(), new object()
-        };
+        ];
         private static readonly string[] FooterButtonNames =
-        {
+        [
             "Ekranı kilitle", "Oturumu kapat", "Yeniden başlat", "Kapat"
-        };
+        ];
         private static BitmapIcon? _lockIcon;
         private static BitmapIcon? _logoutIcon;
 
@@ -135,7 +135,7 @@ namespace HolmiumOS.GUI
         }
 
         private static readonly MenuItem[] BaseItems =
-        {
+        [
             new MenuItem("Ayarlar", "Sistem", () => AppManager.Run<Apps.Settings>()),
             new MenuItem("Hakkında", "Sistem", () => AppManager.Run<Apps.About>()),
             new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
@@ -153,7 +153,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Ağ Araçları", "Araçlar", () => AppManager.Run<Apps.NetTools>()),
             new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>()),
             new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>()),
-        };
+        ];
 
         private static readonly MenuItem[] LiveItems = CreateLiveItems();
         private static MenuItem[] Items => Init.IsLiveMode ? LiveItems : BaseItems;

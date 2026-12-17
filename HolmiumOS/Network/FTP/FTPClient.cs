@@ -64,7 +64,7 @@ namespace HolmiumOS.Network.FTP
             ReadResponse();
 
             string text = Encoding.UTF8.GetString(data);
-            foreach (string line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
                 entries.Add(line.Trim());
 
             return entries;

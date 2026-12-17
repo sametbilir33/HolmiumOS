@@ -129,7 +129,7 @@ namespace HolmiumOS.GUI.Controls
                 popupY + 8);
             ControlVisuals.TextAt(canvas, "›", ControlVisuals.Text, X + popupWidth - 21, popupY + 8);
 
-            string[] dayNames = { "P", "S", "Ç", "P", "C", "C", "P" };
+            string[] dayNames = ["P", "S", "Ç", "P", "C", "C", "P"];
             int columnWidth = Math.Max(1, (popupWidth - 12) / 7);
             for (int column = 0; column < 7; column++)
             {
@@ -168,7 +168,7 @@ namespace HolmiumOS.GUI.Controls
 
         private static string MonthName(int month)
         {
-            string[] names = { "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık" };
+            string[] names = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
             return names[month - 1];
         }
     }
