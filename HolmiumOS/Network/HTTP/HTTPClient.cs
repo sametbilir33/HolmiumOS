@@ -38,6 +38,7 @@ namespace HolmiumOS.Network.HTTP
             {
                 Timeout = TimeSpan.FromSeconds(Math.Max(1, TimeoutSeconds))
             };
+            client.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0");
 
             string targetUrl = _url.ToString();
             HttpResponseMessage response = method switch

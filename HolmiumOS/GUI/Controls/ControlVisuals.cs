@@ -104,6 +104,25 @@ namespace HolmiumOS.GUI.Controls
             else canvas.DrawString(value ?? "", font, color, x, y);
         }
 
+        internal static int TextWidth(string value, int fontSize)
+        {
+            Font font = FontManager.UiFont;
+            return font is TrueTypeFont ttf ? ttf.MeasureString(value ?? "", fontSize) : font.MeasureString(value ?? "");
+        }
+
+        internal static int TextHeight(int fontSize)
+        {
+            Font font = FontManager.UiFont;
+            return font is TrueTypeFont ttf ? ttf.GetLineHeight(fontSize) : font.Height;
+        }
+
+        internal static void TextAt(Canvas canvas, string value, Color color, int x, int y, int fontSize)
+        {
+            Font font = FontManager.UiFont;
+            if (font is TrueTypeFont ttf) canvas.DrawString(value ?? "", ttf, fontSize, color, x, y);
+            else canvas.DrawString(value ?? "", font, color, x, y);
+        }
+
         internal static string Ellipsis(string value, int available)
         {
             value ??= "";
