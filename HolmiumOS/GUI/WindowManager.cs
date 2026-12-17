@@ -666,6 +666,14 @@ namespace HolmiumOS.GUI
             if (!KeyboardManager.TryReadKey(out KeyEvent? keyEvent) || keyEvent == null)
                 return;
 
+            if (keyEvent.Key == Key.LWin || keyEvent.Key == Key.RWin)
+            {
+                if (keyEvent.Type == KeyEvent.KeyEventType.Make)
+                    ToggleStartMenuFromKeyboard();
+
+                return;
+            }
+
             if (keyEvent.Type != KeyEvent.KeyEventType.Make)
                 return;
 
@@ -697,6 +705,19 @@ namespace HolmiumOS.GUI
                 return;
 
             DispatchKeyToFocused(activeWindow.Controls, keyEvent);
+        }
+
+        private static void ToggleStartMenuFromKeyboard()
+        {
+            if (!UserManager.IsLoggedIn)
+                return;
+
+            Taskbar.MenuOpen = !Taskbar.MenuOpen;
+
+            if (Taskbar.MenuOpen)
+                activeWindow?.ContextMenu?.Close();
+
+            Init.MarkSceneDirty();
         }
 
         private static bool DispatchKeyToFocused(IReadOnlyList<Control> controls, KeyEvent keyEvent)

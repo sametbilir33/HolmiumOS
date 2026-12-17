@@ -25,7 +25,7 @@ namespace HolmiumOS.GUI
         private const int bottomMargin = 12;
         private const int panelMargin = 16;
         private const int dockPadding = 8;
-        private const int startWidth = 88;
+        private const int startWidth = 40;
         private const int buttonWidth = 40;
         private const int buttonHeight = 40;
         private const int buttonSpacing = 6;
@@ -42,7 +42,6 @@ namespace HolmiumOS.GUI
         private static readonly Color PanelColor = Color.FromArgb(35, 35, 39);
         private static readonly Color ButtonColor = Color.FromArgb(45, 45, 50);
         private static readonly Color ButtonHoverColor = Color.FromArgb(60, 60, 67);
-        private static readonly Color ButtonPressedColor = Color.FromArgb(27, 27, 31);
         private static readonly Color ButtonBorder = Color.FromArgb(75, 75, 82);
         private static readonly Color ActiveColor = Color.FromArgb(48, 65, 86);
         private static readonly Color ActiveBorder = Color.FromArgb(96, 205, 255);
@@ -51,6 +50,8 @@ namespace HolmiumOS.GUI
         private static readonly Color AccentColor = Color.FromArgb(53, 132, 228);
         private static readonly Color DotColor = Color.FromArgb(150, 150, 158);
         private static readonly Color DotMinimizedColor = Color.FromArgb(95, 95, 102);
+
+        private static BitmapIcon? _startLogo;
 
         private static Canvas? _panelCache;
         private static int _lastPanelWidth = -1;
@@ -134,26 +135,16 @@ namespace HolmiumOS.GUI
             return cache;
         }
 
-        private static Canvas BuildStartCache(Color fill, Color border, string text)
+        private static Canvas BuildStartCache(Color fill, Color border)
         {
-            Canvas cache = BuildButtonCache(startWidth, buttonHeight, fill, border, false);
-            Font font = FontManager.UiFont;
-            int textWidth = font is TrueTypeFont ttf ? ttf.MeasureString(text, FontManager.UiFontSize) : font.MeasureString(text);
-            int textHeight = font is TrueTypeFont trueTypeFont ? trueTypeFont.GetLineHeight(FontManager.UiFontSize) : font.Height;
-            ControlVisuals.TextAt(cache, text, TextColor, (startWidth - textWidth) / 2, (buttonHeight - textHeight) / 2);
-            return cache;
+            return BuildButtonCache(startWidth, buttonHeight, fill, border, false);
         }
 
         private static void EnsureButtonCaches()
         {
-            if (_startNormalCache == null)
-                _startNormalCache = BuildStartCache(ButtonColor, ButtonBorder, "Uygulamalar");
-
-            if (_startHoverCache == null)
-                _startHoverCache = BuildStartCache(ButtonHoverColor, ButtonBorder, "Uygulamalar");
-
-            if (_startOpenCache == null)
-                _startOpenCache = BuildStartCache(ActiveColor, ActiveBorder, "Uygulamalar");
+            _startNormalCache ??= BuildStartCache(ButtonColor, ButtonBorder);
+            _startHoverCache ??= BuildStartCache(ButtonHoverColor, ButtonBorder);
+            _startOpenCache ??= BuildStartCache(ActiveColor, ActiveBorder);
 
             _clockNormalCache ??= BuildButtonCache(clockBoxWidth, buttonHeight, ButtonColor, ButtonBorder, false);
             _clockHoverCache ??= BuildButtonCache(clockBoxWidth, buttonHeight, ButtonHoverColor, ButtonBorder, false);
@@ -262,6 +253,9 @@ namespace HolmiumOS.GUI
             Canvas? startCache = MenuOpen ? _startOpenCache : startHover ? _startHoverCache : _startNormalCache;
             if (startCache != null)
                 canvas.DrawCanvas(startCache, startX, buttonY);
+
+            _startLogo ??= BitmapIcon.Load(Init.ResourcePath("Resources/Icons/holmium.png"));
+            _startLogo.Draw(canvas, startX + (startWidth - 36) / 2, buttonY + (buttonHeight - 36) / 2, 36);
 
             int separatorX = startX + startWidth + 10;
             int clockX = panelX + panelWidth - clockBoxWidth - dockPadding;

@@ -26,6 +26,9 @@
     <CosmosIsoFile Include="Resources/Cosmos.png"
                    IsoPath="Resources/Cosmos.png" />
 
+    <CosmosIsoFile Include="Resources/Icons/holmium.png"
+                   IsoPath="Resources/Icons/holmium.png" />
+
     <CosmosIsoFile Include="Resources/Cursor.png"
                    IsoPath="Resources/Cursor.png" />
     <CosmosIsoFile Include="Resources/CursorMove.png"
