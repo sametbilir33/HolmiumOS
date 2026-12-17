@@ -1,3 +1,4 @@
+using System.Text;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Network.FTP;
 using HolmiumOS.Network.HTTP;
@@ -10,12 +11,10 @@ namespace HolmiumOS.GUI.Apps
     {
         private TabControl? _tabs;
 
-        // HTTPS Istemcisi
         private TextBox? _httpUrlInput;
         private RichTextBox? _httpOutput;
         private Label? _httpStatusLabel;
 
-        // FTP Istemcisi
         private TextBox? _ftpHostInput;
         private TextBox? _ftpUserInput;
         private TextBox? _ftpPassInput;
@@ -23,10 +22,21 @@ namespace HolmiumOS.GUI.Apps
         private Label? _ftpStatusLabel;
         private readonly FTPClient _ftpClient = new FTPClient();
 
-        // Web Crawler
         private TextBox? _crawlUrlInput;
         private ListBox? _crawlResultsBox;
         private Label? _crawlStatusLabel;
+
+        private readonly object _operationLock = new object();
+        private Thread? _workerThread;
+        private Action? _pendingUiAction;
+        private Label? _activeStatusLabel;
+        private volatile bool _cancelRequested;
+        private volatile bool _operationRunning;
+        private volatile bool _closing;
+        private string _operationStatus = "Hazir";
+
+        public bool IsOperationRunning => _operationRunning;
+        public string OperationStatus => _operationStatus;
 
         public NetTools() : base("Ag Araclari")
         {
@@ -34,6 +44,8 @@ namespace HolmiumOS.GUI.Apps
 
         public override void Load()
         {
+            _closing = false;
+
             if (Window == null)
                 return;
 
@@ -56,14 +68,114 @@ namespace HolmiumOS.GUI.Apps
             Init.MarkSceneDirty();
         }
 
+        private bool StartOperation(string name, Label? statusLabel, Func<Action> operation)
+        {
+            lock (_operationLock)
+            {
+                if (_operationRunning || _pendingUiAction != null)
+                {
+                    SendNotification("Ag islemi", "Baska bir ag islemi devam ediyor.", NotificationType.Warning);
+                    return false;
+                }
+
+                _cancelRequested = false;
+                _operationRunning = true;
+                _activeStatusLabel = statusLabel;
+                _operationStatus = name + " baslatiliyor...";
+
+                if (statusLabel != null)
+                    statusLabel.Text = _operationStatus;
+
+                _workerThread = new Thread(() =>
+                {
+                    Action? uiAction = null;
+
+                    try
+                    {
+                        _operationStatus = name + " calisiyor...";
+                        uiAction = operation();
+                        if (_cancelRequested)
+                            _operationStatus = "Iptal edildi";
+                        else
+                            _operationStatus = "Tamamlandi";
+                    }
+                    catch (Exception ex)
+                    {
+                        string error = ex.Message;
+                        _operationStatus = "Hata: " + error;
+                        uiAction = () =>
+                        {
+                            if (statusLabel != null)
+                                statusLabel.Text = "Hata: " + error;
+
+                            SendNotification("Ag islemi hatasi", error, NotificationType.Error);
+                        };
+                    }
+                    finally
+                    {
+                        lock (_operationLock)
+                        {
+                            if (!_closing && !_cancelRequested)
+                                _pendingUiAction = uiAction;
+
+                            _operationRunning = false;
+
+                            if (_closing)
+                                _ftpClient.Dispose();
+                        }
+                    }
+                });
+
+                _workerThread.Start();
+                Init.MarkSceneDirty();
+                return true;
+            }
+        }
+
+        public void CancelOperation()
+        {
+            if (!_operationRunning)
+                return;
+
+            _cancelRequested = true;
+            _operationStatus = "Iptal isteniyor...";
+        }
+
+        public override void Update()
+        {
+            base.Update();
+
+            Action? uiAction = null;
+
+            lock (_operationLock)
+            {
+                if (_pendingUiAction != null)
+                {
+                    uiAction = _pendingUiAction;
+                    _pendingUiAction = null;
+                }
+            }
+
+            if (_activeStatusLabel != null)
+                _activeStatusLabel.Text = _operationStatus;
+
+            if (uiAction != null)
+                uiAction();
+
+            if (uiAction != null || _operationRunning)
+                Init.MarkSceneDirty();
+        }
+
         private void BuildHttpTab(TabPage page)
         {
             page.AddControl(new Label("URL (http:// veya https://):", 14, 12));
+
             _httpUrlInput = new TextBox(14, 36, 480, 36)
             {
                 Text = "https://example.com/",
                 MaxLength = 256
             };
+
             page.AddControl(_httpUrlInput);
 
             var goBtn = new Button("GET", 506, 36, 98, 36) { ClickAction = () => SendHttpRequest("GET") };
@@ -81,22 +193,29 @@ namespace HolmiumOS.GUI.Apps
             if (_httpUrlInput == null || _httpOutput == null || _httpStatusLabel == null)
                 return;
 
-            try
-            {
-                _httpStatusLabel.Text = "Istek gonderiliyor...";
-                Init.MarkSceneDirty();
+            string url = _httpUrlInput.Text.Trim();
 
-                var client = new HTTPClient(_httpUrlInput.Text.Trim());
-                HTTPResponse response = method == "HEAD" ? client.Head() : client.Get();
-                _httpStatusLabel.Text = $"Durum: {response.StatusCode} {response.StatusText} ({response.Body.Length} bayt)";
-                _httpOutput.Text = global::System.Text.Encoding.UTF8.GetString(response.Body);
-            }
-            catch (Exception ex)
+            _httpOutput.Text = "";
+            StartOperation("HTTP istegi", _httpStatusLabel, () =>
             {
-                _httpStatusLabel.Text = "Hata: " + ex.Message;
-                _httpOutput.Text = "";
-            }
-            Init.MarkSceneDirty();
+                var client = new HTTPClient(url);
+                HTTPResponse response = method == "HEAD" ? client.Head() : client.Get();
+
+                if (_cancelRequested)
+                    return () => { };
+
+                string output = Encoding.UTF8.GetString(response.Body);
+                string status = $"Durum: {response.StatusCode} {response.StatusText} ({response.Body.Length} bayt)";
+
+                return () =>
+                {
+                    if (_httpOutput != null)
+                        _httpOutput.Text = output;
+
+                    if (_httpStatusLabel != null)
+                        _httpStatusLabel.Text = status;
+                };
+            });
         }
 
         private void BuildFtpTab(TabPage page)
@@ -133,24 +252,42 @@ namespace HolmiumOS.GUI.Apps
             if (_ftpHostInput == null || _ftpUserInput == null || _ftpPassInput == null || _ftpStatusLabel == null)
                 return;
 
-            try
+            string host = _ftpHostInput.Text.Trim();
+            string username = _ftpUserInput.Text.Trim();
+            string password = _ftpPassInput.Text;
+
+            StartOperation("FTP baglantisi", _ftpStatusLabel, () =>
             {
-                if (_ftpClient.Connect(_ftpHostInput.Text.Trim(), 21) &&
-                    _ftpClient.Login(_ftpUserInput.Text.Trim(), _ftpPassInput.Text))
+                if (!_ftpClient.Connect(host, 21))
+                    throw new Exception("FTP baglantisi basarisiz: " + _ftpClient.LastResponse);
+
+                if (_cancelRequested)
                 {
-                    _ftpStatusLabel.Text = "FTP baglantisi kuruldu.";
-                    RefreshFtpList();
+                    _ftpClient.Disconnect();
+                    return () => { };
                 }
-                else
+
+                if (!_ftpClient.Login(username, password))
+                    throw new Exception("FTP girisi basarisiz: " + _ftpClient.LastResponse);
+
+                if (_cancelRequested)
+                    return () => { };
+
+                List<string> items = _ftpClient.ListDirectory();
+
+                return () =>
                 {
-                    _ftpStatusLabel.Text = "FTP baglantisi veya giris basarisiz: " + _ftpClient.LastResponse;
-                }
-            }
-            catch (Exception ex)
-            {
-                _ftpStatusLabel.Text = "FTP hatasi: " + ex.Message;
-            }
-            Init.MarkSceneDirty();
+                    if (_ftpListBox != null)
+                    {
+                        _ftpListBox.Clear();
+                        foreach (string item in items)
+                            _ftpListBox.AddItem(item);
+                    }
+
+                    if (_ftpStatusLabel != null)
+                        _ftpStatusLabel.Text = $"FTP baglantisi kuruldu. {items.Count} oge listelendi.";
+                };
+            });
         }
 
         private void RefreshFtpList()
@@ -158,13 +295,26 @@ namespace HolmiumOS.GUI.Apps
             if (_ftpListBox == null || _ftpStatusLabel == null)
                 return;
 
-            _ftpListBox.Clear();
-            List<string> items = _ftpClient.ListDirectory();
-            foreach (string item in items)
-                _ftpListBox.AddItem(item);
+            StartOperation("FTP listeleme", _ftpStatusLabel, () =>
+            {
+                List<string> items = _ftpClient.ListDirectory();
 
-            _ftpStatusLabel.Text = $"{items.Count} oge listelendi.";
-            Init.MarkSceneDirty();
+                if (_cancelRequested)
+                    return () => { };
+
+                return () =>
+                {
+                    if (_ftpListBox != null)
+                    {
+                        _ftpListBox.Clear();
+                        foreach (string item in items)
+                            _ftpListBox.AddItem(item);
+                    }
+
+                    if (_ftpStatusLabel != null)
+                        _ftpStatusLabel.Text = $"{items.Count} oge listelendi.";
+                };
+            });
         }
 
         private void DownloadSelectedFtp()
@@ -173,6 +323,7 @@ namespace HolmiumOS.GUI.Apps
                 return;
 
             string? selected = _ftpListBox.GetSelectedItem();
+
             if (string.IsNullOrWhiteSpace(selected))
             {
                 _ftpStatusLabel.Text = "Indirmek icin bir dosya secin.";
@@ -182,28 +333,38 @@ namespace HolmiumOS.GUI.Apps
 
             string[] parts = selected.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             string fileName = parts.Length > 0 ? parts[parts.Length - 1] : selected;
-            byte[] data = _ftpClient.DownloadFile(fileName);
-            if (data.Length == 0)
-            {
-                _ftpStatusLabel.Text = "Dosya indirilemedi veya bos.";
-                Init.MarkSceneDirty();
-                return;
-            }
-
             string targetPath = UserManager.HomeDirectory.TrimEnd('/') + "/" + fileName;
-            FileSystemManager.WriteBytes(targetPath, data);
-            _ftpStatusLabel.Text = $"Indirildi: {targetPath} ({data.Length} bayt)";
-            Init.MarkSceneDirty();
+
+            StartOperation("FTP dosya indirme", _ftpStatusLabel, () =>
+            {
+                byte[] data = _ftpClient.DownloadFile(fileName);
+
+                if (_cancelRequested)
+                    return () => { };
+
+                if (data.Length == 0)
+                    throw new Exception("Dosya indirilemedi veya bos.");
+
+                FileSystemManager.WriteBytes(targetPath, data);
+
+                return () =>
+                {
+                    if (_ftpStatusLabel != null)
+                        _ftpStatusLabel.Text = $"Indirildi: {targetPath} ({data.Length} bayt)";
+                };
+            });
         }
 
         private void BuildCrawlerTab(TabPage page)
         {
             page.AddControl(new Label("Baslangic URL'si:", 14, 12));
+
             _crawlUrlInput = new TextBox(14, 36, 480, 36)
             {
                 Text = "https://example.com/",
                 MaxLength = 256
             };
+
             page.AddControl(_crawlUrlInput);
 
             var crawlBtn = new Button("Tara", 506, 36, 98, 36) { ClickAction = RunCrawler };
@@ -221,21 +382,39 @@ namespace HolmiumOS.GUI.Apps
             if (_crawlUrlInput == null || _crawlResultsBox == null || _crawlStatusLabel == null)
                 return;
 
+            string url = _crawlUrlInput.Text.Trim();
+
             _crawlResultsBox.Clear();
-            _crawlStatusLabel.Text = "Taraniyor...";
-            Init.MarkSceneDirty();
 
-            List<CrawlResult> results = WebCrawler.Crawl(_crawlUrlInput.Text.Trim(), maxPages: 5);
-            foreach (CrawlResult r in results)
-                _crawlResultsBox.AddItem($"[{r.StatusCode}] {r.Url} ({r.Links.Count} link)");
+            StartOperation("Web taramasi", _crawlStatusLabel, () =>
+            {
+                List<CrawlResult> results = WebCrawler.Crawl(url, maxPages: 5);
 
-            _crawlStatusLabel.Text = $"{results.Count} sayfa tarandi.";
-            Init.MarkSceneDirty();
+                if (_cancelRequested)
+                    return () => { };
+
+                return () =>
+                {
+                    if (_crawlResultsBox != null)
+                    {
+                        _crawlResultsBox.Clear();
+                        foreach (CrawlResult result in results)
+                            _crawlResultsBox.AddItem($"[{result.StatusCode}] {result.Url} ({result.Links.Count} link)");
+                    }
+
+                    if (_crawlStatusLabel != null)
+                        _crawlStatusLabel.Text = $"{results.Count} sayfa tarandi.";
+                };
+            });
         }
 
         public override void Close()
         {
-            _ftpClient.Dispose();
+            _closing = true;
+            _cancelRequested = true;
+
+            if (!_operationRunning)
+                _ftpClient.Dispose();
         }
     }
 }

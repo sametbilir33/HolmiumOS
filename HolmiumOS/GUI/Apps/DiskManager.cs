@@ -1,11 +1,7 @@
-using System;
-using System.Collections.Generic;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Storage.Models;
 using HolmiumOS.Storage;
-using Cosmos.Kernel.System.FileSystem;
-using CosmosPartitionManager = Cosmos.Kernel.System.Storage.PartitionManager;
-using CosmosStorageManager = Cosmos.Kernel.System.Storage.StorageManager;
+using HolmiumPartitionManager = HolmiumOS.Storage.PartitionManager;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -16,21 +12,16 @@ namespace HolmiumOS.GUI.Apps
         private const int TabWidth = 720;
         private const int TabHeight = 472;
 
-        private static readonly Guid BasicDataPartitionGuid = new Guid("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7");
-
         private TabControl? _tabs;
         private ListBox? _diskList;
         private ListBox? _partitionList;
         private ListBox? _mountList;
 
-        // Disk detay etiketleri (ayri kontrol)
         private Label? _diskNameVal;
         private Label? _diskSizeVal;
         private Label? _diskAllocVal;
         private Label? _diskSectorVal;
         private Label? _diskFlagsVal;
-
-        // Bolum detay etiketleri (ayri kontrol)
         private Label? _partNameVal;
         private Label? _partDiskVal;
         private Label? _partStartVal;
@@ -38,7 +29,6 @@ namespace HolmiumOS.GUI.Apps
         private Label? _partSizeVal;
         private Label? _partFsVal;
 
-        // Mount detay etiketleri (ayri kontrol)
         private Label? _mountPathVal;
         private Label? _mountFsVal;
         private Label? _mountDevVal;
@@ -297,20 +287,20 @@ namespace HolmiumOS.GUI.Apps
 
         private void RefreshAll()
         {
-            HolmiumOS.Storage.DiskManager.Refresh();
-            HolmiumOS.Storage.PartitionManager.Refresh();
+            Storage.DiskManager.Refresh();
+            PartitionManager.Refresh();
 
             _disks.Clear();
             _partitions.Clear();
             _mounts.Clear();
 
-            foreach (DiskInfo disk in HolmiumOS.Storage.DiskManager.Disks)
+            foreach (DiskInfo disk in Storage.DiskManager.Disks)
                 _disks.Add(disk);
 
-            foreach (PartitionInfo partition in HolmiumOS.Storage.PartitionManager.Partitions)
+            foreach (PartitionInfo partition in PartitionManager.Partitions)
                 _partitions.Add(partition);
 
-            foreach (MountedFileSystem mount in HolmiumOS.Storage.FilesystemManager.Mounts)
+            foreach (MountedFileSystem mount in FilesystemManager.Mounts)
                 _mounts.Add(mount);
 
             if (_selectedDisk >= _disks.Count)
@@ -547,26 +537,19 @@ namespace HolmiumOS.GUI.Apps
             {
                 if (ReferenceEquals(mount.Device, disk.Device) && mount.Partition == null)
                 {
-                    SetStatus("Diskin tamami mount edilmis. Once guvenli sekilde unmount edin.");
+                    SetStatus("Diskin tamami mount edilmis.");
                     return;
                 }
             }
 
-            try
+            if (HolmiumPartitionManager.CreatePartition(disk, startSector, sectorCount, out _, out string error))
             {
-                if (!CosmosPartitionManager.Create(disk.Device, startSector, sectorCount, 0x0C, BasicDataPartitionGuid))
-                {
-                    SetStatus("Bolum olusturulamadi. Diskte GPT/MBR tablosu bulunmali ve aralik bos olmalidir.");
-                    return;
-                }
-
-                CosmosStorageManager.RescanPartitions(disk.Device);
                 RefreshAll();
                 SetStatus("Bolum olusturuldu.");
             }
-            catch (Exception ex)
+            else
             {
-                SetStatus("Bolum olusturma hatasi: " + ex.Message);
+                SetStatus(error);
             }
         }
 
@@ -586,47 +569,21 @@ namespace HolmiumOS.GUI.Apps
 
             PartitionInfo partition = _visiblePartitions[_selectedPartition];
 
-            if (partition.IsWholeDevice || partition.Disk.IsReadOnly)
+            if (IsProtectedPartition(partition) || IsMounted(partition))
             {
-                SetStatus("Bu aygit silinemez.");
+                SetStatus("Bu bolum korunuyor veya mount edilmis.");
                 return;
             }
 
-            foreach (MountedFileSystem mount in _mounts)
+            if (HolmiumPartitionManager.DeletePartition(partition, out string error))
             {
-                if (mount.Partition != null &&
-                    ReferenceEquals(mount.Partition.Partition, partition.Partition))
-                {
-                    SetStatus("Mount edilmis bolum silinemez: " + mount.MountPoint);
-                    return;
-                }
-            }
-
-            if (StorageManager.BootMedia?.Partition != null &&
-                ReferenceEquals(StorageManager.BootMedia.Partition.Partition, partition.Partition))
-            {
-                SetStatus("Boot medyasi bolumu korunuyor.");
-                return;
-            }
-
-            try
-            {
-                var location = new CosmosPartitionManager.PartitionLocation(partition.StartSector, partition.SectorCount);
-
-                if (!CosmosPartitionManager.Delete(partition.Disk.Device, location))
-                {
-                    SetStatus("Bolum silinemedi.");
-                    return;
-                }
-
-                CosmosStorageManager.RescanPartitions(partition.Disk.Device);
                 _confirmationInput.Text = "";
                 RefreshAll();
-                SetStatus("Bolum tablosu guncellendi. Bolum silindi.");
+                SetStatus("Bolum silindi.");
             }
-            catch (Exception ex)
+            else
             {
-                SetStatus("Silme hatasi: " + ex.Message);
+                SetStatus(error);
             }
         }
 

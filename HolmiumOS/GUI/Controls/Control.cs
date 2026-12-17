@@ -47,8 +47,8 @@ namespace HolmiumOS.GUI.Controls
 
         protected Canvas EnsureCache(int width, int height)
         {
-            int w = global::System.Math.Max(1, width);
-            int h = global::System.Math.Max(1, height);
+            int w = Math.Max(1, width);
+            int h = Math.Max(1, height);
             if (_cache == null || _cache.Width != w || _cache.Height != h)
                 _cache = new Canvas(w, h);
             _cache.Clear(global::System.Drawing.Color.Transparent);

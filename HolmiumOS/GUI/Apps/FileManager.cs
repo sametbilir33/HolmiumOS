@@ -815,16 +815,16 @@ namespace HolmiumOS.GUI.Apps
 
                     try
                     {
-                        string parentDir = global::System.IO.Path.GetDirectoryName(targetPath) ?? currentPath;
+                        string parentDir = Path.GetDirectoryName(targetPath) ?? currentPath;
                         string newPath = CombinePath(parentDir, cleanName);
 
                         if (!PermissionManager.CanWrite(targetPath) || !PermissionManager.CanCreate(newPath))
                             throw new UnauthorizedAccessException("Yeniden adlandirma icin yetkiniz yok.");
 
                         if (target.IsDirectory)
-                            global::System.IO.Directory.Move(targetPath, newPath);
+                            Directory.Move(targetPath, newPath);
                         else
-                            global::System.IO.File.Move(targetPath, newPath);
+                            File.Move(targetPath, newPath);
 
                         FileSystemManager.NotifyChanged();
                         DesktopManager.RefreshIcons();

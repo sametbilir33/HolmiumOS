@@ -432,7 +432,7 @@ namespace HolmiumOS.GUI
             string? text = null;
 
             if (!MouseManager.LeftButton &&
-                !WindowManager.ContainsOpenContextMenu(mx, my) &&
+                !ContainsOpenContextMenu(mx, my) &&
                 !NotificationManager.Contains(mx, my, canvas))
             {
                 Window? hoveredWindow = GetWindowAtPointer(mx, my);
