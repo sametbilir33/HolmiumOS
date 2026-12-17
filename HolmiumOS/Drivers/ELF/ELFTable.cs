@@ -63,7 +63,7 @@ namespace HolmiumOS.Drivers.ELF
                 foreach (var h in OpenHandles)
                 {
                     if (h == null || !h.Dirty) continue;
-                    try { HolmiumOS.System.FileSystemManager.WriteBytes(h.Path, h.Data); }
+                    try { System.FileSystemManager.WriteBytes(h.Path, h.Data); }
                     catch { Output.Append("Dosya yazilamadi: " + h.Path + "\n"); }
                 }
             }
@@ -113,7 +113,7 @@ namespace HolmiumOS.Drivers.ELF
 
         private static void** BuildFileTable()
         {
-            delegate* unmanaged[Cdecl]<char*, char*, C_FILE*> openFunc = &File.FileOpen;
+            delegate* unmanaged[Cdecl]<byte*, byte*, C_FILE*> openFunc = &File.FileOpen;
             delegate* unmanaged[Cdecl]<C_FILE*, int> closeFunc = &File.FileClose;
             delegate* unmanaged[Cdecl]<void*, uint, uint, C_FILE*, int> readFunc = &File.FileRead;
             delegate* unmanaged[Cdecl]<void*, uint, uint, C_FILE*, int> writeFunc = &File.FileWrite;
@@ -140,34 +140,36 @@ namespace HolmiumOS.Drivers.ELF
             public static void Free(void* aPtr) => Release(aPtr);
         }
 
+        private static string ReadCString(byte* ptr) { if (ptr == null) return ""; int len = 0; while (len < 4096 && ptr[len] != 0) len++; return global::System.Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(ptr, len)); }
+
         public static class File
         {
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static C_FILE* FileOpen(char* path, char* mode)
+            public static C_FILE* FileOpen(byte* path, byte* mode)
             {
                 if (path == null || mode == null) return null;
 
                 try
                 {
-                    string fileMode = new string(mode);
+                    string fileMode = ReadCString(mode);
                     if (fileMode.Length == 0) return null;
 
                     char kind = fileMode[0];
                     if (kind != 'r' && kind != 'w' && kind != 'a') return null;
 
                     bool plus = fileMode.Contains('+');
-                    string filePath = HolmiumOS.System.FileSystemManager.ResolvePath(new string(path));
-                    bool exists = HolmiumOS.System.FileSystemManager.FileExists(filePath);
+                    string filePath = System.FileSystemManager.ResolvePath(ReadCString(path));
+                    bool exists = System.FileSystemManager.FileExists(filePath);
 
                     if (kind == 'r' && !exists) return null;
 
                     if (!exists)
-                        HolmiumOS.System.FileSystemManager.CreateFile(filePath);
+                        System.FileSystemManager.CreateFile(filePath);
                     else if (kind == 'w')
-                        HolmiumOS.System.FileSystemManager.WriteBytes(filePath, Array.Empty<byte>());
+                        System.FileSystemManager.WriteBytes(filePath, Array.Empty<byte>());
 
                     byte[] data = exists && kind != 'w'
-                        ? HolmiumOS.System.FileSystemManager.ReadBytes(filePath)
+                        ? System.FileSystemManager.ReadBytes(filePath)
                         : Array.Empty<byte>();
 
                     bool canRead = kind == 'r' || plus;
@@ -208,7 +210,7 @@ namespace HolmiumOS.Drivers.ELF
                 try
                 {
                     if (handle.Dirty)
-                        HolmiumOS.System.FileSystemManager.WriteBytes(handle.Path, handle.Data);
+                        System.FileSystemManager.WriteBytes(handle.Path, handle.Data);
 
                     OpenHandles[file->_file] = null;
                     Release(file);
@@ -298,7 +300,7 @@ namespace HolmiumOS.Drivers.ELF
                 {
                     if (handle.Dirty)
                     {
-                        HolmiumOS.System.FileSystemManager.WriteBytes(handle.Path, handle.Data);
+                        System.FileSystemManager.WriteBytes(handle.Path, handle.Data);
                         handle.Dirty = false;
                     }
                     return 0;

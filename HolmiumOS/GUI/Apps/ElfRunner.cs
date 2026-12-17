@@ -68,7 +68,7 @@ namespace HolmiumOS.GUI.Apps
 
 			_pathBox = new TextBox(PaddingX, y, 470, 28)
 			{
-				Text = "test.elf"
+				Text = "/mnt/media/sda1/hello.elf"
 			};
 			page.AddControl(_pathBox);
 			y += 38;

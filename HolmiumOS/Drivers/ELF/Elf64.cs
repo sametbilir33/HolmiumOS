@@ -608,6 +608,7 @@ namespace HolmiumOS.Drivers.ELF
             try
             {
                 FaultManager.BeginElf((ulong)LoadBase, (ulong)LoadBase + TotalMemSize);
+                LogManager.Info("ELF64", $"LoadBase=0x{(ulong)LoadBase:X}, Entry=0x{(ulong)entryPoint:X}, Stack=0x{(ulong)stackTop:X}, Calls=0x{(ulong)calls:X}, StackAlign={(ulong)stackTop % 16}");
                 ExitCode = FaultManager.Run(calls, entryPoint, stackTop);
             }
             catch (Exception ex)
@@ -691,6 +692,8 @@ namespace HolmiumOS.Drivers.ELF
             }
             p -= 8;
             *(ulong*)p = (ulong)args.Length;
+
+            p -= 8; *(ulong*)p = 0;
 
             return p;
         }
