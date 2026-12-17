@@ -39,8 +39,9 @@ namespace HolmiumOS.Network.Web
                         string src = am.Groups[2].Success ? am.Groups[2].Value
                             : am.Groups[3].Success ? am.Groups[3].Value
                             : am.Groups[4].Value;
+                        src = WebUtility.HtmlDecode(src).Trim();
                         if (!string.IsNullOrWhiteSpace(src))
-                            sources.Add(src.Trim());
+                            sources.Add(src);
                     }
                 }
             }
@@ -123,13 +124,14 @@ namespace HolmiumOS.Network.Web
 
         private enum TokKind
         {
-            Eof, Number, String, Ident, Keyword, Punct
+            Eof, Number, String, Regex, Ident, Keyword, Punct
         }
 
         private sealed class JsToken
         {
             public TokKind Kind;
             public string Text = "";
+            public string Flags = "";
             public double NumValue;
         }
 
@@ -143,15 +145,16 @@ namespace HolmiumOS.Network.Web
             private static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.Ordinal)
             {
                 "var", "let", "const", "function", "return", "if", "else", "for", "in", "of",
-                "while", "do", "break", "continue", "try", "catch", "finally", "throw",
-                "new", "typeof", "instanceof", "void", "delete", "true", "false", "null",
-                "undefined", "this"
+                "while", "do", "switch", "case", "default", "break", "continue", "try", "catch",
+                "finally", "throw", "new", "typeof", "instanceof", "void", "delete", "true",
+                "false", "null", "undefined", "this", "async", "await"
             };
 
             private static readonly string[] MultiOps =
             {
-                "===", "!==", "==", "!=", "<=", ">=", "&&", "||", "??", "++", "--",
-                "+=", "-=", "*=", "/=", "**", "=>", "?."
+                "===", "!==", ">>>", "&&=", "||=", "??=", "...", "==", "!=", "<=", ">=",
+                "&&", "||", "??", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
+                "**", "<<", ">>", "=>", "?."
             };
 
             public JsLexer(string src)
@@ -196,13 +199,20 @@ namespace HolmiumOS.Network.Web
                     // Regex literal (/.../flags) kontrolü
                     if (c == '/' && CanStartRegex())
                     {
-                        string regexText = ReadRegexLiteral();
-                        AddToken(list, new JsToken { Kind = TokKind.String, Text = regexText });
+                        (string pattern, string flags) = ReadRegexLiteral();
+                        AddToken(list, new JsToken { Kind = TokKind.Regex, Text = pattern, Flags = flags });
+                        continue;
+                    }
+
+                    // Template literal (`...${expr}...`)
+                    if (c == '`')
+                    {
+                        ReadTemplateLiteral(list);
                         continue;
                     }
 
                     // String literal
-                    if (c == '"' || c == '\'' || c == '`')
+                    if (c == '"' || c == '\'')
                     {
                         string str = ReadString(c);
                         AddToken(list, new JsToken { Kind = TokKind.String, Text = str });
@@ -268,16 +278,19 @@ namespace HolmiumOS.Network.Web
             {
                 if (_lastKind == TokKind.Eof) return true;
                 if (_lastKind == TokKind.Keyword)
-                    return _lastText == "return" || _lastText == "throw" || _lastText == "typeof" || _lastText == "new" || _lastText == "in" || _lastText == "of";
+                    return _lastText == "return" || _lastText == "throw" || _lastText == "typeof"
+                        || _lastText == "new" || _lastText == "in" || _lastText == "of"
+                        || _lastText == "else" || _lastText == "case" || _lastText == "delete"
+                        || _lastText == "void" || _lastText == "await";
                 if (_lastKind == TokKind.Punct)
                     return _lastText != ")" && _lastText != "]" && _lastText != "++" && _lastText != "--";
                 return false;
             }
 
-            private string ReadRegexLiteral()
+            private (string Pattern, string Flags) ReadRegexLiteral()
             {
-                int start = _pos;
                 _pos++; // '/'
+                int patStart = _pos;
                 bool inClass = false;
                 while (_pos < _src.Length)
                 {
@@ -287,9 +300,141 @@ namespace HolmiumOS.Network.Web
                     if (ch == ']') { inClass = false; continue; }
                     if (ch == '/' && !inClass) break;
                 }
+                int patEnd = Math.Max(patStart, _pos - 1);
+                string pattern = _src.Substring(patStart, patEnd - patStart);
+                int flagStart = _pos;
                 while (_pos < _src.Length && char.IsLetter(_src[_pos]))
                     _pos++;
-                return _src.Substring(start, _pos - start);
+                string flags = _src.Substring(flagStart, _pos - flagStart);
+                return (pattern, flags);
+            }
+
+            private void ReadTemplateLiteral(List<JsToken> list)
+            {
+                _pos++; // '`'
+                AddToken(list, new JsToken { Kind = TokKind.Punct, Text = "(" });
+                bool firstPart = true;
+                StringBuilder sb = new StringBuilder();
+
+                void EmitStringPart(string s)
+                {
+                    if (!firstPart)
+                        AddToken(list, new JsToken { Kind = TokKind.Punct, Text = "+" });
+                    AddToken(list, new JsToken { Kind = TokKind.String, Text = s });
+                    firstPart = false;
+                }
+
+                while (_pos < _src.Length)
+                {
+                    char ch = _src[_pos++];
+                    if (ch == '`')
+                        break;
+
+                    if (ch == '$' && _pos < _src.Length && _src[_pos] == '{')
+                    {
+                        _pos++; // '{'
+                        EmitStringPart(sb.ToString());
+                        sb.Clear();
+
+                        int exprStart = _pos;
+                        int depth = 1;
+                        while (_pos < _src.Length && depth > 0)
+                        {
+                            char ic = _src[_pos++];
+                            if (ic == '\'' || ic == '"' || ic == '`')
+                            {
+                                _pos--;
+                                if (ic == '`')
+                                {
+                                    int subDepth = 0;
+                                    _pos++;
+                                    while (_pos < _src.Length)
+                                    {
+                                        char tc = _src[_pos++];
+                                        if (tc == '\\' && _pos < _src.Length) { _pos++; continue; }
+                                        if (tc == '$' && _pos < _src.Length && _src[_pos] == '{') { subDepth++; _pos++; continue; }
+                                        if (tc == '}' && subDepth > 0) { subDepth--; continue; }
+                                        if (tc == '`' && subDepth == 0) break;
+                                    }
+                                }
+                                else
+                                {
+                                    ReadString(ic);
+                                }
+                            }
+                            else if (ic == '{') depth++;
+                            else if (ic == '}') depth--;
+                        }
+                        int exprEnd = depth == 0 ? _pos - 1 : _pos;
+                        string innerSrc = _src.Substring(exprStart, exprEnd - exprStart);
+                        List<JsToken> innerTokens = new JsLexer(innerSrc).Tokenize();
+                        AddToken(list, new JsToken { Kind = TokKind.Punct, Text = "+" });
+                        AddToken(list, new JsToken { Kind = TokKind.Punct, Text = "(" });
+                        for (int i = 0; i < innerTokens.Count - 1; i++)
+                            AddToken(list, innerTokens[i]);
+                        AddToken(list, new JsToken { Kind = TokKind.Punct, Text = ")" });
+                        continue;
+                    }
+
+                    if (ch == '\\' && _pos < _src.Length)
+                        AppendEscape(sb);
+                    else
+                        sb.Append(ch);
+                }
+
+                if (sb.Length > 0 || firstPart)
+                    EmitStringPart(sb.ToString());
+
+                AddToken(list, new JsToken { Kind = TokKind.Punct, Text = ")" });
+            }
+
+            private void AppendEscape(StringBuilder sb)
+            {
+                char esc = _src[_pos++];
+                switch (esc)
+                {
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case '0': sb.Append('\0'); break;
+                    case '\n': break;
+                    case '\r':
+                        if (_pos < _src.Length && _src[_pos] == '\n') _pos++;
+                        break;
+                    case '\\': sb.Append('\\'); break;
+                    case '\'': sb.Append('\''); break;
+                    case '"': sb.Append('"'); break;
+                    case '`': sb.Append('`'); break;
+                    case '/': sb.Append('/'); break;
+                    case 'u':
+                        if (_pos < _src.Length && _src[_pos] == '{')
+                        {
+                            int close = _src.IndexOf('}', _pos + 1);
+                            if (close > _pos + 1 && int.TryParse(_src.Substring(_pos + 1, close - _pos - 1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int cp))
+                            {
+                                sb.Append(char.ConvertFromUtf32(cp));
+                                _pos = close + 1;
+                            }
+                        }
+                        else if (_pos + 4 <= _src.Length && int.TryParse(_src.Substring(_pos, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int uCode))
+                        {
+                            sb.Append((char)uCode);
+                            _pos += 4;
+                        }
+                        break;
+                    case 'x':
+                        if (_pos + 2 <= _src.Length && int.TryParse(_src.Substring(_pos, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int xCode))
+                        {
+                            sb.Append((char)xCode);
+                            _pos += 2;
+                        }
+                        break;
+                    default:
+                        sb.Append(esc);
+                        break;
+                }
             }
 
             private string ReadString(char quote)
@@ -303,42 +448,9 @@ namespace HolmiumOS.Network.Web
                         break;
 
                     if (ch == '\\' && _pos < _src.Length)
-                    {
-                        char esc = _src[_pos++];
-                        switch (esc)
-                        {
-                            case 'n': sb.Append('\n'); break;
-                            case 'r': sb.Append('\r'); break;
-                            case 't': sb.Append('\t'); break;
-                            case 'b': sb.Append('\b'); break;
-                            case 'f': sb.Append('\f'); break;
-                            case '\\': sb.Append('\\'); break;
-                            case '\'': sb.Append('\''); break;
-                            case '"': sb.Append('"'); break;
-                            case '/': sb.Append('/'); break;
-                            case 'u':
-                                if (_pos + 4 <= _src.Length && int.TryParse(_src.Substring(_pos, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int uCode))
-                                {
-                                    sb.Append((char)uCode);
-                                    _pos += 4;
-                                }
-                                break;
-                            case 'x':
-                                if (_pos + 2 <= _src.Length && int.TryParse(_src.Substring(_pos, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int xCode))
-                                {
-                                    sb.Append((char)xCode);
-                                    _pos += 2;
-                                }
-                                break;
-                            default:
-                                sb.Append(esc);
-                                break;
-                        }
-                    }
+                        AppendEscape(sb);
                     else
-                    {
                         sb.Append(ch);
-                    }
                 }
                 return sb.ToString();
             }
@@ -346,17 +458,41 @@ namespace HolmiumOS.Network.Web
             private JsToken ReadNumber()
             {
                 int start = _pos;
-                if (_src[_pos] == '0' && _pos + 1 < _src.Length && (_src[_pos + 1] == 'x' || _src[_pos + 1] == 'X'))
+                if (_src[_pos] == '0' && _pos + 1 < _src.Length)
                 {
-                    _pos += 2;
-                    while (_pos < _src.Length && Uri.IsHexDigit(_src[_pos]))
-                        _pos++;
-                    string hex = _src.Substring(start + 2, _pos - start - 2);
-                    long val = long.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long h) ? h : 0;
-                    return new JsToken { Kind = TokKind.Number, Text = _src.Substring(start, _pos - start), NumValue = val };
+                    char next = _src[_pos + 1];
+                    if (next == 'x' || next == 'X')
+                    {
+                        _pos += 2;
+                        while (_pos < _src.Length && (Uri.IsHexDigit(_src[_pos]) || _src[_pos] == '_'))
+                            _pos++;
+                        string hex = _src.Substring(start + 2, _pos - start - 2).Replace("_", "");
+                        long val = long.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long h) ? h : 0;
+                        return new JsToken { Kind = TokKind.Number, Text = _src.Substring(start, _pos - start), NumValue = val };
+                    }
+                    if (next == 'b' || next == 'B')
+                    {
+                        _pos += 2;
+                        while (_pos < _src.Length && (_src[_pos] == '0' || _src[_pos] == '1' || _src[_pos] == '_'))
+                            _pos++;
+                        string bin = _src.Substring(start + 2, _pos - start - 2).Replace("_", "");
+                        long val = 0;
+                        foreach (char b in bin) val = (val << 1) | (b == '1' ? 1L : 0L);
+                        return new JsToken { Kind = TokKind.Number, Text = _src.Substring(start, _pos - start), NumValue = val };
+                    }
+                    if (next == 'o' || next == 'O')
+                    {
+                        _pos += 2;
+                        while (_pos < _src.Length && ((_src[_pos] >= '0' && _src[_pos] <= '7') || _src[_pos] == '_'))
+                            _pos++;
+                        string oct = _src.Substring(start + 2, _pos - start - 2).Replace("_", "");
+                        long val = 0;
+                        foreach (char o in oct) val = (val << 3) | (long)(o - '0');
+                        return new JsToken { Kind = TokKind.Number, Text = _src.Substring(start, _pos - start), NumValue = val };
+                    }
                 }
 
-                while (_pos < _src.Length && (char.IsDigit(_src[_pos]) || _src[_pos] == '.'))
+                while (_pos < _src.Length && (char.IsDigit(_src[_pos]) || _src[_pos] == '.' || _src[_pos] == '_'))
                     _pos++;
 
                 if (_pos < _src.Length && (_src[_pos] == 'e' || _src[_pos] == 'E'))
@@ -364,12 +500,13 @@ namespace HolmiumOS.Network.Web
                     _pos++;
                     if (_pos < _src.Length && (_src[_pos] == '+' || _src[_pos] == '-'))
                         _pos++;
-                    while (_pos < _src.Length && char.IsDigit(_src[_pos]))
+                    while (_pos < _src.Length && (char.IsDigit(_src[_pos]) || _src[_pos] == '_'))
                         _pos++;
                 }
 
                 string raw = _src.Substring(start, _pos - start);
-                double d = double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) ? parsed : 0;
+                string clean = raw.Replace("_", "");
+                double d = double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) ? parsed : 0;
                 return new JsToken { Kind = TokKind.Number, Text = raw, NumValue = d };
             }
         }
@@ -389,11 +526,27 @@ namespace HolmiumOS.Network.Web
             public string Kind = "var";
             public List<(string Name, JsExpr? Init)> Decls = new List<(string, JsExpr?)>();
         }
+        private sealed class FuncParam
+        {
+            public string Name = "";
+            public JsExpr? DefaultValue;
+            public bool IsRest;
+        }
         private sealed class FuncDeclStmt : JsStmt
         {
             public string Name = "";
-            public List<string> Params = new List<string>();
+            public List<FuncParam> Params = new List<FuncParam>();
             public BlockStmt Body = null!;
+        }
+        private sealed class SwitchCase
+        {
+            public JsExpr? Test; // null => default
+            public List<JsStmt> Consequent = new List<JsStmt>();
+        }
+        private sealed class SwitchStmt : JsStmt
+        {
+            public JsExpr Discriminant = null!;
+            public List<SwitchCase> Cases = new List<SwitchCase>();
         }
         private sealed class ReturnStmt : JsStmt { public JsExpr? Value; }
         private sealed class BreakStmt : JsStmt { }
@@ -434,14 +587,23 @@ namespace HolmiumOS.Network.Web
         }
 
         private sealed class LiteralExpr : JsExpr { public JsValue Value = JsValue.Undefined; }
+        private sealed class RegexExpr : JsExpr { public string Pattern = ""; public string Flags = ""; }
         private sealed class IdentExpr : JsExpr { public string Name = ""; }
         private sealed class ThisExpr : JsExpr { }
+        private sealed class SpreadExpr : JsExpr { public JsExpr Argument = null!; }
         private sealed class ArrayExpr : JsExpr { public List<JsExpr> Elements = new List<JsExpr>(); }
-        private sealed class ObjectExpr : JsExpr { public List<(string Key, JsExpr Value)> Props = new List<(string, JsExpr)>(); }
+        private sealed class ObjectProp
+        {
+            public string Key = "";
+            public JsExpr? ComputedKey;
+            public JsExpr Value = null!;
+            public bool IsSpread;
+        }
+        private sealed class ObjectExpr : JsExpr { public List<ObjectProp> Props = new List<ObjectProp>(); }
         private sealed class FuncExpr : JsExpr
         {
             public string? Name;
-            public List<string> Params = new List<string>();
+            public List<FuncParam> Params = new List<FuncParam>();
             public BlockStmt Body = null!;
         }
         private sealed class UnaryExpr : JsExpr
@@ -473,12 +635,14 @@ namespace HolmiumOS.Network.Web
             public JsExpr Obj = null!;
             public JsExpr Prop = null!;
             public bool Computed;
+            public bool IsOptional;
         }
         private sealed class CallExpr : JsExpr
         {
             public JsExpr Callee = null!;
             public List<JsExpr> Args = new List<JsExpr>();
             public bool IsNew;
+            public bool IsOptional;
         }
 
         // =====================================================================
@@ -551,6 +715,13 @@ namespace HolmiumOS.Network.Web
                             return ParseVarDecl(consumeSemi: true);
                         case "function":
                             return ParseFuncDecl();
+                        case "async":
+                            if (Peek(1).Text == "function")
+                            {
+                                Advance();
+                                return ParseFuncDecl();
+                            }
+                            break;
                         case "return":
                             Advance();
                             JsExpr? retVal = (Peek().Text == ";" || Peek().Text == "}" || Peek().Kind == TokKind.Eof) ? null : ParseExpression();
@@ -567,6 +738,8 @@ namespace HolmiumOS.Network.Web
                             return new ThrowStmt { Value = err };
                         case "if":
                             return ParseIf();
+                        case "switch":
+                            return ParseSwitch();
                         case "while":
                             return ParseWhile();
                         case "do":
@@ -614,22 +787,50 @@ namespace HolmiumOS.Network.Web
             {
                 Advance(); // function
                 string name = Advance().Text;
-                List<string> parms = ParseParamList();
+                List<FuncParam> parms = ParseParamList();
                 BlockStmt body = ParseBlock();
                 return new FuncDeclStmt { Name = name, Params = parms, Body = body };
             }
 
-            private List<string> ParseParamList()
+            private List<FuncParam> ParseParamList()
             {
                 Expect("(");
-                List<string> parms = new List<string>();
+                List<FuncParam> parms = new List<FuncParam>();
                 while (Peek().Text != ")" && Peek().Kind != TokKind.Eof)
                 {
-                    parms.Add(Advance().Text);
+                    bool isRest = Match("...");
+                    string pName = Advance().Text;
+                    JsExpr? defVal = (!isRest && Match("=")) ? ParseAssignment() : null;
+                    parms.Add(new FuncParam { Name = pName, DefaultValue = defVal, IsRest = isRest });
                     if (!Match(",")) break;
                 }
                 Expect(")");
                 return parms;
+            }
+
+            private SwitchStmt ParseSwitch()
+            {
+                Advance(); // switch
+                Expect("(");
+                JsExpr disc = ParseExpression();
+                Expect(")");
+                Expect("{");
+                SwitchStmt sw = new SwitchStmt { Discriminant = disc };
+                while (Peek().Text != "}" && Peek().Kind != TokKind.Eof)
+                {
+                    JsExpr? test = null;
+                    if (Match("case"))
+                        test = ParseExpression();
+                    else if (!Match("default"))
+                        break;
+                    Expect(":");
+                    SwitchCase sc = new SwitchCase { Test = test };
+                    while (Peek().Text != "case" && Peek().Text != "default" && Peek().Text != "}" && Peek().Kind != TokKind.Eof)
+                        sc.Consequent.Add(ParseStatement());
+                    sw.Cases.Add(sc);
+                }
+                Expect("}");
+                return sw;
             }
 
             private IfStmt ParseIf()
@@ -670,11 +871,20 @@ namespace HolmiumOS.Network.Web
                 Advance(); // for
                 Expect("(");
 
-                // for (var k in/of obj)
+                // for (var k in/of obj) veya for (k in/of obj)
                 if ((Peek().Text == "var" || Peek().Text == "let" || Peek().Text == "const") &&
                     (Peek(2).Text == "in" || Peek(2).Text == "of"))
                 {
                     Advance(); // var/let/const
+                    string varName = Advance().Text;
+                    bool isOf = Advance().Text == "of";
+                    JsExpr right = ParseExpression();
+                    Expect(")");
+                    JsStmt body = ParseStatement();
+                    return new ForInStmt { VarName = varName, IsForOf = isOf, Right = right, Body = body };
+                }
+                if (Peek().Kind == TokKind.Ident && (Peek(1).Text == "in" || Peek(1).Text == "of"))
+                {
                     string varName = Advance().Text;
                     bool isOf = Advance().Text == "of";
                     JsExpr right = ParseExpression();
@@ -742,7 +952,8 @@ namespace HolmiumOS.Network.Web
             {
                 JsExpr left = ParseConditional();
                 string op = Peek().Text;
-                if (op == "=" || op == "+=" || op == "-=" || op == "*=" || op == "/=")
+                if (op == "=" || op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
+                    || op == "&&=" || op == "||=" || op == "??=" || op == "&=" || op == "|=" || op == "^=")
                 {
                     Advance();
                     JsExpr right = ParseAssignment();
@@ -777,9 +988,33 @@ namespace HolmiumOS.Network.Web
 
             private JsExpr ParseAnd()
             {
-                JsExpr left = ParseEquality();
+                JsExpr left = ParseBitOr();
                 while (Match("&&"))
-                    left = new BinaryExpr { Op = "&&", Left = left, Right = ParseEquality() };
+                    left = new BinaryExpr { Op = "&&", Left = left, Right = ParseBitOr() };
+                return left;
+            }
+
+            private JsExpr ParseBitOr()
+            {
+                JsExpr left = ParseBitXor();
+                while (Match("|"))
+                    left = new BinaryExpr { Op = "|", Left = left, Right = ParseBitXor() };
+                return left;
+            }
+
+            private JsExpr ParseBitXor()
+            {
+                JsExpr left = ParseBitAnd();
+                while (Match("^"))
+                    left = new BinaryExpr { Op = "^", Left = left, Right = ParseBitAnd() };
+                return left;
+            }
+
+            private JsExpr ParseBitAnd()
+            {
+                JsExpr left = ParseEquality();
+                while (Match("&"))
+                    left = new BinaryExpr { Op = "&", Left = left, Right = ParseEquality() };
                 return left;
             }
 
@@ -796,8 +1031,19 @@ namespace HolmiumOS.Network.Web
 
             private JsExpr ParseRelational()
             {
-                JsExpr left = ParseAdditive();
+                JsExpr left = ParseShift();
                 while (Peek().Text == "<" || Peek().Text == "<=" || Peek().Text == ">" || Peek().Text == ">=" || Peek().Text == "in" || Peek().Text == "instanceof")
+                {
+                    string op = Advance().Text;
+                    left = new BinaryExpr { Op = op, Left = left, Right = ParseShift() };
+                }
+                return left;
+            }
+
+            private JsExpr ParseShift()
+            {
+                JsExpr left = ParseAdditive();
+                while (Peek().Text == "<<" || Peek().Text == ">>" || Peek().Text == ">>>")
                 {
                     string op = Advance().Text;
                     left = new BinaryExpr { Op = op, Left = left, Right = ParseAdditive() };
@@ -830,7 +1076,7 @@ namespace HolmiumOS.Network.Web
             private JsExpr ParseUnary()
             {
                 string op = Peek().Text;
-                if (op == "!" || op == "-" || op == "+" || op == "typeof" || op == "void" || op == "delete" || op == "++" || op == "--")
+                if (op == "!" || op == "~" || op == "-" || op == "+" || op == "typeof" || op == "void" || op == "delete" || op == "await" || op == "++" || op == "--")
                 {
                     Advance();
                     return new UnaryExpr { Op = op, Arg = ParseUnary(), Prefix = true };
@@ -847,6 +1093,21 @@ namespace HolmiumOS.Network.Web
                     return new UnaryExpr { Op = op, Arg = expr, Prefix = false };
                 }
                 return expr;
+            }
+
+            private List<JsExpr> ParseArgList()
+            {
+                List<JsExpr> args = new List<JsExpr>();
+                while (Peek().Text != ")" && Peek().Kind != TokKind.Eof)
+                {
+                    if (Match("..."))
+                        args.Add(new SpreadExpr { Argument = ParseAssignment() });
+                    else
+                        args.Add(ParseAssignment());
+                    if (!Match(",")) break;
+                }
+                Expect(")");
+                return args;
             }
 
             private JsExpr ParseCallMember(bool allowCall)
@@ -866,13 +1127,27 @@ namespace HolmiumOS.Network.Web
                     }
                     else if (Match("?."))
                     {
-                        string propName = Advance().Text;
-                        expr = new MemberExpr
+                        if (Match("["))
                         {
-                            Obj = expr,
-                            Prop = new LiteralExpr { Value = JsValue.FromString(propName) },
-                            Computed = false
-                        };
+                            JsExpr index = ParseExpression();
+                            Expect("]");
+                            expr = new MemberExpr { Obj = expr, Prop = index, Computed = true, IsOptional = true };
+                        }
+                        else if (allowCall && Match("("))
+                        {
+                            expr = new CallExpr { Callee = expr, Args = ParseArgList(), IsNew = false, IsOptional = true };
+                        }
+                        else
+                        {
+                            string propName = Advance().Text;
+                            expr = new MemberExpr
+                            {
+                                Obj = expr,
+                                Prop = new LiteralExpr { Value = JsValue.FromString(propName) },
+                                Computed = false,
+                                IsOptional = true
+                            };
+                        }
                     }
                     else if (Match("["))
                     {
@@ -882,14 +1157,7 @@ namespace HolmiumOS.Network.Web
                     }
                     else if (allowCall && Match("("))
                     {
-                        List<JsExpr> args = new List<JsExpr>();
-                        while (Peek().Text != ")" && Peek().Kind != TokKind.Eof)
-                        {
-                            args.Add(ParseAssignment());
-                            if (!Match(",")) break;
-                        }
-                        Expect(")");
-                        expr = new CallExpr { Callee = expr, Args = args, IsNew = false };
+                        expr = new CallExpr { Callee = expr, Args = ParseArgList(), IsNew = false };
                     }
                     else
                     {
@@ -913,26 +1181,28 @@ namespace HolmiumOS.Network.Web
                     Advance();
                     return new LiteralExpr { Value = JsValue.FromString(t.Text) };
                 }
+                if (t.Kind == TokKind.Regex)
+                {
+                    Advance();
+                    return new RegexExpr { Pattern = t.Text, Flags = t.Flags };
+                }
                 if (t.Text == "true") { Advance(); return new LiteralExpr { Value = JsValue.True }; }
                 if (t.Text == "false") { Advance(); return new LiteralExpr { Value = JsValue.False }; }
                 if (t.Text == "null") { Advance(); return new LiteralExpr { Value = JsValue.Null }; }
                 if (t.Text == "undefined") { Advance(); return new LiteralExpr { Value = JsValue.Undefined }; }
                 if (t.Text == "this") { Advance(); return new ThisExpr(); }
 
+                if (t.Text == "async" && (Peek(1).Text == "function" || Peek(1).Text == "(" || (Peek(1).Kind == TokKind.Ident && Peek(2).Text == "=>")))
+                {
+                    Advance();
+                    t = Peek();
+                }
+
                 if (t.Text == "new")
                 {
                     Advance();
                     JsExpr callee = ParseCallMember(allowCall: false);
-                    List<JsExpr> args = new List<JsExpr>();
-                    if (Match("("))
-                    {
-                        while (Peek().Text != ")" && Peek().Kind != TokKind.Eof)
-                        {
-                            args.Add(ParseAssignment());
-                            if (!Match(",")) break;
-                        }
-                        Expect(")");
-                    }
+                    List<JsExpr> args = Match("(") ? ParseArgList() : new List<JsExpr>();
                     return new CallExpr { Callee = callee, Args = args, IsNew = true };
                 }
 
@@ -940,7 +1210,7 @@ namespace HolmiumOS.Network.Web
                 {
                     Advance();
                     string? name = (Peek().Kind == TokKind.Ident) ? Advance().Text : null;
-                    List<string> parms = ParseParamList();
+                    List<FuncParam> parms = ParseParamList();
                     BlockStmt body = ParseBlock();
                     return new FuncExpr { Name = name, Params = parms, Body = body };
                 }
@@ -951,7 +1221,16 @@ namespace HolmiumOS.Network.Web
                     ArrayExpr arr = new ArrayExpr();
                     while (Peek().Text != "]" && Peek().Kind != TokKind.Eof)
                     {
-                        arr.Elements.Add(ParseAssignment());
+                        if (Peek().Text == ",")
+                        {
+                            arr.Elements.Add(new LiteralExpr { Value = JsValue.Undefined });
+                            Match(",");
+                            continue;
+                        }
+                        if (Match("..."))
+                            arr.Elements.Add(new SpreadExpr { Argument = ParseAssignment() });
+                        else
+                            arr.Elements.Add(ParseAssignment());
                         if (!Match(",")) break;
                     }
                     Expect("]");
@@ -964,10 +1243,45 @@ namespace HolmiumOS.Network.Web
                     ObjectExpr obj = new ObjectExpr();
                     while (Peek().Text != "}" && Peek().Kind != TokKind.Eof)
                     {
-                        string key = Advance().Text;
-                        Expect(":");
-                        JsExpr val = ParseAssignment();
-                        obj.Props.Add((key, val));
+                        if (Match("..."))
+                        {
+                            obj.Props.Add(new ObjectProp { IsSpread = true, Value = ParseAssignment() });
+                        }
+                        else if (Match("["))
+                        {
+                            JsExpr compKey = ParseExpression();
+                            Expect("]");
+                            if (Peek().Text == "(")
+                            {
+                                List<FuncParam> parms = ParseParamList();
+                                BlockStmt body = ParseBlock();
+                                obj.Props.Add(new ObjectProp { ComputedKey = compKey, Value = new FuncExpr { Params = parms, Body = body } });
+                            }
+                            else
+                            {
+                                Expect(":");
+                                obj.Props.Add(new ObjectProp { ComputedKey = compKey, Value = ParseAssignment() });
+                            }
+                        }
+                        else
+                        {
+                            string key = Advance().Text;
+                            if (Peek().Text == "(")
+                            {
+                                List<FuncParam> parms = ParseParamList();
+                                BlockStmt body = ParseBlock();
+                                obj.Props.Add(new ObjectProp { Key = key, Value = new FuncExpr { Name = key, Params = parms, Body = body } });
+                            }
+                            else if (Peek().Text == "," || Peek().Text == "}")
+                            {
+                                obj.Props.Add(new ObjectProp { Key = key, Value = new IdentExpr { Name = key } });
+                            }
+                            else
+                            {
+                                Expect(":");
+                                obj.Props.Add(new ObjectProp { Key = key, Value = ParseAssignment() });
+                            }
+                        }
                         if (!Match(",")) break;
                     }
                     Expect("}");
@@ -979,7 +1293,7 @@ namespace HolmiumOS.Network.Web
                     // Arrow function kontrolü: (a, b) => ...
                     if (IsArrowParams())
                     {
-                        List<string> parms = ParseParamList();
+                        List<FuncParam> parms = ParseParamList();
                         Expect("=>");
                         BlockStmt body = Peek().Text == "{"
                             ? ParseBlock()
@@ -1002,7 +1316,7 @@ namespace HolmiumOS.Network.Web
                         BlockStmt body = Peek().Text == "{"
                             ? ParseBlock()
                             : new BlockStmt { Body = new List<JsStmt> { new ReturnStmt { Value = ParseAssignment() } } };
-                        return new FuncExpr { Params = new List<string> { pName }, Body = body };
+                        return new FuncExpr { Params = new List<FuncParam> { new FuncParam { Name = pName } }, Body = body };
                     }
 
                     Advance();
@@ -1092,10 +1406,13 @@ namespace HolmiumOS.Network.Web
                     JsType.Undefined => "undefined",
                     JsType.Null => "null",
                     JsType.Boolean => BoolVal ? "true" : "false",
-                    JsType.Number => double.IsNaN(NumVal) ? "NaN" : (double.IsInfinity(NumVal) ? "Infinity" : NumVal.ToString(CultureInfo.InvariantCulture)),
+                    JsType.Number => double.IsNaN(NumVal) ? "NaN"
+                        : double.IsPositiveInfinity(NumVal) ? "Infinity"
+                        : double.IsNegativeInfinity(NumVal) ? "-Infinity"
+                        : (NumVal == 0 ? "0" : NumVal.ToString(CultureInfo.InvariantCulture)),
                     JsType.String => StrVal,
-                    JsType.Array => ArrVal != null ? string.Join(",", ArrVal.ConvertAll(x => x.ToJsString())) : "",
-                    JsType.Object => "[object Object]",
+                    JsType.Array => ArrVal != null ? string.Join(",", ArrVal.ConvertAll(x => (x.Type == JsType.Null || x.Type == JsType.Undefined) ? "" : x.ToJsString())) : "",
+                    JsType.Object => ObjVal != null ? ObjVal.ToJsString() : "[object Object]",
                     JsType.Function => "[Function]",
                     _ => ""
                 };
@@ -1107,24 +1424,98 @@ namespace HolmiumOS.Network.Web
             public Dictionary<string, JsValue> Props = new Dictionary<string, JsValue>(StringComparer.Ordinal);
             public virtual JsValue Get(string key) => Props.TryGetValue(key, out JsValue? v) ? v : JsValue.Undefined;
             public virtual void Set(string key, JsValue val) => Props[key] = val;
+            public virtual string ToJsString() => "[object Object]";
+        }
+
+        private sealed class JsRegExp : JsObject
+        {
+            public string Pattern { get; }
+            public string Flags { get; }
+            public bool Global { get; }
+            public bool IgnoreCase { get; }
+            public bool Multiline { get; }
+            public Regex Regex { get; }
+
+            public JsRegExp(string pattern, string flags)
+            {
+                Pattern = pattern ?? "";
+                Flags = flags ?? "";
+                Global = Flags.Contains('g');
+                IgnoreCase = Flags.Contains('i');
+                Multiline = Flags.Contains('m');
+
+                RegexOptions opts = RegexOptions.ECMAScript;
+                if (IgnoreCase) opts |= RegexOptions.IgnoreCase;
+                if (Multiline) opts |= RegexOptions.Multiline;
+                if (Flags.Contains('s')) opts |= RegexOptions.Singleline;
+
+                try
+                {
+                    Regex = new Regex(Pattern, opts);
+                }
+                catch
+                {
+                    Regex = new Regex(Regex.Escape(Pattern), IgnoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
+                }
+
+                Props["source"] = JsValue.FromString(Pattern);
+                Props["flags"] = JsValue.FromString(Flags);
+                Props["global"] = JsValue.FromBool(Global);
+                Props["ignoreCase"] = JsValue.FromBool(IgnoreCase);
+                Props["multiline"] = JsValue.FromBool(Multiline);
+                Props["test"] = MakeNative((t, args) =>
+                {
+                    string input = args.Count > 0 ? args[0].ToJsString() : "";
+                    return JsValue.FromBool(Regex.IsMatch(input));
+                });
+                Props["exec"] = MakeNative((t, args) =>
+                {
+                    string input = args.Count > 0 ? args[0].ToJsString() : "";
+                    Match m = Regex.Match(input);
+                    if (!m.Success) return JsValue.Null;
+                    var list = new List<JsValue>(m.Groups.Count);
+                    for (int i = 0; i < m.Groups.Count; i++)
+                        list.Add(m.Groups[i].Success ? JsValue.FromString(m.Groups[i].Value) : JsValue.Undefined);
+                    return JsValue.FromArray(list);
+                });
+            }
+
+            public override string ToJsString() => "/" + Pattern + "/" + Flags;
         }
 
         private sealed class JsFunction
         {
-            public List<string> Params = new List<string>();
+            public string Name = "";
+            public List<FuncParam> Params = new List<FuncParam>();
             public BlockStmt? Body;
             public JsEnv? Closure;
             public Func<JsValue, List<JsValue>, JsValue>? Native;
+            public Dictionary<string, JsValue> Props = new Dictionary<string, JsValue>(StringComparer.Ordinal);
         }
 
         private sealed class JsEnv
         {
             public JsEnv? Parent;
+            public bool IsFunctionScope;
             public Dictionary<string, JsValue> Vars = new Dictionary<string, JsValue>(StringComparer.Ordinal);
 
-            public JsEnv(JsEnv? parent = null) { Parent = parent; }
+            public JsEnv(JsEnv? parent = null, bool isFunctionScope = false)
+            {
+                Parent = parent;
+                IsFunctionScope = isFunctionScope;
+            }
+
+            public JsEnv GetFunctionScope()
+            {
+                JsEnv cur = this;
+                while (!cur.IsFunctionScope && cur.Parent != null)
+                    cur = cur.Parent;
+                return cur;
+            }
 
             public void Define(string name, JsValue val) => Vars[name] = val;
+
+            public void DefineVar(string name, JsValue val) => GetFunctionScope().Vars[name] = val;
 
             public JsValue Get(string name)
             {
@@ -1154,20 +1545,82 @@ namespace HolmiumOS.Network.Web
 
         private sealed class JsDomNode : JsObject
         {
+            private static readonly HashSet<string> VoidTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"
+            };
+
             public string Tag = "";
             public bool IsTextNode;
             public string NodeText = "";
+            public bool ContentReplaced;
+            public JsDomNode? ParentNode;
             public List<JsDomNode> Children = new List<JsDomNode>();
+            public List<JsDomNode> PrependedChildren = new List<JsDomNode>();
             public JsObject StyleObj = new JsObject();
             public Dictionary<string, string> Attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             public JsDomNode()
             {
+                StyleObj.Props["setProperty"] = MakeNative((t, args) =>
+                {
+                    if (args.Count >= 2)
+                        StyleObj.Set(args[0].ToJsString(), JsValue.FromString(args[1].ToJsString()));
+                    return JsValue.Undefined;
+                });
+                StyleObj.Props["removeProperty"] = MakeNative((t, args) =>
+                {
+                    if (args.Count >= 1)
+                        StyleObj.Props.Remove(args[0].ToJsString());
+                    return JsValue.FromString("");
+                });
                 Props["style"] = JsValue.FromObject(StyleObj);
+
+                var classList = new JsObject();
+                classList.Props["add"] = MakeNative((t, args) =>
+                {
+                    var list = GetClassTokens();
+                    foreach (var a in args)
+                    {
+                        string cls = a.ToJsString().Trim();
+                        if (!string.IsNullOrEmpty(cls) && !list.Contains(cls))
+                            list.Add(cls);
+                    }
+                    SetClassTokens(list);
+                    return JsValue.Undefined;
+                });
+                classList.Props["remove"] = MakeNative((t, args) =>
+                {
+                    var list = GetClassTokens();
+                    foreach (var a in args)
+                        list.RemoveAll(c => c == a.ToJsString().Trim());
+                    SetClassTokens(list);
+                    return JsValue.Undefined;
+                });
+                classList.Props["contains"] = MakeNative((t, args) =>
+                {
+                    if (args.Count == 0) return JsValue.False;
+                    return JsValue.FromBool(GetClassTokens().Contains(args[0].ToJsString().Trim()));
+                });
+                classList.Props["toggle"] = MakeNative((t, args) =>
+                {
+                    if (args.Count == 0) return JsValue.False;
+                    string cls = args[0].ToJsString().Trim();
+                    var list = GetClassTokens();
+                    bool has = list.Contains(cls);
+                    if (has) list.RemoveAll(c => c == cls);
+                    else if (!string.IsNullOrEmpty(cls)) list.Add(cls);
+                    SetClassTokens(list);
+                    return JsValue.FromBool(!has);
+                });
+                Props["classList"] = JsValue.FromObject(classList);
+
                 Props["appendChild"] = MakeNative((t, args) =>
                 {
                     if (args.Count > 0 && args[0].ObjVal is JsDomNode child)
                     {
+                        DetachChild(child);
+                        child.ParentNode = this;
                         Children.Add(child);
                         return args[0];
                     }
@@ -1177,8 +1630,87 @@ namespace HolmiumOS.Network.Web
                 {
                     if (args.Count > 0 && args[0].ObjVal is JsDomNode child)
                     {
-                        Children.Insert(0, child);
+                        DetachChild(child);
+                        child.ParentNode = this;
+                        JsDomNode? refNode = args.Count > 1 ? args[1].ObjVal as JsDomNode : null;
+                        if (refNode != null)
+                        {
+                            int idx = Children.IndexOf(refNode);
+                            if (idx >= 0)
+                            {
+                                Children.Insert(idx, child);
+                                if (idx == 0) PrependedChildren.Insert(0, child);
+                                return args[0];
+                            }
+                            int pIdx = PrependedChildren.IndexOf(refNode);
+                            if (pIdx >= 0)
+                            {
+                                PrependedChildren.Insert(pIdx, child);
+                                Children.Insert(0, child);
+                                return args[0];
+                            }
+                        }
+                        if (refNode == null && Children.Count == 0)
+                        {
+                            Children.Add(child);
+                            PrependedChildren.Add(child);
+                        }
+                        else
+                        {
+                            Children.Add(child);
+                        }
                         return args[0];
+                    }
+                    return JsValue.Undefined;
+                });
+                Props["append"] = MakeNative((t, args) =>
+                {
+                    foreach (var a in args)
+                    {
+                        if (a.ObjVal is JsDomNode child)
+                        {
+                            DetachChild(child);
+                            child.ParentNode = this;
+                            Children.Add(child);
+                        }
+                        else
+                        {
+                            var txt = new JsDomNode { IsTextNode = true, NodeText = a.ToJsString(), ParentNode = this };
+                            Children.Add(txt);
+                        }
+                    }
+                    return JsValue.Undefined;
+                });
+                Props["prepend"] = MakeNative((t, args) =>
+                {
+                    for (int i = args.Count - 1; i >= 0; i--)
+                    {
+                        var a = args[i];
+                        JsDomNode node = a.ObjVal is JsDomNode c ? c : new JsDomNode { IsTextNode = true, NodeText = a.ToJsString() };
+                        DetachChild(node);
+                        node.ParentNode = this;
+                        Children.Insert(0, node);
+                        PrependedChildren.Insert(0, node);
+                    }
+                    return JsValue.Undefined;
+                });
+                Props["removeChild"] = MakeNative((t, args) =>
+                {
+                    if (args.Count > 0 && args[0].ObjVal is JsDomNode child && Children.Remove(child))
+                    {
+                        PrependedChildren.Remove(child);
+                        child.ParentNode = null;
+                        return args[0];
+                    }
+                    return JsValue.Undefined;
+                });
+                Props["remove"] = MakeNative((t, args) =>
+                {
+                    if (ParentNode != null)
+                    {
+                        ParentNode.Children.Remove(this);
+                        ParentNode.PrependedChildren.Remove(this);
+                        ParentNode = null;
                     }
                     return JsValue.Undefined;
                 });
@@ -1194,15 +1726,138 @@ namespace HolmiumOS.Network.Web
                         return JsValue.FromString(val);
                     return JsValue.Null;
                 });
+                Props["removeAttribute"] = MakeNative((t, args) =>
+                {
+                    if (args.Count >= 1)
+                        Attributes.Remove(args[0].ToJsString());
+                    return JsValue.Undefined;
+                });
+                Props["hasAttribute"] = MakeNative((t, args) =>
+                    JsValue.FromBool(args.Count >= 1 && Attributes.ContainsKey(args[0].ToJsString())));
                 Props["addEventListener"] = MakeNative((t, args) => JsValue.Undefined);
+                Props["removeEventListener"] = MakeNative((t, args) => JsValue.Undefined);
+                Props["scrollIntoView"] = MakeNative((t, args) => JsValue.Undefined);
+                Props["getAnimations"] = MakeNative((t, args) => JsValue.FromArray(new List<JsValue>()));
+                Props["querySelector"] = MakeNative((t, args) =>
+                {
+                    string sel = args.Count > 0 ? args[0].ToJsString() : "";
+                    JsDomNode? found = FindFirstMatch(sel);
+                    return found != null ? JsValue.FromObject(found) : JsValue.Null;
+                });
+                Props["querySelectorAll"] = MakeNative((t, args) =>
+                {
+                    string sel = args.Count > 0 ? args[0].ToJsString() : "";
+                    var matches = new List<JsValue>();
+                    CollectMatches(sel, matches);
+                    return JsValue.FromArray(matches);
+                });
+                Props["closest"] = MakeNative((t, args) =>
+                {
+                    string sel = args.Count > 0 ? args[0].ToJsString() : "";
+                    JsDomNode? cur = this;
+                    while (cur != null)
+                    {
+                        if (cur.MatchesSimpleSelector(sel))
+                            return JsValue.FromObject(cur);
+                        cur = cur.ParentNode;
+                    }
+                    return JsValue.Null;
+                });
+            }
+
+            private static void DetachChild(JsDomNode child)
+            {
+                if (child.ParentNode != null)
+                {
+                    child.ParentNode.Children.Remove(child);
+                    child.ParentNode.PrependedChildren.Remove(child);
+                    child.ParentNode = null;
+                }
+            }
+
+            private List<string> GetClassTokens()
+            {
+                if (!Attributes.TryGetValue("class", out string? cls) || string.IsNullOrWhiteSpace(cls))
+                    return new List<string>();
+                return new List<string>(cls.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+            }
+
+            private void SetClassTokens(List<string> tokens)
+            {
+                Attributes["class"] = string.Join(" ", tokens);
+            }
+
+            public bool MatchesSimpleSelector(string selector)
+            {
+                if (IsTextNode || string.IsNullOrWhiteSpace(selector)) return false;
+                string s = selector.Trim();
+                int spaceIdx = s.LastIndexOf(' ');
+                if (spaceIdx >= 0) s = s.Substring(spaceIdx + 1).Trim();
+                if (s.StartsWith("#"))
+                    return Attributes.TryGetValue("id", out string? id) && string.Equals(id, s.Substring(1), StringComparison.OrdinalIgnoreCase);
+                if (s.StartsWith("."))
+                {
+                    string targetCls = s.Substring(1);
+                    return GetClassTokens().Exists(c => string.Equals(c, targetCls, StringComparison.Ordinal));
+                }
+                return string.Equals(Tag, s, StringComparison.OrdinalIgnoreCase);
+            }
+
+            private JsDomNode? FindFirstMatch(string selector)
+            {
+                foreach (var c in Children)
+                {
+                    if (c.MatchesSimpleSelector(selector)) return c;
+                    var nested = c.FindFirstMatch(selector);
+                    if (nested != null) return nested;
+                }
+                return null;
+            }
+
+            private void CollectMatches(string selector, List<JsValue> results)
+            {
+                foreach (var c in Children)
+                {
+                    if (c.MatchesSimpleSelector(selector))
+                        results.Add(JsValue.FromObject(c));
+                    c.CollectMatches(selector, results);
+                }
+            }
+
+            public string GetTextContent()
+            {
+                if (IsTextNode || Children.Count == 0)
+                    return NodeText;
+                StringBuilder sb = new StringBuilder();
+                if (!string.IsNullOrEmpty(NodeText))
+                    sb.Append(NodeText);
+                foreach (var c in Children)
+                    sb.Append(c.GetTextContent());
+                return sb.ToString();
             }
 
             public override JsValue Get(string key)
             {
                 if (key == "firstChild")
                     return Children.Count > 0 ? JsValue.FromObject(Children[0]) : JsValue.Null;
-                if (key == "textContent")
-                    return JsValue.FromString(NodeText);
+                if (key == "lastChild")
+                    return Children.Count > 0 ? JsValue.FromObject(Children[Children.Count - 1]) : JsValue.Null;
+                if (key == "parentNode" || key == "parentElement")
+                    return ParentNode != null ? JsValue.FromObject(ParentNode) : JsValue.Null;
+                if (key == "children" || key == "childNodes")
+                {
+                    var list = new List<JsValue>(Children.Count);
+                    foreach (var c in Children)
+                        if (key == "childNodes" || !c.IsTextNode)
+                            list.Add(JsValue.FromObject(c));
+                    return JsValue.FromArray(list);
+                }
+                if (key == "tagName" || key == "nodeName")
+                    return JsValue.FromString(IsTextNode ? "#text" : Tag.ToUpperInvariant());
+                if (key == "textContent" || key == "innerText")
+                    return JsValue.FromString(GetTextContent());
+                if (key == "innerHTML")
+                    return Props.TryGetValue("__innerHTML", out JsValue? ih) ? ih : JsValue.FromString(RenderChildrenHtml());
                 if (key == "id")
                     return Attributes.TryGetValue("id", out string? id) ? JsValue.FromString(id) : JsValue.FromString("");
                 if (key == "className")
@@ -1219,15 +1874,63 @@ namespace HolmiumOS.Network.Web
             public override void Set(string key, JsValue val)
             {
                 string s = val.ToJsString();
-                if (key == "textContent") { NodeText = s; return; }
-                if (key == "innerHTML") { Props["__innerHTML"] = val; return; }
+                if (key == "textContent" || key == "innerText")
+                {
+                    NodeText = s;
+                    Children.Clear();
+                    PrependedChildren.Clear();
+                    Props.Remove("__innerHTML");
+                    ContentReplaced = true;
+                    return;
+                }
+                if (key == "innerHTML")
+                {
+                    Props["__innerHTML"] = val;
+                    NodeText = "";
+                    Children.Clear();
+                    PrependedChildren.Clear();
+                    ContentReplaced = true;
+                    return;
+                }
                 if (key == "id") { Attributes["id"] = s; return; }
                 if (key == "className") { Attributes["class"] = s; return; }
                 if (key == "href") { Attributes["href"] = s; return; }
                 if (key == "src") { Attributes["src"] = s; return; }
                 if (key == "target") { Attributes["target"] = s; return; }
                 if (key == "rel") { Attributes["rel"] = s; return; }
+                if (key == "lang") { Attributes["lang"] = s; return; }
                 base.Set(key, val);
+            }
+
+            private static string ToCssPropertyName(string jsName)
+            {
+                if (jsName.StartsWith("--", StringComparison.Ordinal) || jsName.Contains('-'))
+                    return jsName;
+                StringBuilder sb = new StringBuilder(jsName.Length + 4);
+                foreach (char ch in jsName)
+                {
+                    if (char.IsUpper(ch))
+                    {
+                        sb.Append('-').Append(char.ToLowerInvariant(ch));
+                    }
+                    else
+                    {
+                        sb.Append(ch);
+                    }
+                }
+                return sb.ToString();
+            }
+
+            public string RenderChildrenHtml()
+            {
+                StringBuilder sb = new StringBuilder();
+                if (Props.TryGetValue("__innerHTML", out JsValue? rawHtml))
+                    sb.Append(rawHtml.ToJsString());
+                else if (!string.IsNullOrEmpty(NodeText))
+                    sb.Append(WebUtility.HtmlEncode(NodeText));
+                foreach (JsDomNode child in Children)
+                    sb.Append(child.ToHtml());
+                return sb.ToString();
             }
 
             public string ToHtml()
@@ -1235,31 +1938,25 @@ namespace HolmiumOS.Network.Web
                 if (IsTextNode)
                     return WebUtility.HtmlEncode(NodeText);
 
-                if (Tag == "br" || Tag == "hr" || Tag == "img")
-                    return "<" + Tag + ">";
-
                 StringBuilder sb = new StringBuilder();
                 sb.Append('<').Append(Tag);
                 foreach (var kv in Attributes)
                     sb.Append(' ').Append(kv.Key).Append("=\"").Append(WebUtility.HtmlEncode(kv.Value)).Append('"');
 
-                if (StyleObj.Props.Count > 0)
+                bool hasStyle = false;
+                foreach (var skv in StyleObj.Props)
                 {
-                    sb.Append(" style=\"");
-                    foreach (var skv in StyleObj.Props)
-                        sb.Append(skv.Key).Append(':').Append(skv.Value.ToJsString()).Append(';');
-                    sb.Append('"');
+                    if (skv.Value.Type == JsType.Function) continue;
+                    if (!hasStyle) { sb.Append(" style=\""); hasStyle = true; }
+                    sb.Append(ToCssPropertyName(skv.Key)).Append(':').Append(WebUtility.HtmlEncode(skv.Value.ToJsString())).Append(';');
                 }
+                if (hasStyle) sb.Append('"');
                 sb.Append('>');
 
-                if (Props.TryGetValue("__innerHTML", out JsValue? rawHtml))
-                    sb.Append(rawHtml.ToJsString());
-                else if (!string.IsNullOrEmpty(NodeText))
-                    sb.Append(WebUtility.HtmlEncode(NodeText));
+                if (VoidTags.Contains(Tag))
+                    return sb.ToString();
 
-                foreach (JsDomNode child in Children)
-                    sb.Append(child.ToHtml());
-
+                sb.Append(RenderChildrenHtml());
                 sb.Append("</").Append(Tag).Append('>');
                 return sb.ToString();
             }
@@ -1275,6 +1972,11 @@ namespace HolmiumOS.Network.Web
 
             public JsDomDocument(string html)
             {
+                Head.ParentNode = DocumentElement;
+                Body.ParentNode = DocumentElement;
+                DocumentElement.Children.Add(Head);
+                DocumentElement.Children.Add(Body);
+
                 Match htmlLang = Regex.Match(html, @"<html\b[^>]*\blang\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase);
                 if (htmlLang.Success)
                     DocumentElement.Attributes["lang"] = htmlLang.Groups[1].Value;
@@ -1283,6 +1985,9 @@ namespace HolmiumOS.Network.Web
                 Props["body"] = JsValue.FromObject(Body);
                 Props["documentElement"] = JsValue.FromObject(DocumentElement);
                 Props["currentScript"] = JsValue.FromObject(CurrentScript);
+                Props["readyState"] = JsValue.FromString("complete");
+                Props["addEventListener"] = MakeNative((t, args) => JsValue.Undefined);
+                Props["removeEventListener"] = MakeNative((t, args) => JsValue.Undefined);
 
                 Props["createElement"] = MakeNative((t, args) =>
                 {
@@ -1299,20 +2004,59 @@ namespace HolmiumOS.Network.Web
                 Props["getElementById"] = MakeNative((t, args) =>
                 {
                     if (args.Count == 0) return JsValue.Null;
-                    string id = args[0].ToJsString();
-                    if (!ElementsById.TryGetValue(id, out JsDomNode? node))
-                    {
-                        if (Regex.IsMatch(html, $@"\bid\s*=\s*[""']{Regex.Escape(id)}[""']", RegexOptions.IgnoreCase))
-                        {
-                            node = new JsDomNode { Tag = "div" };
-                            node.Attributes["id"] = id;
-                            ElementsById[id] = node;
-                        }
-                    }
-                    return node != null ? JsValue.FromObject(node) : JsValue.Null;
+                    return GetOrCreateElementById(html, args[0].ToJsString());
                 });
 
-                Props["querySelector"] = MakeNative((t, args) => JsValue.Null);
+                Props["querySelector"] = MakeNative((t, args) =>
+                {
+                    if (args.Count == 0) return JsValue.Null;
+                    string sel = args[0].ToJsString().Trim();
+                    if (sel.StartsWith("#") && sel.IndexOfAny(new[] { ' ', '.', '>', '[' }) < 0)
+                        return GetOrCreateElementById(html, sel.Substring(1));
+                    JsDomNode? found = DocumentElement.Get("children") is JsValue
+                        ? (Head.MatchesSimpleSelector(sel) ? Head : Body.MatchesSimpleSelector(sel) ? Body : null)
+                        : null;
+                    if (found == null)
+                    {
+                        var headQ = ((JsFunction)Head.Get("querySelector").FuncVal!).Native!(JsValue.Undefined, args);
+                        if (headQ.Type != JsType.Null) return headQ;
+                        var bodyQ = ((JsFunction)Body.Get("querySelector").FuncVal!).Native!(JsValue.Undefined, args);
+                        if (bodyQ.Type != JsType.Null) return bodyQ;
+                    }
+                    return found != null ? JsValue.FromObject(found) : JsValue.Null;
+                });
+
+                Props["querySelectorAll"] = MakeNative((t, args) =>
+                {
+                    var all = new List<JsValue>();
+                    if (args.Count > 0)
+                    {
+                        var headAll = ((JsFunction)Head.Get("querySelectorAll").FuncVal!).Native!(JsValue.Undefined, args);
+                        if (headAll.ArrVal != null) all.AddRange(headAll.ArrVal);
+                        var bodyAll = ((JsFunction)Body.Get("querySelectorAll").FuncVal!).Native!(JsValue.Undefined, args);
+                        if (bodyAll.ArrVal != null) all.AddRange(bodyAll.ArrVal);
+                    }
+                    return JsValue.FromArray(all);
+                });
+
+                Props["getElementsByTagName"] = MakeNative((t, args) =>
+                    ((JsFunction)Props["querySelectorAll"].FuncVal!).Native!(JsValue.Undefined, args));
+            }
+
+            private JsValue GetOrCreateElementById(string html, string id)
+            {
+                if (string.IsNullOrEmpty(id)) return JsValue.Null;
+                if (!ElementsById.TryGetValue(id, out JsDomNode? node))
+                {
+                    Match tagMatch = Regex.Match(html, $@"<([a-zA-Z0-9-]+)\b[^>]*\bid\s*=\s*[""']{Regex.Escape(id)}[""'][^>]*>", RegexOptions.IgnoreCase);
+                    if (tagMatch.Success)
+                    {
+                        node = new JsDomNode { Tag = tagMatch.Groups[1].Value.ToLowerInvariant() };
+                        node.Attributes["id"] = id;
+                        ElementsById[id] = node;
+                    }
+                }
+                return node != null ? JsValue.FromObject(node) : JsValue.Null;
             }
 
             public void SetCurrentScript(string? src)
@@ -1331,8 +2075,12 @@ namespace HolmiumOS.Network.Web
                 StringBuilder headCss = new StringBuilder();
                 foreach (JsDomNode child in Head.Children)
                 {
-                    if (child.Tag == "style" && !string.IsNullOrWhiteSpace(child.NodeText))
-                        headCss.AppendLine(child.NodeText);
+                    if (child.Tag == "style")
+                    {
+                        string cssText = child.GetTextContent();
+                        if (!string.IsNullOrWhiteSpace(cssText))
+                            headCss.AppendLine(cssText);
+                    }
                 }
                 if (headCss.Length > 0)
                 {
@@ -1340,41 +2088,99 @@ namespace HolmiumOS.Network.Web
                     int headClose = result.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
                     if (headClose >= 0)
                         result = result.Insert(headClose, styleTag);
+                    else
+                    {
+                        int bodyOpen = result.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+                        result = bodyOpen >= 0 ? result.Insert(bodyOpen, styleTag) : styleTag + result;
+                    }
                 }
 
                 // 2. ID'ye göre hedeflenen kapsayıcılar (ör. #banner-container)
                 foreach (var kv in ElementsById)
                 {
-                    if (kv.Value.Children.Count == 0 && !kv.Value.Props.ContainsKey("__innerHTML") && string.IsNullOrEmpty(kv.Value.NodeText))
+                    JsDomNode node = kv.Value;
+                    if (!node.ContentReplaced && node.Children.Count == 0 && !node.Props.ContainsKey("__innerHTML") && string.IsNullOrEmpty(node.NodeText))
                         continue;
 
-                    StringBuilder inner = new StringBuilder();
-                    if (kv.Value.Props.TryGetValue("__innerHTML", out JsValue? raw))
-                        inner.Append(raw.ToJsString());
-                    else if (!string.IsNullOrEmpty(kv.Value.NodeText))
-                        inner.Append(WebUtility.HtmlEncode(kv.Value.NodeText));
-                    foreach (JsDomNode c in kv.Value.Children)
-                        inner.Append(c.ToHtml());
-
-                    Regex containerRegex = new Regex(
-                        $@"(<[a-zA-Z0-9-]+\b[^>]*\bid\s*=\s*[""']{Regex.Escape(kv.Key)}[""'][^>]*>)(.*?)(</[a-zA-Z0-9-]+\s*>)",
-                        RegexOptions.IgnoreCase | RegexOptions.Singleline);
-                    result = containerRegex.Replace(result, m => m.Groups[1].Value + inner.ToString() + m.Groups[3].Value, 1);
+                    result = ReplaceElementInnerHtmlById(result, kv.Key, node);
                 }
 
                 // 3. document.body'ye eklenen öğeler
                 if (Body.Children.Count > 0)
                 {
-                    StringBuilder bodyInject = new StringBuilder();
-                    foreach (JsDomNode c in Body.Children)
-                        bodyInject.AppendLine(c.ToHtml());
+                    StringBuilder prependHtml = new StringBuilder();
+                    StringBuilder appendHtml = new StringBuilder();
+                    var prependedSet = new HashSet<JsDomNode>(Body.PrependedChildren);
 
-                    Match bodyMatch = Regex.Match(result, @"<body\b[^>]*>", RegexOptions.IgnoreCase);
-                    if (bodyMatch.Success)
-                        result = result.Insert(bodyMatch.Index + bodyMatch.Length, "\n" + bodyInject);
+                    foreach (JsDomNode c in Body.Children)
+                    {
+                        if (prependedSet.Contains(c))
+                            prependHtml.AppendLine(c.ToHtml());
+                        else
+                            appendHtml.AppendLine(c.ToHtml());
+                    }
+
+                    if (prependHtml.Length > 0)
+                    {
+                        Match bodyMatch = Regex.Match(result, @"<body\b[^>]*>", RegexOptions.IgnoreCase);
+                        if (bodyMatch.Success)
+                            result = result.Insert(bodyMatch.Index + bodyMatch.Length, "\n" + prependHtml);
+                        else
+                            result = prependHtml + result;
+                    }
+
+                    if (appendHtml.Length > 0)
+                    {
+                        int bodyClose = result.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                        if (bodyClose >= 0)
+                            result = result.Insert(bodyClose, "\n" + appendHtml);
+                        else
+                            result += "\n" + appendHtml;
+                    }
                 }
 
                 return result;
+            }
+
+            private static string ReplaceElementInnerHtmlById(string html, string id, JsDomNode node)
+            {
+                Match openMatch = Regex.Match(
+                    html,
+                    $@"<\s*([a-zA-Z0-9-]+)\b[^>]*\bid\s*=\s*[""']{Regex.Escape(id)}[""'][^>]*>",
+                    RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                if (!openMatch.Success)
+                    return html;
+
+                string tag = openMatch.Groups[1].Value;
+                int contentStart = openMatch.Index + openMatch.Length;
+                int depth = 1;
+                Regex tagToken = new Regex($@"<\s*(/?)\s*{Regex.Escape(tag)}\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                int closeStart = -1;
+
+                foreach (Match m in tagToken.Matches(html, contentStart))
+                {
+                    bool isClosing = m.Groups[1].Value == "/";
+                    bool isSelfClosing = !isClosing && m.Value.EndsWith("/>");
+                    if (isClosing)
+                    {
+                        depth--;
+                        if (depth == 0)
+                        {
+                            closeStart = m.Index;
+                            break;
+                        }
+                    }
+                    else if (!isSelfClosing)
+                    {
+                        depth++;
+                    }
+                }
+
+                if (closeStart < 0)
+                    return html;
+
+                string replacement = node.RenderChildrenHtml();
+                return html.Substring(0, contentStart) + replacement + html.Substring(closeStart);
             }
         }
 
@@ -1895,7 +2701,7 @@ namespace HolmiumOS.Network.Web
                 JsEnv callEnv = new JsEnv(fn.Closure ?? _global);
                 callEnv.Define("this", thisVal);
                 for (int i = 0; i < fn.Params.Count; i++)
-                    callEnv.Define(fn.Params[i], i < args.Count ? args[i] : JsValue.Undefined);
+                    callEnv.Define(fn.Params[i].Name, i < args.Count ? args[i] : JsValue.Undefined);
 
                 if (fn.Body == null) return JsValue.Undefined;
 
