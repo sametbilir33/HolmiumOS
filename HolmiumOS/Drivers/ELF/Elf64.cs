@@ -637,8 +637,7 @@ namespace HolmiumOS.Drivers.ELF
             StackBlock = (IntPtr)stack;
 
             string[] args = ELFTable.ProgramArgs;
-            if (args.Length == 0)
-                args = new[] { Path };
+            if (args.Length == 0) args = new[] { Path };
 
             byte* cur = stack + StartupStackSize;
 
@@ -647,15 +646,13 @@ namespace HolmiumOS.Drivers.ELF
             byte* randomPtr = cur;
             byte[] randomBytes = new byte[16];
             Random.Shared.NextBytes(randomBytes);
-            for (int i = 0; i < 16; i++)
-                randomPtr[i] = randomBytes[i];
+            for (int i = 0; i < 16; i++) randomPtr[i] = randomBytes[i];
 
             byte* platformPtr = WriteAsciiDown(ref cur, "x86_64");
             byte* execFnPtr = WriteAsciiDown(ref cur, Path);
 
             byte** argPtrs = stackalloc byte*[args.Length];
-            for (int i = 0; i < args.Length; i++)
-                argPtrs[i] = WriteAsciiDown(ref cur, args[i]);
+            for (int i = 0; i < args.Length; i++) argPtrs[i] = WriteAsciiDown(ref cur, args[i]);
 
             ulong[] types =
             {
@@ -663,6 +660,7 @@ namespace HolmiumOS.Drivers.ELF
                 AT_UID, AT_EUID, AT_GID, AT_EGID, AT_HWCAP, AT_CLKTCK, AT_SECURE,
                 AT_PLATFORM, AT_RANDOM, AT_EXECFN, AT_NULL
             };
+
             ulong[] values =
             {
                 ProgramHeaderAddress(), Header.PhEntSize, Header.PhNum, 4096, 0, 0, EntryAddress(),
@@ -672,7 +670,13 @@ namespace HolmiumOS.Drivers.ELF
 
             ulong metaSize = 8 + 8 * ((ulong)args.Length + 1) + 8 + 16 * (ulong)types.Length;
 
-            byte* p = AlignDown(cur - (long)metaSize, 16);
+            byte* blockEnd = AlignDown(cur, 8);
+            byte* blockStart = blockEnd - (long)metaSize;
+            blockEnd -= (long)((ulong)blockStart & 0xF);
+            blockStart = blockEnd - (long)metaSize;
+
+            byte* p = blockEnd;
+
             for (int i = types.Length - 1; i >= 0; i--)
             {
                 p -= 16;
@@ -685,15 +689,15 @@ namespace HolmiumOS.Drivers.ELF
 
             p -= 8;
             *(ulong*)p = 0;
+
             for (int i = args.Length - 1; i >= 0; i--)
             {
                 p -= 8;
                 *(byte**)p = argPtrs[i];
             }
+
             p -= 8;
             *(ulong*)p = (ulong)args.Length;
-
-            p -= 8; *(ulong*)p = 0;
 
             return p;
         }
