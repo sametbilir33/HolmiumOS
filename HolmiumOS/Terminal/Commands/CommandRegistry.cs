@@ -65,6 +65,12 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new VerifyMD5());
             registry.Register(new VerifySha256());
             registry.Register(new Hostname());
+            registry.Register(new Date());
+            registry.Register(new Fetch());
+            registry.Register(new Pause());
+            registry.Register(new Reboot());
+            registry.Register(new Shutdown());
+            registry.Register(new Halt());
 
             return registry;
         }
