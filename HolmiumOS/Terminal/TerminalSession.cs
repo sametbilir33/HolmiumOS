@@ -20,7 +20,8 @@ namespace HolmiumOS.Terminal
             Input.EditorChanged += (_, _) => Changed?.Invoke(this);
             Input.LineSubmitted += line =>
             {
-                Buffer.Write(line, ForegroundColor, BackgroundColor);
+                if (Input.IsEchoEnabled)
+                    Buffer.Write(line, ForegroundColor, BackgroundColor);
                 Buffer.Write('\n', ForegroundColor, BackgroundColor);
                 Changed?.Invoke(this);
             };

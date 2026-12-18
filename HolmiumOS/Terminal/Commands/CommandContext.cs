@@ -8,11 +8,15 @@ namespace HolmiumOS.Terminal.Commands
         public Stream StandardOutput { get; }
         public Stream StandardError { get; }
         public string WorkingDirectory { get; private set; }
-        private readonly Action? _clearScreen;
-        public void ClearScreen() => _clearScreen?.Invoke();
-        private readonly Action<string> _setWorkingDirectory;
 
-        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null)
+        private readonly Action? _clearScreen;
+        private readonly Action<string> _setWorkingDirectory;
+        private readonly Func<bool, bool, Task<string>>? _readLine;
+        private readonly Func<string[], int>? _executeCommand;
+
+        public void ClearScreen() => _clearScreen?.Invoke();
+
+        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null)
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
@@ -20,6 +24,8 @@ namespace HolmiumOS.Terminal.Commands
             WorkingDirectory = workingDirectory;
             _setWorkingDirectory = setWorkingDirectory ?? throw new ArgumentNullException(nameof(setWorkingDirectory));
             _clearScreen = clearScreen;
+            _readLine = readLine;
+            _executeCommand = executeCommand;
         }
 
         public string ResolvePath(string path) => FileSystemManager.ResolvePath(path, WorkingDirectory);
@@ -28,6 +34,20 @@ namespace HolmiumOS.Terminal.Commands
         {
             WorkingDirectory = path;
             _setWorkingDirectory(path);
+        }
+
+        public string ReadLine(bool echo = true, bool addToHistory = true)
+        {
+            if (_readLine == null)
+                throw new InvalidOperationException("Interactive terminal input is unavailable.");
+            return _readLine(echo, addToHistory).GetAwaiter().GetResult();
+        }
+
+        public int ExecuteCommand(string[] args)
+        {
+            if (_executeCommand == null)
+                throw new InvalidOperationException("Nested command execution is unavailable.");
+            return _executeCommand(args);
         }
 
         public void Write(string value) => WriteBytes(StandardOutput, value);

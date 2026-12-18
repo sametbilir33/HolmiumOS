@@ -116,7 +116,7 @@ namespace HolmiumOS.GUI.Controls
             if (!_session.Input.IsReading || _session.Buffer.ScrollOffset > 0)
                 return;
 
-            string input = _session.Input.CurrentLine;
+            string input = _session.Input.DisplayLine;
             int cursorPosition = _session.Input.CursorPosition;
 
             int column = _session.Buffer.CursorLeft;

@@ -10,7 +10,8 @@ namespace HolmiumOS.Terminal
         private int _historyIndex = -1;
         private string _historyDraft = "";
         private TaskCompletionSource<string>? _activeReader;
-
+        private bool _echoInput = true;
+        private bool _recordHistory = true;
         public string CurrentLine { get { lock (_lock) return _currentLine; } }
         public int CursorPosition { get { lock (_lock) return _cursorPosition; } }
         public bool IsReading { get { lock (_lock) return _activeReader != null; } }
@@ -19,23 +20,40 @@ namespace HolmiumOS.Terminal
         public event Action<string, int>? EditorChanged;
         public event Action<string>? LineSubmitted;
 
-        public Task<string> ReadLineAsync()
+        public bool IsEchoEnabled { get { lock (_lock) return _echoInput; } }
+        public string DisplayLine { get { lock (_lock) return _echoInput ? _currentLine : new string('*', _currentLine.Length); } }
+
+        public Task<string> ReadLineAsync(bool echo = true, bool addToHistory = true)
         {
+            Task<string> task;
             lock (_lock)
             {
                 if (_activeReader != null)
                     throw new InvalidOperationException("A terminal line read is already active.");
-
                 _currentLine = "";
                 _cursorPosition = 0;
                 _historyIndex = -1;
                 _historyDraft = "";
-
+                _echoInput = echo;
+                _recordHistory = addToHistory;
                 _activeReader = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-
                 EditorChanged?.Invoke(_currentLine, _cursorPosition);
+                task = _activeReader.Task;
+            }
+            return CompleteReadAsync(task);
+        }
 
-                return _activeReader.Task;
+        private async Task<string> CompleteReadAsync(Task<string> task)
+        {
+            try { return await task; }
+            finally
+            {
+                lock (_lock)
+                {
+                    _echoInput = true;
+                    _recordHistory = true;
+                }
+                EditorChanged?.Invoke(CurrentLine, CursorPosition);
             }
         }
 
@@ -51,6 +69,8 @@ namespace HolmiumOS.Terminal
                 _cursorPosition = 0;
                 _historyIndex = -1;
                 _historyDraft = "";
+                _echoInput = true;
+                _recordHistory = true;
             }
 
             reader?.TrySetCanceled();
@@ -141,7 +161,7 @@ namespace HolmiumOS.Terminal
                         reader = _activeReader;
                         _activeReader = null;
 
-                        if (!string.IsNullOrWhiteSpace(submitted) && (_history.Count == 0 || _history[_history.Count - 1] != submitted))
+                        if (_recordHistory && !string.IsNullOrWhiteSpace(submitted) && (_history.Count == 0 || _history[_history.Count - 1] != submitted))
                             _history.Add(submitted);
 
                         _currentLine = "";

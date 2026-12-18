@@ -1,5 +1,6 @@
 using HolmiumOS.Terminal.Commands.VFS;
 using HolmiumOS.Terminal.Commands.Shell;
+using HolmiumOS.Terminal.Commands.User;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -49,7 +50,15 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Du());
             registry.Register(new Lsblk());
             registry.Register(new Wc());
-            
+            registry.Register(new Whoami());
+            registry.Register(new Login());
+            registry.Register(new Logout());
+            registry.Register(new Passwd());
+            registry.Register(new Su());
+            registry.Register(new Sudo());
+            registry.Register(new UserAdd());
+            registry.Register(new UserDel());
+
             return registry;
         }
     }

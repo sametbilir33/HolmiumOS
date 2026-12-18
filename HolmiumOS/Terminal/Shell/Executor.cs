@@ -142,7 +142,7 @@ namespace HolmiumOS.Terminal.Shell
                     {
                         try
                         {
-                            CommandContext context = new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear()); exitCodes[index] = command.Execute(context, args);
+                            CommandContext context = CreateContext(input, output, error, session);
                         }
                         catch (Exception ex)
                         {
@@ -204,6 +204,37 @@ namespace HolmiumOS.Terminal.Shell
 
                 foreach (PipeStream pipe in pipes)
                     pipe.Dispose();
+            }
+        }
+
+        private CommandContext CreateContext(Stream input, Stream output, Stream error, TerminalSession? session)
+        {
+            Func<bool, bool, Task<string>>? readLine = session == null ? null : session.Input.ReadLineAsync;
+            return new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear(), readLine, args => ExecuteNested(args, input, output, error, session));
+        }
+
+        private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session)
+        {
+            if (args == null || args.Length == 0)
+                return 0;
+
+            if (!_registry.TryGet(args[0], out ICommand? command) || command == null)
+            {
+                WriteError(error, "Unknown command: " + args[0] + "\n");
+                return 127;
+            }
+
+            string[] commandArgs = new string[args.Length - 1];
+            Array.Copy(args, 1, commandArgs, 0, commandArgs.Length);
+
+            try
+            {
+                return command.Execute(CreateContext(input, output, error, session), commandArgs);
+            }
+            catch (Exception ex)
+            {
+                WriteError(error, command.Name + ": " + ex.Message + "\n");
+                return 1;
             }
         }
 
