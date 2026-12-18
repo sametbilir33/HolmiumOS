@@ -1,8 +1,3 @@
-
-using System;
-using System.IO;
-using System.Threading;
-
 namespace HolmiumOS.Terminal.Shell
 {
     public sealed class PipeStream : Stream

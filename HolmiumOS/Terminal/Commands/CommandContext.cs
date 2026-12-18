@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-
 namespace HolmiumOS.Terminal.Commands
 {
     public sealed class CommandContext

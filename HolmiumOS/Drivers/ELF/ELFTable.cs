@@ -17,7 +17,7 @@ namespace HolmiumOS.Drivers.ELF
         public static int ArgCount = 0;
         // argument strings, also written onto the ELF stack
         public static string[] ProgramArgs = Array.Empty<string>();
-        static List<FileStream> OpenHandles = new List<FileStream>();
+        static List<Stream> OpenHandles = new List<Stream>();
         // struct to hold function data for each class
         [StructLayout(LayoutKind.Sequential)]
         public struct C_FILE
@@ -419,13 +419,15 @@ namespace HolmiumOS.Drivers.ELF
                 {
                     return -1;
                 }
+
                 int fileIndex = file->_file;
                 if (fileIndex < 0 || fileIndex >= OpenHandles.Count)
                 {
                     return -1;
                 }
-                FileStream fs = OpenHandles[fileIndex];
-                fs.Close();
+
+                Stream fs = OpenHandles[fileIndex];
+                fs.Dispose();
                 OpenHandles.RemoveAt(fileIndex);
                 NativeMemory.Free(file);
                 return 0;
@@ -449,7 +451,7 @@ namespace HolmiumOS.Drivers.ELF
                     return -1;
                 }
 
-                FileStream fs = OpenHandles[fileIndex];
+                Stream fs = OpenHandles[fileIndex];
                 byte[] byteBuffer = new byte[size * nmemb];
                 int bytesRead = fs.Read(byteBuffer, 0, (int)(size * nmemb));
                 for (int i = 0; i < bytesRead; i++)
@@ -475,7 +477,7 @@ namespace HolmiumOS.Drivers.ELF
                 {
                     return -1;
                 }
-                FileStream fs = OpenHandles[fileIndex];
+                Stream fs = OpenHandles[fileIndex];
                 byte[] byteBuffer = new byte[size * nmemb];
                 for (int i = 0; i < size * nmemb; i++)
                 {
@@ -492,14 +494,28 @@ namespace HolmiumOS.Drivers.ELF
                 {
                     return -1;
                 }
+
                 int fileIndex = stream->_file;
                 if (fileIndex < 0 || fileIndex >= OpenHandles.Count)
                 {
                     return -1;
                 }
-                FileStream fs = OpenHandles[fileIndex];
-                fs.Seek(offset, (SeekOrigin)whence);
-                return 0;
+
+                Stream fs = OpenHandles[fileIndex];
+                if (!fs.CanSeek)
+                {
+                    return -1;
+                }
+
+                try
+                {
+                    fs.Seek(offset, (SeekOrigin)whence);
+                    return 0;
+                }
+                catch
+                {
+                    return -1;
+                }
             }
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -509,13 +525,27 @@ namespace HolmiumOS.Drivers.ELF
                 {
                     return -1;
                 }
+
                 int fileIndex = stream->_file;
                 if (fileIndex < 0 || fileIndex >= OpenHandles.Count)
                 {
                     return -1;
                 }
-                FileStream fs = OpenHandles[fileIndex];
-                return (int)fs.Position;
+
+                Stream fs = OpenHandles[fileIndex];
+                if (!fs.CanSeek)
+                {
+                    return -1;
+                }
+
+                try
+                {
+                    return (int)fs.Position;
+                }
+                catch
+                {
+                    return -1;
+                }
             }
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -530,7 +560,7 @@ namespace HolmiumOS.Drivers.ELF
                 {
                     return -1;
                 }
-                FileStream fs = OpenHandles[fileIndex];
+                Stream fs = OpenHandles[fileIndex];
                 fs.Flush();
                 return 0;
             }

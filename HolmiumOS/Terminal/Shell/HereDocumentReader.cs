@@ -1,8 +1,4 @@
-using System;
-using System.IO;
 using System.Text;
-using System.Threading.Tasks;
-using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Terminal.Shell
 {

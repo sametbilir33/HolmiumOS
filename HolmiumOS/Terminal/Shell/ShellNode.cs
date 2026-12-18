@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace HolmiumOS.Terminal.Shell
 {
     public sealed class ShellNode

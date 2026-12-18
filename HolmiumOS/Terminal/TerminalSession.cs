@@ -1,5 +1,3 @@
-using System;
-
 namespace HolmiumOS.Terminal
 {
     public class TerminalSession

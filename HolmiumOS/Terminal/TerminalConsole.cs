@@ -1,6 +1,3 @@
-using System;
-using System.Threading.Tasks;
-
 namespace HolmiumOS.Terminal
 {
     public class TerminalConsole

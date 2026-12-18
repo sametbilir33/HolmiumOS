@@ -2,7 +2,6 @@ using System.Drawing;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Network;
 using HolmiumOS.System;
-using Cosmos.Kernel.System.FileSystem;
 using HolmiumOS.Storage;
 using HolmiumOS.Storage.Models;
 

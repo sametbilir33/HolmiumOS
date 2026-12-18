@@ -1,9 +1,3 @@
-using System;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-using HolmiumOS.Terminal;
-
 namespace HolmiumOS.Terminal.Shell
 {
     public static class ShellRunner

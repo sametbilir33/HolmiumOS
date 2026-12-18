@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
 using HolmiumOS.Network.Web;
 using Cosmos.Kernel.System.Graphics;

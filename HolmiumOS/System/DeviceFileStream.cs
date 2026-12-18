@@ -1,7 +1,3 @@
-
-using System;
-using System.IO;
-
 namespace HolmiumOS.System
 {
     public sealed class DeviceFileStream : Stream
