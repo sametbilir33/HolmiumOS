@@ -32,6 +32,14 @@ namespace HolmiumOS.Terminal.Commands
             CommandRegistry registry = new CommandRegistry();
 
             registry.Register(new Head());
+            registry.Register(new Cat());
+            registry.Register(new Cd());
+            registry.Register(new Ls());
+            registry.Register(new Mkdir());
+            registry.Register(new Rm());
+            registry.Register(new Rmdir());
+            registry.Register(new Pwd());
+            registry.Register(new Touch());
             
             return registry;
         }

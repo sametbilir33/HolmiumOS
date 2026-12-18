@@ -16,7 +16,7 @@ namespace HolmiumOS.Terminal.Shell
             {
                 try
                 {
-                    completion.TrySetResult(executor.Execute(node, input, output, error));
+                    completion.TrySetResult(executor.Execute(node, input, output, error, session));
                 }
                 catch (Exception ex)
                 {

@@ -1,6 +1,7 @@
 using System.Text;
 using HolmiumOS.System;
 using HolmiumOS.Terminal.Commands;
+using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Terminal.Shell
 {
@@ -17,7 +18,7 @@ namespace HolmiumOS.Terminal.Shell
             _pipeCapacity = pipeCapacity;
         }
 
-        public int Execute(ShellNode node, Stream standardInput, Stream standardOutput, Stream standardError)
+        public int Execute(ShellNode node, Stream standardInput, Stream standardOutput, Stream standardError, TerminalSession? session = null)
         {
             if (node == null)
                 throw new ArgumentNullException(nameof(node));
@@ -60,6 +61,8 @@ namespace HolmiumOS.Terminal.Shell
                 ownedStreams[i] = new List<Stream>();
             }
 
+            string workingDirectory = session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory;
+
             try
             {
                 for (int i = 0; i < count; i++)
@@ -70,7 +73,7 @@ namespace HolmiumOS.Terminal.Shell
                         {
                             case ShellTokenType.RedirectInput:
                                 {
-                                    Stream stream = OpenRedirection(redirection, FileAccess.Read);
+                                    Stream stream = OpenRedirection(redirection, FileAccess.Read, workingDirectory);
                                     ownedStreams[i].Add(stream);
                                     inputs[i] = stream;
                                     if (i > 0)
@@ -79,28 +82,28 @@ namespace HolmiumOS.Terminal.Shell
                                 }
                             case ShellTokenType.RedirectOutput:
                                 {
-                                    Stream stream = OpenRedirection(redirection, FileAccess.Write);
+                                    Stream stream = OpenRedirection(redirection, FileAccess.Write, workingDirectory);
                                     ownedStreams[i].Add(stream);
                                     outputs[i] = stream;
                                     break;
                                 }
                             case ShellTokenType.RedirectAppend:
                                 {
-                                    Stream stream = OpenRedirection(redirection, FileAccess.Write);
+                                    Stream stream = OpenRedirection(redirection, FileAccess.Write, workingDirectory);
                                     ownedStreams[i].Add(stream);
                                     outputs[i] = stream;
                                     break;
                                 }
                             case ShellTokenType.RedirectError:
                                 {
-                                    Stream stream = OpenRedirection(redirection, FileAccess.Write);
+                                    Stream stream = OpenRedirection(redirection, FileAccess.Write, workingDirectory);
                                     ownedStreams[i].Add(stream);
                                     errors[i] = stream;
                                     break;
                                 }
                             case ShellTokenType.RedirectErrorAppend:
                                 {
-                                    Stream stream = OpenRedirection(redirection, FileAccess.Write);
+                                    Stream stream = OpenRedirection(redirection, FileAccess.Write, workingDirectory);
                                     ownedStreams[i].Add(stream);
                                     errors[i] = stream;
                                     break;
@@ -139,7 +142,7 @@ namespace HolmiumOS.Terminal.Shell
                     {
                         try
                         {
-                            CommandContext context = new CommandContext(input, output, error);
+                            CommandContext context = new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; });
                             exitCodes[index] = command.Execute(context, args);
                         }
                         catch (Exception ex)
@@ -205,7 +208,7 @@ namespace HolmiumOS.Terminal.Shell
             }
         }
 
-        private static Stream OpenRedirection(ShellRedirection redirection, FileAccess access)
+        private static Stream OpenRedirection(ShellRedirection redirection, FileAccess access, string workingDirectory)
         {
             FileMode mode = redirection.Type switch
             {
@@ -217,7 +220,7 @@ namespace HolmiumOS.Terminal.Shell
                 _ => throw new NotSupportedException($"Redirection '{redirection.Type}' is not supported.")
             };
 
-            return FileSystemManager.OpenStream(redirection.Target, mode, access);
+            return FileSystemManager.OpenStream(redirection.Target, mode, access, workingDirectory);
         }
 
         private static void WriteError(Stream stream, string message)

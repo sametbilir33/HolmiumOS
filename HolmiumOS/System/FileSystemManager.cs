@@ -52,36 +52,26 @@ namespace HolmiumOS.System
             }
         }
 
-        public static string ResolvePath(string path)
+        public static string ResolvePath(string path) => ResolvePath(path, CurrentDirectory);
+
+        public static string ResolvePath(string path, string currentDirectory)
         {
-            if (string.IsNullOrWhiteSpace(path)) return CurrentDirectory;
-
+            if (string.IsNullOrWhiteSpace(path)) return NormalizePath(currentDirectory);
             path = path.Trim();
-
             if (path == "~") return NormalizePath(UserManager.HomeDirectory);
             if (path.StartsWith("~/", StringComparison.Ordinal)) return CombinePath(UserManager.HomeDirectory, path.Substring(2));
-            if (path == ".") return NormalizePath(CurrentDirectory);
-            if (path == "..") return GetParentDirectory(CurrentDirectory);
-
+            if (path == ".") return NormalizePath(currentDirectory);
+            if (path == "..") return GetParentDirectory(currentDirectory);
             if (path.StartsWith("../", StringComparison.Ordinal))
             {
-                string resolved = CurrentDirectory;
-
-                while (path.StartsWith("../", StringComparison.Ordinal))
-                {
-                    resolved = GetParentDirectory(resolved);
-                    path = path.Substring(3);
-                }
-
+                string resolved = NormalizePath(currentDirectory);
+                while (path.StartsWith("../", StringComparison.Ordinal)) { resolved = GetParentDirectory(resolved); path = path.Substring(3); }
                 if (path == "..") return GetParentDirectory(resolved);
                 if (path.Length == 0) return resolved;
-
                 return CombinePath(resolved, path);
             }
-
             if (path.StartsWith("/", StringComparison.Ordinal)) return NormalizePath(path);
-
-            return CombinePath(CurrentDirectory, path);
+            return CombinePath(currentDirectory, path);
         }
 
         private static string CombinePath(string basePath, string relativePath)
@@ -288,9 +278,9 @@ namespace HolmiumOS.System
             return File.ReadAllBytes(virtualPath);
         }
 
-        public static Stream OpenStream(string path, FileMode mode, FileAccess access)
+        public static Stream OpenStream(string path, FileMode mode, FileAccess access, string? currentDirectory = null)
         {
-            string virtualPath = ResolvePath(path);
+            string virtualPath = ResolvePath(path, currentDirectory ?? CurrentDirectory);
 
             if (IsDeviceFile(virtualPath))
                 return new DeviceFileStream(virtualPath, access);
@@ -381,28 +371,65 @@ namespace HolmiumOS.System
             string sourceVirtual = ResolvePath(source);
             string destinationVirtual = ResolvePath(destination);
 
-            if (!PermissionManager.CanRead(sourceVirtual))
-                throw new UnauthorizedAccessException("Erisim reddedildi.");
+            if (IsDeviceFile(sourceVirtual) || IsDeviceFile(destinationVirtual))
+                throw new IOException("Aygit dosyalari kopyalanamaz.");
 
-            if (!PermissionManager.CanCreate(destinationVirtual))
-                throw new UnauthorizedAccessException("Erisim reddedildi.");
+            if (string.Equals(sourceVirtual, destinationVirtual, StringComparison.Ordinal))
+                throw new IOException("Kaynak ve hedef ayni dosya.");
+
+            if (!File.Exists(sourceVirtual))
+                throw new FileNotFoundException("Kaynak dosya bulunamadi.", sourceVirtual);
+
+            if (!PermissionManager.CanRead(sourceVirtual))
+                throw new UnauthorizedAccessException("Kaynak dosya okunamiyor.");
+
+            if (Directory.Exists(destinationVirtual))
+                throw new IOException("Hedef bir klasor.");
+
+            bool destinationExists = File.Exists(destinationVirtual);
+
+            if (destinationExists && !overwrite)
+                throw new IOException("Hedef dosya zaten mevcut.");
+
+            if (destinationExists ? !PermissionManager.CanWrite(destinationVirtual) : !PermissionManager.CanCreate(destinationVirtual))
+                throw new UnauthorizedAccessException("Hedef dosyaya yazma izni yok.");
 
             File.Copy(sourceVirtual, destinationVirtual, overwrite);
             NotifyChanged();
         }
 
-        public static void MoveFile(string source, string destination)
+        public static void MoveFile(string source, string destination, bool overwrite = true)
         {
             string sourceVirtual = ResolvePath(source);
             string destinationVirtual = ResolvePath(destination);
 
+            if (IsDeviceFile(sourceVirtual) || IsDeviceFile(destinationVirtual))
+                throw new IOException("Aygit dosyalari tasinamaz.");
+
+            if (string.Equals(sourceVirtual, destinationVirtual, StringComparison.Ordinal))
+                throw new IOException("Kaynak ve hedef ayni dosya.");
+
+            if (!File.Exists(sourceVirtual))
+                throw new FileNotFoundException("Kaynak dosya bulunamadi.", sourceVirtual);
+
+            if (!PermissionManager.CanRead(sourceVirtual))
+                throw new UnauthorizedAccessException("Kaynak dosya okunamiyor.");
+
             if (!PermissionManager.CanDelete(sourceVirtual))
-                throw new UnauthorizedAccessException("Erisim reddedildi.");
+                throw new UnauthorizedAccessException("Kaynak dosya silinemiyor.");
 
-            if (!PermissionManager.CanCreate(destinationVirtual))
-                throw new UnauthorizedAccessException("Erisim reddedildi.");
+            if (Directory.Exists(destinationVirtual))
+                throw new IOException("Hedef bir klasor.");
 
-            File.Copy(sourceVirtual, destinationVirtual, true);
+            bool destinationExists = File.Exists(destinationVirtual);
+
+            if (destinationExists && !overwrite)
+                throw new IOException("Hedef dosya zaten mevcut.");
+
+            if (destinationExists ? !PermissionManager.CanWrite(destinationVirtual) : !PermissionManager.CanCreate(destinationVirtual))
+                throw new UnauthorizedAccessException("Hedef dosyaya yazma izni yok.");
+
+            File.Copy(sourceVirtual, destinationVirtual, overwrite);
             File.Delete(sourceVirtual);
             NotifyChanged();
         }
