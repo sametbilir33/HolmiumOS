@@ -132,7 +132,7 @@ namespace HolmiumOS.System
             return normalized.Substring(0, index);
         }
 
-        private static bool IsDeviceFile(string path)
+        public static bool IsDeviceFile(string path)
         {
             return path.Equals(DevNull, StringComparison.OrdinalIgnoreCase) ||
                    path.Equals(DevZero, StringComparison.OrdinalIgnoreCase) ||

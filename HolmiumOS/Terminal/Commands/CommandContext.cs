@@ -10,13 +10,25 @@ namespace HolmiumOS.Terminal.Commands
         public string WorkingDirectory { get; private set; }
 
         private readonly Action? _clearScreen;
+        private readonly Action? _closeTerminal;
         private readonly Action<string> _setWorkingDirectory;
         private readonly Func<bool, bool, Task<string>>? _readLine;
         private readonly Func<string[], int>? _executeCommand;
 
         public void ClearScreen() => _clearScreen?.Invoke();
 
-        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null)
+        public CommandContext(
+            Stream standardInput,
+            Stream standardOutput,
+            Stream standardError,
+            string workingDirectory,
+            Action<string> setWorkingDirectory,
+            Action? clearScreen = null,
+            Func<bool, bool,
+            Task<string>>? readLine = null,
+            Func<string[],
+            int>? executeCommand = null,
+            Action? closeTerminal = null )
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
@@ -26,7 +38,10 @@ namespace HolmiumOS.Terminal.Commands
             _clearScreen = clearScreen;
             _readLine = readLine;
             _executeCommand = executeCommand;
+            _closeTerminal = closeTerminal;
         }
+
+        public void CloseTerminal() => _closeTerminal?.Invoke();
 
         public string ResolvePath(string path) => FileSystemManager.ResolvePath(path, WorkingDirectory);
 

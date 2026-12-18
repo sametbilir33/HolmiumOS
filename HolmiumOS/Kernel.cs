@@ -39,6 +39,7 @@ namespace HolmiumOS
             }
 
             InitializeSystem();
+            HostnameManager.Initialize();
             ConfigureKeyboardLayout();
 
             NetworkManager.Init();

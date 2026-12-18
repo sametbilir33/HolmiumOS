@@ -13,8 +13,7 @@ namespace HolmiumOS.Terminal.Commands.User
             if (!UserManager.IsLoggedIn) { UserCommand.Error(context, "logout: oturum zaten kapali."); return 1; }
 
             UserManager.Logout();
-            context.SetWorkingDirectory("/");
-            context.Write("Logged out.\n");
+            context.CloseTerminal();
             return 0;
         }
     }

@@ -37,6 +37,12 @@ namespace HolmiumOS.GUI.Apps
 
         public override void Update()
         {
+            if (_session != null && !_session.IsActive)
+            {
+                AppManager.Close(this);
+                return;
+            }
+
             _terminalControl?.UpdateBlink();
         }
 

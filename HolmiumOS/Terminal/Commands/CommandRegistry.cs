@@ -1,6 +1,7 @@
 using HolmiumOS.Terminal.Commands.VFS;
 using HolmiumOS.Terminal.Commands.Shell;
 using HolmiumOS.Terminal.Commands.User;
+using HolmiumOS.Terminal.Commands.Crypto;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -58,6 +59,10 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Sudo());
             registry.Register(new UserAdd());
             registry.Register(new UserDel());
+            registry.Register(new MD5());
+            registry.Register(new Sha256());
+            registry.Register(new VerifyMD5());
+            registry.Register(new VerifySha256());
 
             return registry;
         }

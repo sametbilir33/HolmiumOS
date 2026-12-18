@@ -1,3 +1,4 @@
+using HolmiumOS.System;
 using HolmiumOS.Terminal.Commands;
 using HolmiumOS.Terminal.Shell;
 
@@ -29,36 +30,13 @@ namespace HolmiumOS.Terminal
         {
             try
             {
-                while (_session.IsActive)
-                {
-                    _session.Write("> ");
+                await RunShellLevelAsync(1);
 
-                    string line = await _session.Input.ReadLineAsync();
-
-                    if (!_session.IsActive)
-                        break;
-
-                    if (string.IsNullOrWhiteSpace(line))
-                        continue;
-
-                    try
-                    {
-                        Lexer lexer = new Lexer(line);
-                        Parser parser = new Parser(lexer.Tokenize());
-                        ShellNode node = parser.Parse();
-
-                        await ShellRunner.ExecuteAsync(node, _executor, _session, Stream.Null, _outputStream, _outputStream);
-                    }
-                    catch (Exception ex)
-                    {
-                        if (_session.IsActive)
-                            _session.WriteLine($"Error: {ex.Message}");
-                    }
-                }
+                if (_session.IsActive)
+                    _session.Close();
             }
             catch (OperationCanceledException)
             {
-                // Session kapatıldığında bekleyen input iptal edilir.
             }
             catch (Exception ex)
             {
@@ -69,6 +47,64 @@ namespace HolmiumOS.Terminal
             {
                 _outputStream.Dispose();
             }
+        }
+
+        private async Task RunShellLevelAsync(int depth)
+        {
+            while (_session.IsActive)
+            {
+                _session.Write(GetPrompt());
+
+                string line = await _session.Input.ReadLineAsync();
+
+                if (!_session.IsActive)
+                    return;
+
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                string command = line.Trim();
+
+                if (command == "bash")
+                {
+                    await RunShellLevelAsync(depth + 1);
+                    continue;
+                }
+
+                if (command == "exit")
+                    return;
+
+                try
+                {
+                    Lexer lexer = new Lexer(line);
+                    Parser parser = new Parser(lexer.Tokenize());
+                    ShellNode node = parser.Parse();
+
+                    await ShellRunner.ExecuteAsync(node, _executor, _session, Stream.Null, _outputStream, _outputStream);
+                }
+                catch (Exception ex)
+                {
+                    if (_session.IsActive)
+                        _session.WriteLine($"Error: {ex.Message}");
+                }
+            }
+        }
+
+        private string GetPrompt()
+        {
+            string username = UserManager.CurrentUser;
+            string hostname = HostnameManager.Hostname;
+            string directory = _session.WorkingDirectory;
+            string home = UserManager.HomeDirectory;
+
+            if (directory.Equals(home, StringComparison.OrdinalIgnoreCase))
+                directory = "~";
+            else if (directory.StartsWith(home.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase))
+                directory = "~" + directory.Substring(home.TrimEnd('/').Length);
+
+            string privilege = UserManager.IsRoot || Polkit.IsElevated ? "#" : "$";
+
+            return $"{username}@{hostname}:{directory}{privilege} ";
         }
     }
 }

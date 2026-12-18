@@ -211,7 +211,7 @@ namespace HolmiumOS.Terminal.Shell
         private CommandContext CreateContext(Stream input, Stream output, Stream error, TerminalSession? session)
         {
             Func<bool, bool, Task<string>>? readLine = session == null ? null : session.Input.ReadLineAsync;
-            return new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear(), readLine, args => ExecuteNested(args, input, output, error, session));
+            return new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear(), readLine, args => ExecuteNested(args, input, output, error, session), () => session?.Close());
         }
 
         private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session)
