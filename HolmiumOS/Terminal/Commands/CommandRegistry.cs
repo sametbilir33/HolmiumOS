@@ -2,6 +2,7 @@ using HolmiumOS.Terminal.Commands.VFS;
 using HolmiumOS.Terminal.Commands.Shell;
 using HolmiumOS.Terminal.Commands.User;
 using HolmiumOS.Terminal.Commands.Crypto;
+using HolmiumOS.Terminal.Commands.System;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -63,6 +64,7 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Sha256());
             registry.Register(new VerifyMD5());
             registry.Register(new VerifySha256());
+            registry.Register(new Hostname());
 
             return registry;
         }

@@ -4,19 +4,50 @@ namespace HolmiumOS.System
     public static class HostnameManager
     {
         private const string HostnameFile = "/mnt/etc/hostname";
-        public static string Hostname { get; private set; } = "holmium";
+        private static string _hostname = "holmium";
+
+        public static string Hostname => GetHostname();
 
         public static void Initialize()
         {
             if (!File.Exists(HostnameFile))
+                File.WriteAllText(HostnameFile, _hostname);
+
+            GetHostname();
+        }
+
+        public static string GetHostname()
+        {
+            try
             {
-                File.WriteAllText(HostnameFile, Hostname);
-                return;
+                if (!File.Exists(HostnameFile))
+                    return _hostname;
+
+                string hostname = File.ReadAllText(HostnameFile).Trim().ToLowerInvariant();
+
+                if (IsValid(hostname))
+                    _hostname = hostname;
+            }
+            catch
+            {
+                // Dosya okunamazsa son geçerli hostname kullanılır.
             }
 
-            string hostname = File.ReadAllText(HostnameFile).Trim().ToLowerInvariant();
-            if (IsValid(hostname))
-                Hostname = hostname;
+            return _hostname;
+        }
+
+        public static void SetHostname(string hostname)
+        {
+            if (hostname == null)
+                throw new ArgumentNullException(nameof(hostname));
+
+            hostname = hostname.Trim().ToLowerInvariant();
+
+            if (!IsValid(hostname))
+                throw new ArgumentException("Invalid hostname.", nameof(hostname));
+
+            File.WriteAllText(HostnameFile, hostname);
+            _hostname = hostname;
         }
 
         public static bool IsValid(string hostname)
