@@ -8,12 +8,7 @@ namespace HolmiumOS.Terminal
         private readonly TerminalSession _session;
         private readonly Executor _executor;
         private readonly TerminalOutputStream _outputStream;
-
-        private Task? _shellTask;
         private int _started;
-        private volatile bool _waitingForInput;
-
-        public bool IsWaitingForInput => _waitingForInput;
 
         public TerminalShellHost(TerminalSession session)
         {
@@ -22,18 +17,12 @@ namespace HolmiumOS.Terminal
             _outputStream = new TerminalOutputStream(_session);
         }
 
-        public void EnsureStarted()
+        public void Start()
         {
             if (Interlocked.CompareExchange(ref _started, 1, 0) != 0)
                 return;
 
-            _shellTask = RunShellAsync();
-        }
-
-        public void RedrawPromptIfWaiting()
-        {
-            if (_waitingForInput)
-                _session.Write("> ");
+            _ = RunShellAsync();
         }
 
         private async Task RunShellAsync()
@@ -42,12 +31,9 @@ namespace HolmiumOS.Terminal
             {
                 while (_session.IsActive)
                 {
-                    _waitingForInput = true;
                     _session.Write("> ");
 
                     string line = await _session.Input.ReadLineAsync();
-
-                    _waitingForInput = false;
 
                     if (!_session.IsActive)
                         break;
@@ -65,18 +51,22 @@ namespace HolmiumOS.Terminal
                     }
                     catch (Exception ex)
                     {
-                        _session.WriteLine($"Error: {ex.Message}");
+                        if (_session.IsActive)
+                            _session.WriteLine($"Error: {ex.Message}");
                     }
                 }
             }
+            catch (OperationCanceledException)
+            {
+                // Session kapatıldığında bekleyen input iptal edilir.
+            }
             catch (Exception ex)
             {
-                _waitingForInput = false;
-                _session.WriteLine($"Shell stopped: {ex.Message}");
+                if (_session.IsActive)
+                    _session.WriteLine($"Shell stopped: {ex.Message}");
             }
             finally
             {
-                _waitingForInput = false;
                 _outputStream.Dispose();
             }
         }

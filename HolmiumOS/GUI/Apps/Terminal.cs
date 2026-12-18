@@ -1,4 +1,3 @@
-
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Terminal;
@@ -9,6 +8,7 @@ namespace HolmiumOS.GUI.Apps
     {
         private TerminalSession? _session;
         private TerminalControl? _terminalControl;
+        private TerminalShellHost? _shellHost;
 
         public Terminal() : base("Terminal") { }
 
@@ -20,7 +20,7 @@ namespace HolmiumOS.GUI.Apps
             Window.Title = "Terminal";
             Window.SetSize(720, 480);
 
-            _session = TerminalService.AttachSystemTerminal();
+            _session = TerminalService.CreateSession();
 
             _terminalControl = new TerminalControl(8, 8, Window.Width - 16, Window.Height - 48, _session)
             {
@@ -28,6 +28,9 @@ namespace HolmiumOS.GUI.Apps
             };
 
             Window.AddControl(_terminalControl);
+
+            _shellHost = new TerminalShellHost(_session);
+            _shellHost.Start();
 
             Init.MarkSceneDirty();
         }
@@ -69,9 +72,12 @@ namespace HolmiumOS.GUI.Apps
             _terminalControl = null;
 
             if (_session != null)
-                TerminalService.DetachSystemTerminal(_session);
+            {
+                TerminalService.CloseSession(_session.Id);
+                _session = null;
+            }
 
-            _session = null;
+            _shellHost = null;
         }
     }
 }

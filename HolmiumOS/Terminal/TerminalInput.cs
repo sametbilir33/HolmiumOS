@@ -39,6 +39,24 @@ namespace HolmiumOS.Terminal
             }
         }
 
+        public void CancelRead()
+        {
+            TaskCompletionSource<string>? reader;
+
+            lock (_lock)
+            {
+                reader = _activeReader;
+                _activeReader = null;
+                _currentLine = "";
+                _cursorPosition = 0;
+                _historyIndex = -1;
+                _historyDraft = "";
+            }
+
+            reader?.TrySetCanceled();
+            EditorChanged?.Invoke("", 0);
+        }
+
         public void ProcessCharacter(char character)
         {
             if (character == '\0' || char.IsControl(character))

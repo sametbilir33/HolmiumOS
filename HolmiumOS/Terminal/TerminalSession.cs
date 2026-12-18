@@ -87,7 +87,11 @@ namespace HolmiumOS.Terminal
 
         public void Close()
         {
+            if (!IsActive)
+                return;
+
             IsActive = false;
+            Input.CancelRead();
         }
     }
 }
