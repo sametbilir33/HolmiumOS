@@ -5,6 +5,9 @@ namespace HolmiumOS.Terminal
         private static readonly object _lock = new object();
         private static readonly Dictionary<Guid, TerminalSession> _sessions = new Dictionary<Guid, TerminalSession>();
 
+        private static TerminalShellHost? _systemShellHost;
+        private static int _systemTerminalAttachments;
+
         public static TerminalSession? SystemSession { get; private set; }
         public static TerminalConsole? SystemConsole { get; private set; }
 
@@ -20,13 +23,51 @@ namespace HolmiumOS.Terminal
         public static void Initialize(int width = 80, int height = 25)
         {
             lock (_lock)
+                EnsureInitializedLocked(width, height);
+        }
+
+        private static void EnsureInitializedLocked(int width = 80, int height = 25)
+        {
+            if (SystemSession != null)
+                return;
+
+            SystemSession = new TerminalSession(width, height);
+            SystemConsole = new TerminalConsole(SystemSession);
+            _sessions.Add(SystemSession.Id, SystemSession);
+        }
+
+        public static TerminalSession AttachSystemTerminal()
+        {
+            lock (_lock)
             {
-                if (SystemSession != null)
+                EnsureInitializedLocked(80, 25);
+
+                TerminalSession session = SystemSession!;
+
+                if (_systemTerminalAttachments == 0)
+                {
+                    session.Clear();
+                    _systemShellHost?.RedrawPromptIfWaiting();
+                }
+
+                _systemTerminalAttachments++;
+
+                _systemShellHost ??= new TerminalShellHost(session);
+                _systemShellHost.EnsureStarted();
+
+                return session;
+            }
+        }
+
+        public static void DetachSystemTerminal(TerminalSession session)
+        {
+            lock (_lock)
+            {
+                if (session != SystemSession)
                     return;
 
-                SystemSession = new TerminalSession(width, height);
-                SystemConsole = new TerminalConsole(SystemSession);
-                _sessions.Add(SystemSession.Id, SystemSession);
+                if (_systemTerminalAttachments > 0)
+                    _systemTerminalAttachments--;
             }
         }
 
