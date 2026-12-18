@@ -8,16 +8,18 @@ namespace HolmiumOS.Terminal.Commands
         public Stream StandardOutput { get; }
         public Stream StandardError { get; }
         public string WorkingDirectory { get; private set; }
-
+        private readonly Action? _clearScreen;
+        public void ClearScreen() => _clearScreen?.Invoke();
         private readonly Action<string> _setWorkingDirectory;
 
-        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory)
+        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null)
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
             StandardError = standardError ?? throw new ArgumentNullException(nameof(standardError));
             WorkingDirectory = workingDirectory;
             _setWorkingDirectory = setWorkingDirectory ?? throw new ArgumentNullException(nameof(setWorkingDirectory));
+            _clearScreen = clearScreen;
         }
 
         public string ResolvePath(string path) => FileSystemManager.ResolvePath(path, WorkingDirectory);

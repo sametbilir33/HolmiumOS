@@ -142,8 +142,7 @@ namespace HolmiumOS.Terminal.Shell
                     {
                         try
                         {
-                            CommandContext context = new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; });
-                            exitCodes[index] = command.Execute(context, args);
+                            CommandContext context = new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear()); exitCodes[index] = command.Execute(context, args);
                         }
                         catch (Exception ex)
                         {

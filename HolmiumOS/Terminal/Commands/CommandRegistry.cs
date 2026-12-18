@@ -1,4 +1,5 @@
 using HolmiumOS.Terminal.Commands.VFS;
+using HolmiumOS.Terminal.Commands.Shell;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -42,7 +43,12 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Touch());
             registry.Register(new Cp());
             registry.Register(new Mv());
-
+            registry.Register(new Echo());
+            registry.Register(new Clear());
+            registry.Register(new Stat());
+            registry.Register(new Du());
+            registry.Register(new Lsblk());
+            
             return registry;
         }
     }
