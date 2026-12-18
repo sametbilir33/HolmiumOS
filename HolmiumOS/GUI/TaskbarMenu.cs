@@ -141,7 +141,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Dosya Yöneticisi", "Sistem", LaunchFileManager),
             new MenuItem("Günlük Görüntüleyici", "Sistem", () => AppManager.Run<Apps.LogViewer>()),
             new MenuItem("Disk Yöneticisi", "Sistem", () => AppManager.Run<Apps.DiskManager>()),
-            new MenuItem("Terminal", "Araçlar", () => AppManager.Run<Apps.Terminal>()),
+            new MenuItem("Terminal", "Sistem", () => AppManager.Run<Apps.Terminal>()),
             new MenuItem("Görev Yöneticisi", "Sistem", () => AppManager.Run<Apps.TaskManager>()),
             new MenuItem("ELF Yukleyici", "Sistem", () => AppManager.Run<Apps.ElfRunner>()),
             new MenuItem("Browser", "Sistem", () => AppManager.Run<Apps.Browser>()),

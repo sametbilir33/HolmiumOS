@@ -2,6 +2,7 @@ using HolmiumOS.Drivers.ELF;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.Messaging.Logging;
 using HolmiumOS.System;
+using HolmiumOS.Terminal;
 
 namespace HolmiumOS.GUI.Apps
 {
@@ -154,15 +155,14 @@ namespace HolmiumOS.GUI.Apps
 				? Array.Empty<string>()
 				: rawArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-			CosmosCallsImpl.Output.Clear();
+			TerminalService.Initialize();
+			TerminalService.SystemConsole!.Clear();
 
 			ElfResult result = ElfManager.Execute(resolvedPath, args);
-			string programOutput = CosmosCallsImpl.Output.ToString();
-			CosmosCallsImpl.Cleanup(flush: true);
 
 			_lastExitCode = result.ExitCode;
 			_lastError = string.IsNullOrWhiteSpace(result.Error) ? "Yok" : result.Error;
-			_lastOutput = string.IsNullOrWhiteSpace(programOutput) ? "(Cikti yok)" : programOutput.TrimEnd();
+			_lastOutput = "Program ciktisi Terminal oturumuna yonlendirildi.";
 
 			if (result.Error == null)
 			{
@@ -218,7 +218,8 @@ namespace HolmiumOS.GUI.Apps
 
 		private void ClearOutputs()
 		{
-			CosmosCallsImpl.Output.Clear();
+			TerminalService.Initialize();
+			TerminalService.SystemConsole!.Clear();
 			_lastOutput = "(Cikti yok)";
 			_lastError = "-";
 			_lastExitCode = -1;

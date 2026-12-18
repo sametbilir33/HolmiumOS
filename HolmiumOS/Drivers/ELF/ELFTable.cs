@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HolmiumOS.System;
 using HolmiumOS.Terminal;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.Drivers.ELF
 {
@@ -390,7 +391,7 @@ namespace HolmiumOS.Drivers.ELF
                         return null;
                     }
 
-                    FileStream fs = FileSystemManager.OpenStream(filePath, openMode, access);
+                    Stream fs = FileSystemManager.OpenStream(filePath, openMode, access);
                     OpenHandles.Add(fs);
 
                     C_FILE* file = (C_FILE*)NativeMemory.Alloc((nuint)sizeof(C_FILE));

@@ -265,6 +265,20 @@ namespace HolmiumOS.System
         {
             string virtualPath = ResolvePath(path);
 
+            if (virtualPath.Equals(DevNull, StringComparison.OrdinalIgnoreCase))
+                return Array.Empty<byte>();
+
+            if (virtualPath.Equals(DevZero, StringComparison.OrdinalIgnoreCase))
+                return new byte[64];
+
+            if (virtualPath.Equals(DevRandom, StringComparison.OrdinalIgnoreCase))
+            {
+                byte[] data = new byte[32];
+                lock (deviceRandom)
+                    deviceRandom.NextBytes(data);
+                return data;
+            }
+
             if (!PermissionManager.CanRead(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
@@ -274,12 +288,12 @@ namespace HolmiumOS.System
             return File.ReadAllBytes(virtualPath);
         }
 
-        public static FileStream OpenStream(string path, FileMode mode, FileAccess access)
+        public static Stream OpenStream(string path, FileMode mode, FileAccess access)
         {
             string virtualPath = ResolvePath(path);
 
             if (IsDeviceFile(virtualPath))
-                throw new IOException("Aygit dosyalari stream olarak acilamaz.");
+                return new DeviceFileStream(virtualPath, access);
 
             bool exists = File.Exists(virtualPath);
 
@@ -288,7 +302,7 @@ namespace HolmiumOS.System
                 if (!PermissionManager.CanRead(virtualPath))
                     throw new UnauthorizedAccessException("Erisim reddedildi.");
 
-                if (!exists)
+                if (!exists && mode != FileMode.OpenOrCreate)
                     throw new FileNotFoundException();
 
                 if (mode != FileMode.Open && mode != FileMode.OpenOrCreate)
@@ -330,6 +344,9 @@ namespace HolmiumOS.System
         public static void WriteBytes(string path, byte[] data)
         {
             string virtualPath = ResolvePath(path);
+
+            if (IsDeviceFile(virtualPath))
+                return;
 
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
