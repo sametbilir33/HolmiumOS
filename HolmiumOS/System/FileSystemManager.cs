@@ -281,37 +281,19 @@ namespace HolmiumOS.System
         public static Stream OpenStream(string path, FileMode mode, FileAccess access, string? currentDirectory = null)
         {
             string virtualPath = ResolvePath(path, currentDirectory ?? CurrentDirectory);
-
-            if (IsDeviceFile(virtualPath))
-                return new DeviceFileStream(virtualPath, access);
-
-            bool exists = File.Exists(virtualPath);
-
+            if (IsDeviceFile(virtualPath)) return new DeviceFileStream(virtualPath, access);
+            bool existed = File.Exists(virtualPath);
             if (access == FileAccess.Read)
             {
-                if (!PermissionManager.CanRead(virtualPath))
-                    throw new UnauthorizedAccessException("Erisim reddedildi.");
-
-                if (!exists && mode != FileMode.OpenOrCreate)
-                    throw new FileNotFoundException();
-
-                if (mode != FileMode.Open && mode != FileMode.OpenOrCreate)
-                    throw new ArgumentException("Okuma icin gecersiz FileMode.");
+                if (!PermissionManager.CanRead(virtualPath)) throw new UnauthorizedAccessException("Erisim reddedildi.");
+                if (!existed && mode != FileMode.OpenOrCreate) throw new FileNotFoundException();
+                if (mode != FileMode.Open && mode != FileMode.OpenOrCreate) throw new ArgumentException("Okuma icin gecersiz FileMode.");
             }
-            else
-            {
-                if (exists)
-                {
-                    if (!PermissionManager.CanWrite(virtualPath))
-                        throw new UnauthorizedAccessException("Erisim reddedildi.");
-                }
-                else if (!PermissionManager.CanCreate(virtualPath))
-                {
-                    throw new UnauthorizedAccessException("Erisim reddedildi.");
-                }
-            }
-
-            return new FileStream(virtualPath, mode, access);
+            else if (existed ? !PermissionManager.CanWrite(virtualPath) : !PermissionManager.CanCreate(virtualPath))
+                throw new UnauthorizedAccessException("Erisim reddedildi.");
+            Stream stream = new FileStream(virtualPath, mode, access);
+            if (access != FileAccess.Read) NotifyChanged();
+            return stream;
         }
 
         public static void WriteFile(string path, string content)
@@ -323,12 +305,9 @@ namespace HolmiumOS.System
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
-            bool existed = File.Exists(virtualPath);
-
             File.WriteAllText(virtualPath, content);
 
-            if (!existed)
-                NotifyChanged();
+            NotifyChanged();
         }
 
         public static void WriteBytes(string path, byte[] data)
@@ -341,12 +320,9 @@ namespace HolmiumOS.System
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
-            bool existed = File.Exists(virtualPath);
-
             File.WriteAllBytes(virtualPath, data);
 
-            if (!existed)
-                NotifyChanged();
+            NotifyChanged();
         }
 
         public static void AppendFile(string path, string content)
@@ -358,12 +334,9 @@ namespace HolmiumOS.System
             if (!PermissionManager.CanWrite(virtualPath))
                 throw new UnauthorizedAccessException("Erisim reddedildi.");
 
-            bool existed = File.Exists(virtualPath);
-
             File.AppendAllText(virtualPath, content);
 
-            if (!existed)
-                NotifyChanged();
+            NotifyChanged();
         }
 
         public static void CopyFile(string source, string destination, bool overwrite = true)

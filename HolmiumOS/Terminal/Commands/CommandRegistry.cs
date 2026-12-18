@@ -48,6 +48,7 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Stat());
             registry.Register(new Du());
             registry.Register(new Lsblk());
+            registry.Register(new Wc());
             
             return registry;
         }
