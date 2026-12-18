@@ -143,6 +143,7 @@ namespace HolmiumOS.Terminal.Shell
                         try
                         {
                             CommandContext context = CreateContext(input, output, error, session);
+                            exitCodes[index] = command.Execute(context, args);
                         }
                         catch (Exception ex)
                         {
