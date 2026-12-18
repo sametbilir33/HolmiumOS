@@ -598,7 +598,7 @@ namespace HolmiumOS.Drivers.ELF
 
             byte* entryPoint = (byte*)LoadBase + EntryPointOffset;
 
-            void*** calls = ELFTable.BuildCalls();
+            void*** calls = CosmosCallsImpl.BuildCalls();
 
             byte* stackTop = BuildStartupStack();
 
@@ -636,7 +636,7 @@ namespace HolmiumOS.Drivers.ELF
             byte* stack = (byte*)NativeMemory.Alloc(StartupStackSize);
             StackBlock = (IntPtr)stack;
 
-            string[] args = ELFTable.ProgramArgs;
+            string[] args = CosmosCallsImpl.ProgramArgs;
             if (args.Length == 0) args = new[] { Path };
 
             byte* cur = stack + StartupStackSize;

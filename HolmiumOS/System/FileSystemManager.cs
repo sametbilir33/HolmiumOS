@@ -274,6 +274,42 @@ namespace HolmiumOS.System
             return File.ReadAllBytes(virtualPath);
         }
 
+        public static FileStream OpenStream(string path, FileMode mode, FileAccess access)
+        {
+            string virtualPath = ResolvePath(path);
+
+            if (IsDeviceFile(virtualPath))
+                throw new IOException("Aygit dosyalari stream olarak acilamaz.");
+
+            bool exists = File.Exists(virtualPath);
+
+            if (access == FileAccess.Read)
+            {
+                if (!PermissionManager.CanRead(virtualPath))
+                    throw new UnauthorizedAccessException("Erisim reddedildi.");
+
+                if (!exists)
+                    throw new FileNotFoundException();
+
+                if (mode != FileMode.Open && mode != FileMode.OpenOrCreate)
+                    throw new ArgumentException("Okuma icin gecersiz FileMode.");
+            }
+            else
+            {
+                if (exists)
+                {
+                    if (!PermissionManager.CanWrite(virtualPath))
+                        throw new UnauthorizedAccessException("Erisim reddedildi.");
+                }
+                else if (!PermissionManager.CanCreate(virtualPath))
+                {
+                    throw new UnauthorizedAccessException("Erisim reddedildi.");
+                }
+            }
+
+            return new FileStream(virtualPath, mode, access);
+        }
+
         public static void WriteFile(string path, string content)
         {
             string virtualPath = ResolvePath(path);

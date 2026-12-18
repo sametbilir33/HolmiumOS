@@ -154,11 +154,11 @@ namespace HolmiumOS.GUI.Apps
 				? Array.Empty<string>()
 				: rawArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-			ELFTable.Output.Clear();
+			CosmosCallsImpl.Output.Clear();
 
 			ElfResult result = ElfManager.Execute(resolvedPath, args);
-			string programOutput = ELFTable.Output.ToString();
-			ELFTable.Cleanup(flush: true);
+			string programOutput = CosmosCallsImpl.Output.ToString();
+			CosmosCallsImpl.Cleanup(flush: true);
 
 			_lastExitCode = result.ExitCode;
 			_lastError = string.IsNullOrWhiteSpace(result.Error) ? "Yok" : result.Error;
@@ -218,7 +218,7 @@ namespace HolmiumOS.GUI.Apps
 
 		private void ClearOutputs()
 		{
-			ELFTable.Output.Clear();
+			CosmosCallsImpl.Output.Clear();
 			_lastOutput = "(Cikti yok)";
 			_lastError = "-";
 			_lastExitCode = -1;

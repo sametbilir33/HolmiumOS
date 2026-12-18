@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using HolmiumOS.System;
+using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Drivers.ELF
 {
@@ -251,120 +253,74 @@ namespace HolmiumOS.Drivers.ELF
             return miscTable;
         }
 
+
         public static class Console
         {
-            [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineStrUTF16(char* str)
+            private static TerminalConsole GetConsole()
             {
-                string s = new string(str);
-                System.Console.WriteLine(s);
+                TerminalService.Initialize();
+                return TerminalService.SystemConsole!;
             }
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteStrUTF16(char* str)
-            {
-                string s = new string(str);
-                System.Console.Write(s);
-            }
+            public static void WriteLineStrUTF16(char* str) => GetConsole().WriteLine(str == null ? "" : new string(str));
+
+            [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+            public static void WriteStrUTF16(char* str) => GetConsole().Write(str == null ? "" : new string(str));
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
             public static char* ReadStrUTF16()
             {
-                string? s = System.Console.ReadLine();
-                s ??= string.Empty;
+                string s = GetConsole().ReadLineAsync().GetAwaiter().GetResult();
                 char* ptr = (char*)NativeMemory.Alloc((nuint)((s.Length + 1) * sizeof(char)));
-                for (int i = 0; i < s.Length; i++)
-                {
-                    ptr[i] = s[i];
-                }
+                if (ptr == null) return null;
+                for (int i = 0; i < s.Length; i++) ptr[i] = s[i];
                 ptr[s.Length] = '\0';
                 return ptr;
             }
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineInt32(int value)
-            {
-                System.Console.WriteLine(value);
-            }
+            public static void WriteLineInt32(int value) => GetConsole().WriteLine(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteInt32(int value)
-            {
-                System.Console.Write(value);
-            }
-            [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineUInt32(uint value)
-            {
-                System.Console.WriteLine(value);
-            }
-            [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteUInt32(uint value)
-            {
-                System.Console.Write(value);
-            }
+            public static void WriteInt32(int value) => GetConsole().Write(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineInt64(long value)
-            {
-                System.Console.WriteLine(value);
-            }
+            public static void WriteLineUInt32(uint value) => GetConsole().WriteLine(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteInt64(long value)
-            {
-                System.Console.Write(value);
-            }
+            public static void WriteUInt32(uint value) => GetConsole().Write(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineUInt64(ulong value)
-            {
-                System.Console.WriteLine(value);
-            }
+            public static void WriteLineInt64(long value) => GetConsole().WriteLine(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteUInt64(ulong value)
-            {
-                System.Console.Write(value);
-            }
+            public static void WriteInt64(long value) => GetConsole().Write(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineFloat(float value)
-            {
-                System.Console.WriteLine(value);
-            }
+            public static void WriteLineUInt64(ulong value) => GetConsole().WriteLine(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteFloat(float value)
-            {
-                System.Console.Write(value);
-            }
+            public static void WriteUInt64(ulong value) => GetConsole().Write(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteLineDouble(double value)
-            {
-                System.Console.WriteLine(value);
-            }
+            public static void WriteLineFloat(float value) => GetConsole().WriteLine(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void WriteDouble(double value)
-            {
-                System.Console.Write(value);
-            }
+            public static void WriteFloat(float value) => GetConsole().Write(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void Clear()
-            {
-                System.Console.Clear();
-            }
+            public static void WriteLineDouble(double value) => GetConsole().WriteLine(value.ToString());
 
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-            public static void SetCursorPosition(int x, int y) // (x, y) = (column, row), standard .NET order
-            {
-                System.Console.SetCursorPosition(x, y);
-            }
+            public static void WriteDouble(double value) => GetConsole().Write(value.ToString());
 
+            [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+            public static void Clear() => GetConsole().Clear();
+
+            [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+            public static void SetCursorPosition(int x, int y) => GetConsole().SetCursorPosition(x, y);
         }
-
 
         public static class Heap
         {
@@ -383,76 +339,74 @@ namespace HolmiumOS.Drivers.ELF
 
         public static class File
         {
+
             [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
             public static C_FILE* FileOpen(char* path, char* mode)
             {
-                if (path == null)
-                {
+                if (path == null || mode == null)
                     return null;
-                }
-                if (mode == null)
-                {
-                    return null;
-                }
 
-                if (!System.IO.File.Exists(new string(path)))
+                try
                 {
-                    return null;
-                }
+                    string filePath = new string(path);
+                    string fileMode = new string(mode);
 
-                if (mode[0] == 'w')
-                {
-                    FileStream fs = new FileStream(new string(path), FileMode.Open, FileAccess.Write);
-                    OpenHandles.Add(fs);
-                    C_FILE* file = (C_FILE*)NativeMemory.Alloc((nuint)sizeof(C_FILE));
-                    file->_ptr = path;
-                    file->_flag = 1; // 2 = append, 1 = write, 0 = read
-                    file->_file = OpenHandles.Count - 1;
-                    return file;
-                }
-                else if (mode[0] == 'a')
-                {
-                    FileStream fs = new FileStream(new string(path), FileMode.Append, FileAccess.Write);
-                    OpenHandles.Add(fs);
-                    C_FILE* file = (C_FILE*)NativeMemory.Alloc((nuint)sizeof(C_FILE));
-                    file->_ptr = path;
-                    file->_flag = 2; // 2 = append, 1 = write, 0 = read
-                    file->_file = OpenHandles.Count - 1;
-                    return file;
-                }
-                else if (mode[0] == 'r' && mode[1] == '+')
-                {
-                    FileStream fs = new FileStream(new string(path), FileMode.Open, FileAccess.ReadWrite);
-                    OpenHandles.Add(fs);
-                    C_FILE* file = (C_FILE*)NativeMemory.Alloc((nuint)sizeof(C_FILE));
-                    file->_ptr = path;
-                    file->_flag = 3; // 2 = append, 1 = write, 0 = read
-                    file->_file = OpenHandles.Count - 1;
-                    return file;
-                }
+                    FileMode openMode;
+                    FileAccess access;
+                    int flags;
 
-                else if (mode[0] == 'w' && mode[1] == '+')
-                {
-                    FileStream fs = new FileStream(new string(path), FileMode.OpenOrCreate, FileAccess.ReadWrite);
+                    if (fileMode.StartsWith("r+"))
+                    {
+                        openMode = FileMode.Open;
+                        access = FileAccess.ReadWrite;
+                        flags = 3;
+                    }
+                    else if (fileMode.StartsWith("w+"))
+                    {
+                        openMode = FileMode.Create;
+                        access = FileAccess.ReadWrite;
+                        flags = 4;
+                    }
+                    else if (fileMode.StartsWith("w"))
+                    {
+                        openMode = FileMode.Create;
+                        access = FileAccess.Write;
+                        flags = 1;
+                    }
+                    else if (fileMode.StartsWith("a"))
+                    {
+                        openMode = FileMode.Append;
+                        access = FileAccess.Write;
+                        flags = 2;
+                    }
+                    else if (fileMode.StartsWith("r"))
+                    {
+                        openMode = FileMode.Open;
+                        access = FileAccess.Read;
+                        flags = 0;
+                    }
+                    else
+                    {
+                        return null;
+                    }
+
+                    FileStream fs = FileSystemManager.OpenStream(filePath, openMode, access);
                     OpenHandles.Add(fs);
+
                     C_FILE* file = (C_FILE*)NativeMemory.Alloc((nuint)sizeof(C_FILE));
-                    file->_ptr = path;
-                    file->_flag = 4; // 2 = append, 1 = write, 0 = read
-                    file->_file = OpenHandles.Count - 1;
+
+                    *file = new C_FILE
+                    {
+                        _ptr = path,
+                        _flag = flags,
+                        _file = OpenHandles.Count - 1
+                    };
+
                     return file;
                 }
-                else if (mode[0] == 'r')
+                catch (Exception ex)
                 {
-                    FileStream fs = new FileStream(new string(path), FileMode.Open, FileAccess.Read);
-                    OpenHandles.Add(fs);
-                    C_FILE* file = (C_FILE*)NativeMemory.Alloc((nuint)sizeof(C_FILE));
-                    file->_ptr = path;
-                    file->_flag = 0; // 2 = append, 1 = write, 0 = read
-                    file->_file = OpenHandles.Count - 1;
-                    return file;
-                }
-                else
-                {
+                    LogManager.Warning("ELF", "FileOpen failed: " + ex.Message);
                     return null;
                 }
             }
