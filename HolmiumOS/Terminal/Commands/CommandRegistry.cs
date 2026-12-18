@@ -40,7 +40,9 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Rmdir());
             registry.Register(new Pwd());
             registry.Register(new Touch());
-            
+            registry.Register(new Cp());
+            registry.Register(new Mv());
+
             return registry;
         }
     }

@@ -29,17 +29,5 @@ namespace HolmiumOS.Terminal.Commands.VFS
             while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
             return size.ToString("0.##") + " " + units[unit];
         }
-
-        public static void CopyDirectory(string source, string destination)
-        {
-            if (!Directory.Exists(destination))
-                FileSystemManager.CreateDirectory(destination);
-
-            foreach (string file in FileSystemManager.GetFiles(source))
-                FileSystemManager.CopyFile(file, destination + "/" + Name(file), false);
-
-            foreach (string directory in FileSystemManager.GetDirectories(source))
-                CopyDirectory(directory, destination + "/" + Name(directory));
-        }
     }
 }

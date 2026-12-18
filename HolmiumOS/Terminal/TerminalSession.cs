@@ -9,7 +9,7 @@ namespace HolmiumOS.Terminal
         public TerminalColor ForegroundColor { get; set; } = TerminalColor.Gray;
         public TerminalColor BackgroundColor { get; set; } = TerminalColor.Black;
         public bool IsActive { get; private set; } = true;
-        public string WorkingDirectory { get; set; } = System.FileSystemManager.CurrentDirectory;
+        public string WorkingDirectory { get; set; } = System.UserManager.HomeDirectory;
         public event Action<TerminalSession>? Changed;
 
         public TerminalSession(int width = 80, int height = 25)
