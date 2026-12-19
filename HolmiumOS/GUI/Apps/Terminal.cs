@@ -46,7 +46,6 @@ namespace HolmiumOS.GUI.Apps
             _terminalControl?.UpdateBlink();
         }
 
-
         public override bool OnKeyDown(KeyEvent keyEvent)
         {
             if (_session == null || keyEvent.Type != KeyEvent.KeyEventType.Make)
@@ -76,6 +75,7 @@ namespace HolmiumOS.GUI.Apps
                     case Key.D:
                         _session.ProcessKey(TerminalKey.Delete);
                         return true;
+
                     case Key.C:
                         _shellHost?.Interrupt();
                         return true;
@@ -121,7 +121,7 @@ namespace HolmiumOS.GUI.Apps
                     return true;
             }
 
-            if ((!control || altGr) && keyEvent.KeyChar >= ' ' && keyEvent.KeyChar != '\x7F')
+            if (keyEvent.KeyChar != '\0')
             {
                 _session.ProcessCharacter(keyEvent.KeyChar);
                 return true;
