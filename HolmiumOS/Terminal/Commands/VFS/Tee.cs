@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using HolmiumOS.System;
 
 namespace HolmiumOS.Terminal.Commands.VFS
@@ -46,7 +45,7 @@ namespace HolmiumOS.Terminal.Commands.VFS
                 paths.Add(arg);
             }
 
-            List<Stream> files = new List<Stream>();
+            List<global::System.IO.Stream> files = new List<global::System.IO.Stream>();
             bool failed = false;
 
             try
@@ -55,7 +54,7 @@ namespace HolmiumOS.Terminal.Commands.VFS
                 {
                     try
                     {
-                        Stream file = FileSystemManager.OpenStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, context.WorkingDirectory);
+                        global::System.IO.Stream file = FileSystemManager.OpenStream(path, append ? global::System.IO.FileMode.Append : global::System.IO.FileMode.Create, global::System.IO.FileAccess.Write, context.WorkingDirectory);
                         files.Add(file);
                     }
                     catch (global::System.Exception ex)
@@ -103,7 +102,7 @@ namespace HolmiumOS.Terminal.Commands.VFS
             }
             finally
             {
-                foreach (Stream file in files)
+                foreach (global::System.IO.Stream file in files)
                 {
                     try { file.Dispose(); }
                     catch { }

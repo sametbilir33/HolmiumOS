@@ -86,6 +86,10 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Uptime());
             registry.Register(new Free());
             registry.Register(new Tee());
+            registry.Register(new VFS.File());
+            registry.Register(new Basename());
+            registry.Register(new Dirname());
+            registry.Register(new Realpath());
 
             return registry;
         }

@@ -11,7 +11,9 @@ namespace HolmiumOS.Terminal.Commands.VFS
         {
             bool parents = false;
             List<string> paths = new List<string>();
+
             foreach (string arg in args) { if (arg == "-p") parents = true; else if (arg.StartsWith("-")) { VfsCommand.Error(context, "Usage: mkdir [-p] directory..."); return 1; } else paths.Add(arg); }
+
             if (paths.Count == 0) { VfsCommand.Error(context, "Usage: mkdir [-p] directory..."); return 1; }
 
             foreach (string item in paths)
@@ -19,6 +21,7 @@ namespace HolmiumOS.Terminal.Commands.VFS
                 try
                 {
                     string path = context.ResolvePath(item);
+
                     if (!parents) FileSystemManager.CreateDirectory(path);
                     else
                     {
@@ -26,13 +29,15 @@ namespace HolmiumOS.Terminal.Commands.VFS
                         foreach (string part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
                         {
                             current = current == "/" ? "/" + part : current + "/" + part;
-                            if (!Directory.Exists(current) && !File.Exists(current)) FileSystemManager.CreateDirectory(current);
-                            else if (File.Exists(current)) throw new IOException("Aynı adda dosya var: " + current);
+
+                            if (!FileSystemManager.DirectoryExists(current) && !FileSystemManager.FileExists(current)) FileSystemManager.CreateDirectory(current);
+                            else if (FileSystemManager.FileExists(current)) throw new IOException("Aynı adda dosya var: " + current);
                         }
                     }
                 }
                 catch (Exception ex) { VfsCommand.Error(context, "mkdir: " + ex.Message); return 1; }
             }
+
             return 0;
         }
     }
