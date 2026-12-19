@@ -30,11 +30,25 @@ namespace HolmiumOS.Terminal.Commands.VFS
 
         private static long GetSize(string path)
         {
-            if (File.Exists(path)) return new FileInfo(path).Length;
-            if (!Directory.Exists(path)) throw new FileNotFoundException("Dosya veya dizin bulunamadi: " + path);
+            if (FileSystemManager.FileExists(path))
+            {
+                if (FileSystemManager.IsDeviceFile(path))
+                    return 0;
+
+                return FileSystemManager.GetMetadata(path).Length;
+            }
+
+            if (!FileSystemManager.DirectoryExists(path))
+                throw new FileNotFoundException("Dosya veya dizin bulunamadi: " + path);
+
             long total = 0;
-            foreach (string file in FileSystemManager.GetFiles(path)) total += new FileInfo(file).Length;
-            foreach (string directory in FileSystemManager.GetDirectories(path)) total += GetSize(directory);
+
+            foreach (string file in FileSystemManager.GetFiles(path))
+                total += FileSystemManager.GetMetadata(file).Length;
+
+            foreach (string directory in FileSystemManager.GetDirectories(path))
+                total += GetSize(directory);
+
             return total;
         }
     }

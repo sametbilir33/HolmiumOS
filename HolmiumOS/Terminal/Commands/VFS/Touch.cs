@@ -10,17 +10,25 @@ namespace HolmiumOS.Terminal.Commands.VFS
         public int Execute(CommandContext context, string[] args)
         {
             if (args.Length == 0) { VfsCommand.Error(context, "Usage: touch file..."); return 1; }
+
             foreach (string path in args)
             {
                 try
                 {
                     string resolved = context.ResolvePath(path);
-                    if (Directory.Exists(resolved)) throw new IOException("Bir dizin: " + path);
-                    using (FileSystemManager.OpenStream(path, FileMode.OpenOrCreate, FileAccess.Write, context.WorkingDirectory)) { }
-                    File.SetLastWriteTimeUtc(resolved, DateTime.UtcNow);
+
+                    if (FileSystemManager.DirectoryExists(resolved))
+                        throw new IOException("Bir dizin: " + path);
+
+                    if (FileSystemManager.IsDeviceFile(resolved))
+                        throw new IOException("Sanal aygit dosyasinin zamani degistirilemez.");
+
+                    using (FileSystemManager.OpenStream(resolved, FileMode.OpenOrCreate, FileAccess.Write)) { }
+                    FileSystemManager.SetLastWriteTimeUtc(resolved, DateTime.UtcNow);
                 }
                 catch (Exception ex) { VfsCommand.Error(context, "touch: " + ex.Message); return 1; }
             }
+
             return 0;
         }
     }

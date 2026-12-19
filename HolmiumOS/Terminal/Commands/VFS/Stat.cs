@@ -17,17 +17,18 @@ namespace HolmiumOS.Terminal.Commands.VFS
                 try
                 {
                     string path = context.ResolvePath(arg);
-                    if (Directory.Exists(path))
+
+                    if (FileSystemManager.IsDeviceFile(path))
                     {
-                        DirectoryInfo info = new DirectoryInfo(path);
-                        VfsCommand.Write(context, $"  File: {path}\n  Type: directory\n  Created: {info.CreationTimeUtc:O}\n  Modified: {info.LastWriteTimeUtc:O}\n");
+                        VfsCommand.Write(context, $"  File: {path}\n  Type: character device\n  Size: virtual\n");
+                        continue;
                     }
-                    else if (File.Exists(path))
-                    {
-                        FileInfo info = new FileInfo(path);
-                        VfsCommand.Write(context, $"  File: {path}\n  Type: regular file\n  Size: {info.Length} bytes\n  Created: {info.CreationTimeUtc:O}\n  Modified: {info.LastWriteTimeUtc:O}\n");
-                    }
-                    else throw new FileNotFoundException("Dosya veya dizin bulunamadi.");
+
+                    FileSystemManager.FileMetadata info = FileSystemManager.GetMetadata(path);
+                    string type = info.IsDirectory ? "directory" : "regular file";
+                    string size = info.IsDirectory ? "" : $"  Size: {info.Length} bytes\n";
+
+                    VfsCommand.Write(context, $"  File: {path}\n  Type: {type}\n{size}  Created: {info.CreationTimeUtc:O}\n  Modified: {info.LastWriteTimeUtc:O}\n");
                 }
                 catch (Exception ex) { VfsCommand.Error(context, $"stat: {arg}: {ex.Message}"); result = 1; }
             }

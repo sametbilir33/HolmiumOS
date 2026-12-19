@@ -28,7 +28,7 @@ namespace HolmiumOS.Terminal.Commands.VFS
 
             try
             {
-                if (FileSystemManager.FileExists(path) && !Directory.Exists(path))
+                if (FileSystemManager.FileExists(path) && !FileSystemManager.DirectoryExists(path))
                 {
                     if (longFormat)
                     {
@@ -107,7 +107,7 @@ namespace HolmiumOS.Terminal.Commands.VFS
 
             string canDelete = !isDevice && PermissionManager.CanDelete(path) ? "yes" : "no";
             string type = isDevice ? "c" : "-";
-            string size = isDevice ? "-" : new FileInfo(path).Length.ToString("N0", CultureInfo.InvariantCulture);
+            string size = isDevice ? "-" : FileSystemManager.GetMetadata(path).Length.ToString("N0", CultureInfo.InvariantCulture);
 
             VfsCommand.Write(context, $"{type,-4} {mode,-4} {canDelete,-3} {size,10}  {VfsCommand.Name(path)}\n");
         }

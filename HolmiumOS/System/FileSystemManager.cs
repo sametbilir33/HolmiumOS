@@ -52,6 +52,68 @@ namespace HolmiumOS.System
             }
         }
 
+
+        public readonly struct FileMetadata
+        {
+            public bool IsDirectory { get; }
+            public long Length { get; }
+            public DateTime CreationTimeUtc { get; }
+            public DateTime LastWriteTimeUtc { get; }
+
+            public FileMetadata(bool isDirectory, long length, DateTime creationTimeUtc, DateTime lastWriteTimeUtc)
+            {
+                IsDirectory = isDirectory;
+                Length = length;
+                CreationTimeUtc = creationTimeUtc;
+                LastWriteTimeUtc = lastWriteTimeUtc;
+            }
+        }
+
+        public static FileMetadata GetMetadata(string path)
+        {
+            string virtualPath = ResolvePath(path);
+
+            if (IsDeviceFile(virtualPath))
+                throw new IOException("Sanal aygit dosyalarinin dosya metadata bilgisi yoktur.");
+
+            if (!PermissionManager.CanRead(virtualPath))
+                throw new UnauthorizedAccessException("Erisim reddedildi.");
+
+            if (Directory.Exists(virtualPath))
+            {
+                DirectoryInfo info = new DirectoryInfo(virtualPath);
+                return new FileMetadata(true, 0, info.CreationTimeUtc, info.LastWriteTimeUtc);
+            }
+
+            if (File.Exists(virtualPath))
+            {
+                FileInfo info = new FileInfo(virtualPath);
+                return new FileMetadata(false, info.Length, info.CreationTimeUtc, info.LastWriteTimeUtc);
+            }
+
+            throw new FileNotFoundException("Dosya veya dizin bulunamadi.", virtualPath);
+        }
+
+        public static void SetLastWriteTimeUtc(string path, DateTime time)
+        {
+            string virtualPath = ResolvePath(path);
+
+            if (IsDeviceFile(virtualPath))
+                throw new IOException("Sanal aygit dosyalarinin metadata bilgisi degistirilemez.");
+
+            if (!PermissionManager.CanWrite(virtualPath))
+                throw new UnauthorizedAccessException("Erisim reddedildi.");
+
+            if (Directory.Exists(virtualPath))
+                Directory.SetLastWriteTimeUtc(virtualPath, time);
+            else if (File.Exists(virtualPath))
+                File.SetLastWriteTimeUtc(virtualPath, time);
+            else
+                throw new FileNotFoundException("Dosya veya dizin bulunamadi.", virtualPath);
+
+            NotifyChanged();
+        }
+
         public static string ResolvePath(string path) => ResolvePath(path, CurrentDirectory);
 
         public static string ResolvePath(string path, string currentDirectory)
