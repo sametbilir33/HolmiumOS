@@ -49,7 +49,7 @@ namespace HolmiumOS.GUI.Apps
             };
 
             // Sekme 1: Uygulamalar
-            TabPage appsTab = _tabs.AddTab("Uygulamalar");
+            TabPage appsTab = _tabs.AddTab("Uygulamalar", showCloseButton: false);
 
             _applicationList = new ListBox(14, 14, 452, 265)
             {
@@ -74,7 +74,7 @@ namespace HolmiumOS.GUI.Apps
             appsTab.AddControl(_refreshButton);
 
             // Sekme 2: Sistem
-            TabPage systemTab = _tabs.AddTab("Sistem");
+            TabPage systemTab = _tabs.AddTab("Sistem", showCloseButton: false);
 
             _summaryAppsLabel = new Label("Calisan uygulama: 0", 14, 16);
             _summaryWindowsLabel = new Label("Toplam pencere: 0", 230, 16);
