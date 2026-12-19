@@ -5,7 +5,7 @@ namespace HolmiumOS.Terminal.Commands.Fun
     public sealed class Sl : ICommand
     {
         public string Name => "sl";
-        public string Description => "A steam locomotive crosses the terminal.";
+        public string Description => "Buharlı bir lokomotif terminalden geçiyor.";
 
         private static readonly string[] Train =
         {

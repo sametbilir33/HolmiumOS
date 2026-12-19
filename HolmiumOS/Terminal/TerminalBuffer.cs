@@ -46,6 +46,15 @@ namespace HolmiumOS.Terminal
             }
         }
 
+        public void SetCell(int x, int y, char character, TerminalColor foreground, TerminalColor background)
+        {
+            lock (_lock)
+            {
+                if (x < 0 || x >= Width || y < 0 || y >= Height) return;
+                _cells[y, x] = new TerminalCell(character, foreground, background);
+            }
+        }
+
         public TerminalCell[,] GetSnapshot()
         {
             lock (_lock)

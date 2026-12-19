@@ -78,6 +78,17 @@ namespace HolmiumOS.Terminal
             Changed?.Invoke(this);
         }
 
+        public void DrawFrame(char[,] characters, TerminalColor[,] colors)
+        {
+            if (!IsActive || characters == null || colors == null) return;
+            int height = Math.Min(Buffer.Height, characters.GetLength(0));
+            int width = Math.Min(Buffer.Width, characters.GetLength(1));
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    Buffer.SetCell(x, y, characters[y, x], colors[y, x], TerminalColor.Black);
+            Changed?.Invoke(this);
+        }
+
         public void ProcessCharacter(char character)
         {
             if (IsActive)

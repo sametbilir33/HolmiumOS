@@ -117,6 +117,8 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Df());
             registry.Register(new Cmatrix());
             registry.Register(new Sl());
+            registry.Register(new Starfield());
+            registry.Register(new Pipes());
 
             return registry;
         }
