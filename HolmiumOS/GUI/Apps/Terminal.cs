@@ -60,31 +60,18 @@ namespace HolmiumOS.GUI.Apps
             {
                 switch (keyEvent.Key)
                 {
-                    case Key.A:
-                        _session.ProcessKey(TerminalKey.Home);
-                        return true;
-
-                    case Key.E:
-                        _session.ProcessKey(TerminalKey.End);
-                        return true;
-
-                    case Key.H:
-                        _session.ProcessKey(TerminalKey.Backspace);
-                        return true;
-
-                    case Key.D:
-                        _session.ProcessKey(TerminalKey.Delete);
-                        return true;
-
-                    case Key.C:
-                        _shellHost?.Interrupt();
-                        return true;
+                    case Key.A: _session.ProcessKey(TerminalKey.Home); return true;
+                    case Key.E: _session.ProcessKey(TerminalKey.End); return true;
+                    case Key.H: _session.ProcessKey(TerminalKey.Backspace); return true;
+                    case Key.D: _session.ProcessKey(TerminalKey.Delete); return true;
+                    case Key.C: _shellHost?.Interrupt(); return true;
                 }
             }
 
             switch (keyEvent.Key)
             {
                 case Key.Enter:
+                case Key.NumEnter:
                     _session.ProcessKey(TerminalKey.Enter);
                     return true;
 
@@ -94,6 +81,25 @@ namespace HolmiumOS.GUI.Apps
 
                 case Key.Delete:
                     _session.ProcessKey(TerminalKey.Delete);
+                    return true;
+
+                case Key.Insert:
+                    return true;
+
+                case Key.Home:
+                    _session.ProcessKey(TerminalKey.Home);
+                    return true;
+
+                case Key.End:
+                    _session.ProcessKey(TerminalKey.End);
+                    return true;
+
+                case Key.PageUp:
+                    _session.ScrollView(Math.Max(1, _terminalControl == null ? 10 : 20));
+                    return true;
+
+                case Key.PageDown:
+                    _session.ScrollView(-20);
                     return true;
 
                 case Key.LeftArrow:
@@ -112,12 +118,44 @@ namespace HolmiumOS.GUI.Apps
                     _session.ProcessKey(TerminalKey.Down);
                     return true;
 
-                case Key.Home:
+                case Key.Num7 when keyEvent.KeyChar == '\0':
                     _session.ProcessKey(TerminalKey.Home);
                     return true;
 
-                case Key.End:
+                case Key.Num8 when keyEvent.KeyChar == '\0':
+                    _session.ProcessKey(TerminalKey.Up);
+                    return true;
+
+                case Key.Num9 when keyEvent.KeyChar == '\0':
+                    _session.ScrollView(20);
+                    return true;
+
+                case Key.Num4 when keyEvent.KeyChar == '\0':
+                    _session.ProcessKey(TerminalKey.Left);
+                    return true;
+
+                case Key.Num5 when keyEvent.KeyChar == '\0':
+                    return true;
+
+                case Key.Num6 when keyEvent.KeyChar == '\0':
+                    _session.ProcessKey(TerminalKey.Right);
+                    return true;
+
+                case Key.Num1 when keyEvent.KeyChar == '\0':
                     _session.ProcessKey(TerminalKey.End);
+                    return true;
+
+                case Key.Num2 when keyEvent.KeyChar == '\0':
+                    _session.ProcessKey(TerminalKey.Down);
+                    return true;
+
+                case Key.Num3 when keyEvent.KeyChar == '\0':
+                    _session.ScrollView(-20);
+                    return true;
+
+                case Key.Num0 when keyEvent.KeyChar == '\0':
+                case Key.NumPeriod when keyEvent.KeyChar == '\0':
+                    _session.ProcessKey(TerminalKey.Delete);
                     return true;
             }
 
