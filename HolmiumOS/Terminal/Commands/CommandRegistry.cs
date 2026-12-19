@@ -77,6 +77,7 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Cowsay());
             registry.Register(new Curl());
             registry.Register(new Wget());
+            registry.Register(new Ping());
 
             return registry;
         }
