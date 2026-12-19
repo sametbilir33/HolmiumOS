@@ -7,6 +7,7 @@ namespace HolmiumOS.Terminal.Commands
         public Stream StandardInput { get; }
         public Stream StandardOutput { get; }
         public Stream StandardError { get; }
+        public CancellationToken CancellationToken { get; }
         public string WorkingDirectory { get; private set; }
 
         private readonly Action? _clearScreen;
@@ -28,7 +29,8 @@ namespace HolmiumOS.Terminal.Commands
             Task<string>>? readLine = null,
             Func<string[],
             int>? executeCommand = null,
-            Action? closeTerminal = null )
+            Action? closeTerminal = null,
+            CancellationToken cancellationToken = default)
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
@@ -39,6 +41,7 @@ namespace HolmiumOS.Terminal.Commands
             _readLine = readLine;
             _executeCommand = executeCommand;
             _closeTerminal = closeTerminal;
+            CancellationToken = cancellationToken;
         }
 
         public void CloseTerminal() => _closeTerminal?.Invoke();

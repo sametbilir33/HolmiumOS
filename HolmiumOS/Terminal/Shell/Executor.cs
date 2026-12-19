@@ -65,6 +65,17 @@ namespace HolmiumOS.Terminal.Shell
 
             try
             {
+                CancellationToken cancellationToken = session?.CancellationToken ?? CancellationToken.None;
+                using CancellationTokenRegistration cancellationRegistration = cancellationToken.Register(() =>
+                {
+                    foreach (PipeStream pipe in pipes)
+                    {
+                        pipe.CompleteReading();
+                        pipe.CompleteWriting();
+                    }
+                });
+                cancellationToken.ThrowIfCancellationRequested();
+
                 for (int i = 0; i < count; i++)
                 {
                     foreach (ShellRedirection redirection in node.Commands[i].Redirections)
@@ -145,10 +156,18 @@ namespace HolmiumOS.Terminal.Shell
                             CommandContext context = CreateContext(input, output, error, session);
                             exitCodes[index] = command.Execute(context, args);
                         }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            exitCodes[index] = 130;
+                        }
                         catch (Exception ex)
                         {
-                            try { WriteError(error, $"{command.Name}: {ex.Message}\n"); }
-                            catch { }
+                            if (!cancellationToken.IsCancellationRequested)
+                            {
+                                try { WriteError(error, $"{command.Name}: {ex.Message}\n"); }
+                                catch { }
+                            }
+
                             exitCodes[index] = 1;
                         }
                         finally
@@ -187,7 +206,7 @@ namespace HolmiumOS.Terminal.Shell
                 if (startupException != null)
                     throw new InvalidOperationException("Failed to start a pipeline command.", startupException);
 
-                return exitCodes[count - 1];
+                return cancellationToken.IsCancellationRequested ? 130 : exitCodes[count - 1];
             }
             finally
             {
@@ -211,7 +230,7 @@ namespace HolmiumOS.Terminal.Shell
         private CommandContext CreateContext(Stream input, Stream output, Stream error, TerminalSession? session)
         {
             Func<bool, bool, Task<string>>? readLine = session == null ? null : session.Input.ReadLineAsync;
-            return new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear(), readLine, args => ExecuteNested(args, input, output, error, session), () => session?.Close());
+            return new CommandContext(input, output, error, session?.WorkingDirectory ?? FileSystemManager.CurrentDirectory, path => { if (session != null) session.WorkingDirectory = path; }, () => session?.Clear(), readLine, args => ExecuteNested(args, input, output, error, session), () => session?.Close(), session?.CancellationToken ?? CancellationToken.None);
         }
 
         private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session)

@@ -1,3 +1,5 @@
+using System.Threading;
+
 namespace HolmiumOS.Terminal
 {
     public class TerminalSession
@@ -11,7 +13,8 @@ namespace HolmiumOS.Terminal
         public bool IsActive { get; private set; } = true;
         public string WorkingDirectory { get; set; } = System.UserManager.HomeDirectory;
         public event Action<TerminalSession>? Changed;
-
+        private readonly CancellationTokenSource _cancellation = new CancellationTokenSource();
+        public CancellationToken CancellationToken => _cancellation.Token;
         public TerminalSession(int width = 80, int height = 25)
         {
             Buffer = new TerminalBuffer(width, height);
@@ -92,6 +95,7 @@ namespace HolmiumOS.Terminal
                 return;
 
             IsActive = false;
+            _cancellation.Cancel();
             Input.CancelRead();
         }
     }

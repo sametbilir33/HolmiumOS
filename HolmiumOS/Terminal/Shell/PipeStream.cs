@@ -130,6 +130,8 @@ namespace HolmiumOS.Terminal.Shell
                     Monitor.PulseAll(_sync);
                 }
             }
+            if (_readerCompleted)
+                throw new IOException("Pipe reader has been closed.");
         }
 
         public void CompleteWriting()
