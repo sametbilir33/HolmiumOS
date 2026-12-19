@@ -110,7 +110,8 @@ namespace HolmiumOS.GUI
             ["NumberGuess"] = "numberguess",
             ["Installer"] = "application",
             ["PolkitAgent"] = "application",
-            ["LogViewer"] = "application"
+            ["LogViewer"] = "application",
+            ["Terminal"] = "terminal",
         };
 
         private static readonly Dictionary<string, int> IconIndices = new Dictionary<string, int>
@@ -137,7 +138,8 @@ namespace HolmiumOS.GUI
             ["file"] = 19,
             ["folder"] = 20,
             ["imagefile"] = 21,
-            ["application"] = 22
+            ["application"] = 22,
+            ["terminal"] = 23,
         };
 
         private static readonly Dictionary<string, BitmapIcon> Icons = new Dictionary<string, BitmapIcon>();
