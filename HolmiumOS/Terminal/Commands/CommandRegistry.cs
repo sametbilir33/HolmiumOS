@@ -112,6 +112,9 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Sed());
             registry.Register(new Awk());
             registry.Register(new Tr());
+            registry.Register(new Tree());
+            registry.Register(new More());
+            registry.Register(new Df());
 
             return registry;
         }
