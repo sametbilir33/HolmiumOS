@@ -13,7 +13,13 @@ namespace HolmiumOS.Terminal.Commands.System
                 return 1;
             }
 
-            return PowerCommandHelper.Execute(context, "halt", () => global::HolmiumOS.Kernel.Current?.Stop());
+            return PowerCommandHelper.Execute(context, "halt", () =>
+            {
+                if (global::HolmiumOS.Kernel.Current == null)
+                    throw new InvalidOperationException("Kernel instance bulunamadi.");
+
+                global::HolmiumOS.Kernel.Current.Stop();
+            });
         }
     }
 }
