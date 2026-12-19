@@ -1,9 +1,11 @@
+
 namespace HolmiumOS.Terminal
 {
     public class TerminalInput
     {
+        private const int MaxHistoryEntries = 128;
+
         private readonly object _lock = new object();
-        private readonly Queue<TaskCompletionSource<string>> _waiters = new Queue<TaskCompletionSource<string>>();
         private readonly List<string> _history = new List<string>();
         private string _currentLine = "";
         private int _cursorPosition;
@@ -12,6 +14,7 @@ namespace HolmiumOS.Terminal
         private TaskCompletionSource<string>? _activeReader;
         private bool _echoInput = true;
         private bool _recordHistory = true;
+
         public string CurrentLine { get { lock (_lock) return _currentLine; } }
         public int CursorPosition { get { lock (_lock) return _cursorPosition; } }
         public bool IsReading { get { lock (_lock) return _activeReader != null; } }
@@ -26,10 +29,12 @@ namespace HolmiumOS.Terminal
         public Task<string> ReadLineAsync(bool echo = true, bool addToHistory = true)
         {
             Task<string> task;
+
             lock (_lock)
             {
                 if (_activeReader != null)
                     throw new InvalidOperationException("A terminal line read is already active.");
+
                 _currentLine = "";
                 _cursorPosition = 0;
                 _historyIndex = -1;
@@ -40,6 +45,7 @@ namespace HolmiumOS.Terminal
                 EditorChanged?.Invoke(_currentLine, _cursorPosition);
                 task = _activeReader.Task;
             }
+
             return CompleteReadAsync(task);
         }
 
@@ -53,6 +59,7 @@ namespace HolmiumOS.Terminal
                     _echoInput = true;
                     _recordHistory = true;
                 }
+
                 EditorChanged?.Invoke(CurrentLine, CursorPosition);
             }
         }
@@ -162,7 +169,12 @@ namespace HolmiumOS.Terminal
                         _activeReader = null;
 
                         if (_recordHistory && !string.IsNullOrWhiteSpace(submitted) && (_history.Count == 0 || _history[_history.Count - 1] != submitted))
+                        {
                             _history.Add(submitted);
+
+                            if (_history.Count > MaxHistoryEntries)
+                                _history.RemoveAt(0);
+                        }
 
                         _currentLine = "";
                         _cursorPosition = 0;
