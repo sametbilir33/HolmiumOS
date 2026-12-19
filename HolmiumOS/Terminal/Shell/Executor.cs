@@ -234,7 +234,8 @@ namespace HolmiumOS.Terminal.Shell
                 readLine,
                     args => ExecuteNested(args, input, output, error, session, cancellationToken),
                     () => session?.Close(),
-                    cancellationToken);
+                    cancellationToken,
+                    session: session);
         }
 
         private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session, CancellationToken cancellationToken = default)
