@@ -53,8 +53,11 @@ namespace HolmiumOS.GUI.Apps
                 return false;
 
             bool control = (keyEvent.Modifiers & ConsoleModifiers.Control) != 0;
+            bool alt = (keyEvent.Modifiers & ConsoleModifiers.Alt) != 0;
+            bool altGr = control && alt;
+            bool controlShortcut = control && !altGr;
 
-            if (control)
+            if (controlShortcut)
             {
                 switch (keyEvent.Key)
                 {
@@ -118,7 +121,7 @@ namespace HolmiumOS.GUI.Apps
                     return true;
             }
 
-            if (!control && keyEvent.KeyChar >= ' ' && keyEvent.KeyChar != '\x7F')
+            if ((!control || altGr) && keyEvent.KeyChar >= ' ' && keyEvent.KeyChar != '\x7F')
             {
                 _session.ProcessCharacter(keyEvent.KeyChar);
                 return true;

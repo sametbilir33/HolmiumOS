@@ -22,13 +22,18 @@ using HolmiumOS.Storage;
 using HolmiumOS.System;
 using HolmiumOS.Messaging.Logging;
 using Sys = Cosmos.Kernel.System;
+using System.Diagnostics;
 
 namespace HolmiumOS
 {
     public class Kernel : Sys.Kernel
     {
+        public static long BootTimestamp { get; private set; }
+
         protected override void BeforeRun()
         {
+            BootTimestamp = Stopwatch.GetTimestamp();
+
             LogManager.Info("Kernel", "HolmiumOS booting...");
 
             if (!StorageManager.Initialize())

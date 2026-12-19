@@ -82,6 +82,9 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Netstat());
             registry.Register(new Nslookup());
             registry.Register(new Nc());
+            registry.Register(new Uname());
+            registry.Register(new Uptime());
+            registry.Register(new Free());
 
             return registry;
         }
