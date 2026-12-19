@@ -102,6 +102,7 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Watch());
             registry.Register(new Export());
             registry.Register(new Unset());
+            registry.Register(new Tail());
 
             return registry;
         }
