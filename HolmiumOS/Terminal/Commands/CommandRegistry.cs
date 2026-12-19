@@ -5,6 +5,7 @@ using HolmiumOS.Terminal.Commands.Crypto;
 using HolmiumOS.Terminal.Commands.System;
 using HolmiumOS.Terminal.Commands.Fun;
 using HolmiumOS.Terminal.Commands.Network;
+using HolmiumOS.Terminal.Commands.Storage;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -90,6 +91,11 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Basename());
             registry.Register(new Dirname());
             registry.Register(new Realpath());
+            registry.Register(new Mount());
+            registry.Register(new Umount());
+            registry.Register(new Sync());
+            registry.Register(new Blkid());
+            registry.Register(new Fdisk());
 
             return registry;
         }
