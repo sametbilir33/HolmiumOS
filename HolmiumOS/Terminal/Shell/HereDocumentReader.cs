@@ -4,7 +4,7 @@ namespace HolmiumOS.Terminal.Shell
 {
     public static class HereDocumentReader
     {
-        public static async Task CollectAsync(ShellNode node, TerminalInput input)
+        public static async Task CollectAsync(ShellNode node, TerminalInput input, CancellationToken cancellationToken = default)
         {
             if (node == null)
                 throw new ArgumentNullException(nameof(node));
@@ -23,7 +23,7 @@ namespace HolmiumOS.Terminal.Shell
 
                     while (true)
                     {
-                        string line = await input.ReadLineAsync();
+                        string line = await input.ReadLineAsync(true, true, cancellationToken);
 
                         if (line == redirection.Target)
                             break;

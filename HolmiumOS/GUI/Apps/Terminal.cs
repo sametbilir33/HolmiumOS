@@ -73,6 +73,9 @@ namespace HolmiumOS.GUI.Apps
                     case Key.D:
                         _session.ProcessKey(TerminalKey.Delete);
                         return true;
+                    case Key.C:
+                        _shellHost?.Interrupt();
+                        return true;
                 }
             }
 
@@ -112,9 +115,6 @@ namespace HolmiumOS.GUI.Apps
 
                 case Key.End:
                     _session.ProcessKey(TerminalKey.End);
-                    return true;
-                case Key.C:
-                    _shellHost?.Interrupt();
                     return true;
             }
 

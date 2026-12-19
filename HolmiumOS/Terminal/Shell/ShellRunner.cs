@@ -11,7 +11,8 @@ namespace HolmiumOS.Terminal.Shell
 
             session.CancellationToken.ThrowIfCancellationRequested();
             cancellationToken.ThrowIfCancellationRequested();
-            await HereDocumentReader.CollectAsync(node, session.Input);
+            await HereDocumentReader.CollectAsync(node, session.Input, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             session.CancellationToken.ThrowIfCancellationRequested();
 
             TaskCompletionSource<int> completion = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);

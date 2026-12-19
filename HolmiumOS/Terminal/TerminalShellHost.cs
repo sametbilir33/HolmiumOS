@@ -82,7 +82,7 @@ namespace HolmiumOS.Terminal
                     Parser parser = new Parser(lexer.Tokenize());
                     ShellNode node = parser.Parse();
 
-                    using CancellationTokenSource cancellation = new CancellationTokenSource();
+                    using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(_session.CancellationToken);
 
                     lock (_commandLock)
                         _activeCommandCancellation = cancellation;

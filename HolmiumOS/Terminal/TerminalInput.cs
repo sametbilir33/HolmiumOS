@@ -87,6 +87,16 @@ namespace HolmiumOS.Terminal
             }
         }
 
+        public async Task<string> ReadLineAsync(bool echo, bool addToHistory, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Task<string> task = ReadLineAsync(echo, addToHistory);
+            using CancellationTokenRegistration registration = cancellationToken.Register(() => InterruptRead());
+            string result = await task;
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }
+
         public void CancelRead()
         {
             TaskCompletionSource<string>? reader;

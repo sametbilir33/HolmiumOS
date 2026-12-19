@@ -255,6 +255,10 @@ namespace HolmiumOS.Terminal.Shell
             {
                 return command.Execute(CreateContext(input, output, error, session, cancellationToken), commandArgs);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 WriteError(error, command.Name + ": " + ex.Message + "\n");
