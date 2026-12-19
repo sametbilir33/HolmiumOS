@@ -37,8 +37,8 @@ namespace HolmiumOS.Terminal.Commands.VFS
 
             try
             {
-                string source = FileSystemManager.ResolvePath(paths[0]);
-                string destination = FileSystemManager.ResolvePath(paths[1]);
+                string source = context.ResolvePath(paths[0]);
+                string destination = context.ResolvePath(paths[1]);
 
                 if (Directory.Exists(source))
                     throw new IOException("Şimdilik yalnızca dosyalar kopyalanabilir.");
