@@ -3,6 +3,8 @@ using HolmiumOS.Terminal.Commands.Shell;
 using HolmiumOS.Terminal.Commands.User;
 using HolmiumOS.Terminal.Commands.Crypto;
 using HolmiumOS.Terminal.Commands.System;
+using HolmiumOS.Terminal.Commands.Fun;
+using HolmiumOS.Terminal.Commands.Network;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -71,6 +73,10 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Reboot());
             registry.Register(new Shutdown());
             registry.Register(new Halt());
+            registry.Register(new Yes());
+            registry.Register(new Cowsay());
+            registry.Register(new Curl());
+            registry.Register(new Wget());
 
             return registry;
         }

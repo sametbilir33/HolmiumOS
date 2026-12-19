@@ -49,6 +49,29 @@ namespace HolmiumOS.Terminal
             return CompleteReadAsync(task);
         }
 
+        public bool InterruptRead()
+        {
+            TaskCompletionSource<string>? reader;
+
+            lock (_lock)
+            {
+                reader = _activeReader;
+                if (reader == null) return false;
+
+                _activeReader = null;
+                _currentLine = "";
+                _cursorPosition = 0;
+                _historyIndex = -1;
+                _historyDraft = "";
+                _echoInput = true;
+                _recordHistory = true;
+            }
+
+            EditorChanged?.Invoke("", 0);
+            reader.TrySetResult("");
+            return true;
+        }
+
         private async Task<string> CompleteReadAsync(Task<string> task)
         {
             try { return await task; }

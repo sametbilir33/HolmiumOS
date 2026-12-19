@@ -10,6 +10,8 @@ namespace HolmiumOS.Terminal
         private readonly Executor _executor;
         private readonly TerminalOutputStream _outputStream;
         private int _started;
+        private readonly object _commandLock = new object();
+        private CancellationTokenSource? _activeCommandCancellation;
 
         public TerminalShellHost(TerminalSession session)
         {
@@ -80,7 +82,26 @@ namespace HolmiumOS.Terminal
                     Parser parser = new Parser(lexer.Tokenize());
                     ShellNode node = parser.Parse();
 
-                    await ShellRunner.ExecuteAsync(node, _executor, _session, Stream.Null, _outputStream, _outputStream);
+                    using CancellationTokenSource cancellation = new CancellationTokenSource();
+
+                    lock (_commandLock)
+                        _activeCommandCancellation = cancellation;
+
+                    try
+                    {
+                        await ShellRunner.ExecuteAsync(node, _executor, _session, Stream.Null, _outputStream, _outputStream, cancellation.Token);
+                    }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                    {
+                    }
+                    finally
+                    {
+                        lock (_commandLock)
+                        {
+                            if (ReferenceEquals(_activeCommandCancellation, cancellation))
+                                _activeCommandCancellation = null;
+                        }
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -88,6 +109,21 @@ namespace HolmiumOS.Terminal
                         _session.WriteLine($"Error: {ex.Message}");
                 }
             }
+        }
+
+        public void Interrupt()
+        {
+            lock (_commandLock)
+            {
+                if (_activeCommandCancellation != null)
+                {
+                    _activeCommandCancellation.Cancel();
+                    _session.WriteLine("^C");
+                    return;
+                }
+            }
+
+            _session.InterruptInput();
         }
 
         private string GetPrompt()

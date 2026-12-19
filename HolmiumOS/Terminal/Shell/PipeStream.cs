@@ -10,6 +10,7 @@ namespace HolmiumOS.Terminal.Shell
         private bool _writerCompleted;
         private bool _readerCompleted;
         private bool _disposed;
+        private bool _cancelled;
 
         public PipeStream(int capacity = 4096)
         {
@@ -57,9 +58,14 @@ namespace HolmiumOS.Terminal.Shell
             lock (_sync)
             {
                 ThrowIfDisposed();
+                ThrowIfCancelled();
 
                 while (_count == 0 && !_writerCompleted && !_readerCompleted)
+                {
+                    ThrowIfCancelled();
                     Monitor.Wait(_sync);
+                }
+                ThrowIfCancelled();
 
                 ThrowIfDisposed();
 
@@ -95,6 +101,7 @@ namespace HolmiumOS.Terminal.Shell
             lock (_sync)
             {
                 ThrowIfDisposed();
+                ThrowIfCancelled();
 
                 if (_writerCompleted)
                     throw new InvalidOperationException("Pipe writer has been completed.");
@@ -104,7 +111,11 @@ namespace HolmiumOS.Terminal.Shell
                 while (written < count)
                 {
                     while (_count == _buffer.Length && !_readerCompleted)
+                    {
+                        ThrowIfCancelled();
                         Monitor.Wait(_sync);
+                    }
+                    ThrowIfCancelled();
 
                     ThrowIfDisposed();
 
@@ -130,6 +141,7 @@ namespace HolmiumOS.Terminal.Shell
                     Monitor.PulseAll(_sync);
                 }
             }
+
             if (_readerCompleted)
                 throw new IOException("Pipe reader has been closed.");
         }
@@ -150,6 +162,20 @@ namespace HolmiumOS.Terminal.Shell
                 _readerCompleted = true;
                 Monitor.PulseAll(_sync);
             }
+        }
+
+        public void Cancel()
+        {
+            lock (_sync)
+            {
+                _cancelled = true;
+                Monitor.PulseAll(_sync);
+            }
+        }
+
+        private void ThrowIfCancelled()
+        {
+            if (_cancelled) throw new OperationCanceledException("Pipeline cancelled.");
         }
 
         public override void Flush()

@@ -113,6 +113,9 @@ namespace HolmiumOS.GUI.Apps
                 case Key.End:
                     _session.ProcessKey(TerminalKey.End);
                     return true;
+                case Key.C:
+                    _shellHost?.Interrupt();
+                    return true;
             }
 
             if (!control && keyEvent.KeyChar >= ' ' && keyEvent.KeyChar != '\x7F')

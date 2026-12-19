@@ -89,6 +89,13 @@ namespace HolmiumOS.Terminal
                 Input.ProcessKey(key);
         }
 
+        public bool InterruptInput()
+        {
+            if (!IsActive || !Input.InterruptRead()) return false;
+            WriteLine("^C");
+            return true;
+        }
+
         public void Close()
         {
             if (!IsActive)

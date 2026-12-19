@@ -16,21 +16,7 @@ namespace HolmiumOS.Terminal.Commands
         private readonly Func<bool, bool, Task<string>>? _readLine;
         private readonly Func<string[], int>? _executeCommand;
 
-        public void ClearScreen() => _clearScreen?.Invoke();
-
-        public CommandContext(
-            Stream standardInput,
-            Stream standardOutput,
-            Stream standardError,
-            string workingDirectory,
-            Action<string> setWorkingDirectory,
-            Action? clearScreen = null,
-            Func<bool, bool,
-            Task<string>>? readLine = null,
-            Func<string[],
-            int>? executeCommand = null,
-            Action? closeTerminal = null,
-            CancellationToken cancellationToken = default)
+        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null, Action? closeTerminal = null, CancellationToken cancellationToken = default)
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
@@ -44,8 +30,9 @@ namespace HolmiumOS.Terminal.Commands
             CancellationToken = cancellationToken;
         }
 
+        public void ThrowIfCancellationRequested() => CancellationToken.ThrowIfCancellationRequested();
+        public void ClearScreen() => _clearScreen?.Invoke();
         public void CloseTerminal() => _closeTerminal?.Invoke();
-
         public string ResolvePath(string path) => FileSystemManager.ResolvePath(path, WorkingDirectory);
 
         public void SetWorkingDirectory(string path)
@@ -56,20 +43,20 @@ namespace HolmiumOS.Terminal.Commands
 
         public string ReadLine(bool echo = true, bool addToHistory = true)
         {
-            if (_readLine == null)
-                throw new InvalidOperationException("Interactive terminal input is unavailable.");
+            ThrowIfCancellationRequested();
+            if (_readLine == null) throw new InvalidOperationException("Interactive terminal input is unavailable.");
             return _readLine(echo, addToHistory).GetAwaiter().GetResult();
         }
 
         public int ExecuteCommand(string[] args)
         {
-            if (_executeCommand == null)
-                throw new InvalidOperationException("Nested command execution is unavailable.");
+            ThrowIfCancellationRequested();
+            if (_executeCommand == null) throw new InvalidOperationException("Nested command execution is unavailable.");
             return _executeCommand(args);
         }
 
-        public void Write(string value) => WriteBytes(StandardOutput, value);
-        public void WriteError(string value) => WriteBytes(StandardError, value);
+        public void Write(string value) { ThrowIfCancellationRequested(); WriteBytes(StandardOutput, value); }
+        public void WriteError(string value) { ThrowIfCancellationRequested(); WriteBytes(StandardError, value); }
 
         private static void WriteBytes(Stream stream, string value)
         {
