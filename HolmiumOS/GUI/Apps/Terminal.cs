@@ -46,24 +46,76 @@ namespace HolmiumOS.GUI.Apps
             _terminalControl?.UpdateBlink();
         }
 
+
         public override bool OnKeyDown(KeyEvent keyEvent)
         {
             if (_session == null || keyEvent.Type != KeyEvent.KeyEventType.Make)
                 return false;
 
-            if (keyEvent.Key == Key.Enter)
+            bool control = (keyEvent.Modifiers & ConsoleModifiers.Control) != 0;
+
+            if (control)
             {
-                _session.ProcessKey(TerminalKey.Enter);
-                return true;
+                switch (keyEvent.Key)
+                {
+                    case Key.A:
+                        _session.ProcessKey(TerminalKey.Home);
+                        return true;
+
+                    case Key.E:
+                        _session.ProcessKey(TerminalKey.End);
+                        return true;
+
+                    case Key.H:
+                        _session.ProcessKey(TerminalKey.Backspace);
+                        return true;
+
+                    case Key.D:
+                        _session.ProcessKey(TerminalKey.Delete);
+                        return true;
+                }
             }
 
-            if (keyEvent.Key == Key.Backspace)
+            switch (keyEvent.Key)
             {
-                _session.ProcessKey(TerminalKey.Backspace);
-                return true;
+                case Key.Enter:
+                    _session.ProcessKey(TerminalKey.Enter);
+                    return true;
+
+                case Key.Backspace:
+                    _session.ProcessKey(TerminalKey.Backspace);
+                    return true;
+
+                case Key.Delete:
+                    _session.ProcessKey(TerminalKey.Delete);
+                    return true;
+
+                case Key.LeftArrow:
+                    _session.ProcessKey(TerminalKey.Left);
+                    return true;
+
+                case Key.RightArrow:
+                    _session.ProcessKey(TerminalKey.Right);
+                    return true;
+
+                case Key.UpArrow:
+                    _session.ProcessKey(TerminalKey.Up);
+                    return true;
+
+                case Key.DownArrow:
+                    _session.ProcessKey(TerminalKey.Down);
+                    return true;
+
+                case Key.Home:
+                    _session.ProcessKey(TerminalKey.Home);
+                    return true;
+
+                case Key.End:
+                    _session.ProcessKey(TerminalKey.End);
+                    return true;
             }
 
-            if (keyEvent.KeyChar >= ' ' && keyEvent.KeyChar != '\x7F')
+            if (!control && keyEvent.KeyChar >= ' ' && keyEvent.KeyChar != '\x7F')
             {
                 _session.ProcessCharacter(keyEvent.KeyChar);
                 return true;
