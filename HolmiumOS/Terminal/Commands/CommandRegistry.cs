@@ -107,6 +107,11 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Cut());
             registry.Register(new Sort());
             registry.Register(new Grep());
+            registry.Register(new Find());
+            registry.Register(new Diff());
+            registry.Register(new Sed());
+            registry.Register(new Awk());
+            registry.Register(new Tr());
 
             return registry;
         }
