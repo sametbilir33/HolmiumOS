@@ -126,6 +126,13 @@ public static class NetworkManager
         }
     }
 
+    public static List<Address>? ResolveAll(string host, ushort recordType = 1, int timeout = 5000)
+    {
+        if (string.IsNullOrWhiteSpace(host) || DNSClient is null) return null;
+        try { DNSClient.SendQuery(host, recordType); return DNSClient.ReceiveAll(timeout); }
+        catch { return null; }
+    }
+
     public static Address? Resolve(string host)
     {
         if (string.IsNullOrWhiteSpace(host))

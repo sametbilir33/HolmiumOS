@@ -78,6 +78,10 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Curl());
             registry.Register(new Wget());
             registry.Register(new Ping());
+            registry.Register(new Ip());
+            registry.Register(new Netstat());
+            registry.Register(new Nslookup());
+            registry.Register(new Nc());
 
             return registry;
         }
