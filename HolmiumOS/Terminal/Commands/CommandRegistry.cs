@@ -103,6 +103,10 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Export());
             registry.Register(new Unset());
             registry.Register(new Tail());
+            registry.Register(new Uniq());
+            registry.Register(new Cut());
+            registry.Register(new Sort());
+            registry.Register(new Grep());
 
             return registry;
         }
