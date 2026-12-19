@@ -96,6 +96,12 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Sync());
             registry.Register(new Blkid());
             registry.Register(new Fdisk());
+            registry.Register(new Env());
+            registry.Register(new Printenv());
+            registry.Register(new Sleep());
+            registry.Register(new Watch());
+            registry.Register(new Export());
+            registry.Register(new Unset());
 
             return registry;
         }

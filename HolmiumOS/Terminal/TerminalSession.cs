@@ -14,6 +14,7 @@ namespace HolmiumOS.Terminal
         public string WorkingDirectory { get; set; } = System.UserManager.HomeDirectory;
         public event Action<TerminalSession>? Changed;
         private readonly CancellationTokenSource _cancellation = new CancellationTokenSource();
+        public EnvironmentVariables EnvironmentVariables { get; } = new EnvironmentVariables();
         public CancellationToken CancellationToken => _cancellation.Token;
         public TerminalSession(int width = 80, int height = 25)
         {

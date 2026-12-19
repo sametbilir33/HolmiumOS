@@ -8,6 +8,7 @@ namespace HolmiumOS.Terminal.Commands
         public Stream StandardOutput { get; }
         public Stream StandardError { get; }
         public CancellationToken CancellationToken { get; }
+        public EnvironmentVariables EnvironmentVariables { get; }
         public string WorkingDirectory { get; private set; }
 
         private readonly Action? _clearScreen;
@@ -16,7 +17,7 @@ namespace HolmiumOS.Terminal.Commands
         private readonly Func<bool, bool, Task<string>>? _readLine;
         private readonly Func<string[], int>? _executeCommand;
 
-        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null, Action? closeTerminal = null, CancellationToken cancellationToken = default)
+        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null, Action? closeTerminal = null, CancellationToken cancellationToken = default, EnvironmentVariables? environmentVariables = null)
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
@@ -28,6 +29,7 @@ namespace HolmiumOS.Terminal.Commands
             _executeCommand = executeCommand;
             _closeTerminal = closeTerminal;
             CancellationToken = cancellationToken;
+            EnvironmentVariables = environmentVariables ?? new EnvironmentVariables();
         }
 
         public void ThrowIfCancellationRequested() => CancellationToken.ThrowIfCancellationRequested();

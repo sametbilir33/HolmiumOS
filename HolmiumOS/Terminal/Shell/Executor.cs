@@ -232,9 +232,9 @@ namespace HolmiumOS.Terminal.Shell
                 path => { if (session != null) session.WorkingDirectory = path; },
                 () => session?.Clear(),
                 readLine,
-                args => ExecuteNested(args, input, output, error, session, cancellationToken),
-                () => session?.Close(),
-                cancellationToken);
+                    args => ExecuteNested(args, input, output, error, session, cancellationToken),
+                    () => session?.Close(),
+                    cancellationToken);
         }
 
         private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session, CancellationToken cancellationToken = default)
