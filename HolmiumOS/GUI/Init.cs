@@ -4,6 +4,7 @@ using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
 using HolmiumOS.System;
+using HolmiumOS.Drivers.ELF.Execution;
 
 namespace HolmiumOS.GUI
 {
@@ -196,6 +197,7 @@ namespace HolmiumOS.GUI
 
                 DateTime now = DateTime.Now;
                 AppManager.UpdateApps();
+                ElfProcessManager.Update();
 
                 if (now.Second != _lastSecond)
                 {
