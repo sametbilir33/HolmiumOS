@@ -4,9 +4,6 @@ namespace HolmiumOS.Drivers.ELF.Runtime;
 
 public static unsafe class ElfSyscalls
 {
-    private static bool _exitRequested;
-    private static int _exitCode;
-
     public static bool ExitRequested => FilesystemCalls.ExitRequested;
     public static int ExitCode => FilesystemCalls.ExitCode;
 

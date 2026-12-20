@@ -113,7 +113,7 @@ public static unsafe class FilesystemCalls
             bool append = (flags & AppendFlag) != 0;
             bool exclusive = (flags & ExclusiveFlag) != 0;
 
-            if ((!read && !write) || (truncate && !write) || (append && !write) || (flags & ~63) != 0)
+            if ((!read && !write) || (truncate && !write) || (append && (!write || read)) || (flags & ~63) != 0)
                 throw new ArgumentException("Invalid open flags.");
 
             bool exists = FileSystemManager.FileExists(path);
@@ -345,20 +345,28 @@ public static unsafe class FilesystemCalls
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static int GetMetadata(byte* pathPointer, ElfSyscalls.ElfFileMetadata* metadata)
+    public static unsafe int GetMetadata(byte* pathPointer, ElfSyscalls.ElfFileMetadata* metadata)
     {
         try
         {
+            if (pathPointer == null) throw new ArgumentNullException(nameof(pathPointer));
             if (metadata == null) throw new ArgumentNullException(nameof(metadata));
-            FileSystemManager.FileMetadata value = FileSystemManager.GetMetadata(Resolve(ReadString(pathPointer)));
+
+            string resolvedPath = Resolve(ReadString(pathPointer));
+            FileSystemManager.FileMetadata value = FileSystemManager.GetMetadata(resolvedPath);
+
             metadata->IsDirectory = value.IsDirectory ? 1 : 0;
             metadata->Length = value.Length;
             metadata->CreationTimeUnixSeconds = new DateTimeOffset(value.CreationTimeUtc).ToUnixTimeSeconds();
             metadata->LastWriteTimeUnixSeconds = new DateTimeOffset(value.LastWriteTimeUtc).ToUnixTimeSeconds();
+
             _errno = 0;
             return 0;
         }
-        catch (Exception ex) { return Fail(ex); }
+        catch (Exception ex)
+        {
+            return Fail(ex);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
