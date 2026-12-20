@@ -7,11 +7,9 @@ public static unsafe class ElfSyscalls
     public static bool ExitRequested => FilesystemCalls.ExitRequested;
     public static int ExitCode => FilesystemCalls.ExitCode;
 
-    public static void Begin(Stream stdin, Stream stdout, string workingDirectory)
+    public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
     {
-        _exitRequested = false;
-        _exitCode = 0;
-        FilesystemCalls.Begin(stdin, stdout, workingDirectory);
+        FilesystemCalls.Begin(stdin, stdout, stderr, workingDirectory);
     }
 
     public static void End()

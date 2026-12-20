@@ -26,32 +26,34 @@ public static unsafe class FilesystemCalls
 
     public static bool ExitRequested => _exitRequested;
     public static int ExitCode => _exitCode;
+    private static readonly Stack<int> FreeDescriptors = new();
+    private static Stream? _stderr;
 
-    public static void Begin(Stream stdin, Stream stdout, string workingDirectory)
+    public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
     {
         if (_stdout != null) throw new InvalidOperationException("An ELF is already running.");
         _stdin = stdin ?? throw new ArgumentNullException(nameof(stdin));
         _stdout = stdout ?? throw new ArgumentNullException(nameof(stdout));
+        _stderr = stderr ?? throw new ArgumentNullException(nameof(stderr));
         _currentDirectory = FileSystemManager.ResolvePath(workingDirectory);
         _nextDescriptor = 3;
         _errno = 0;
         _exitCode = 0;
         _exitRequested = false;
         Descriptors.Clear();
+        FreeDescriptors.Clear();
     }
 
     public static void End()
     {
-        foreach (Stream stream in Descriptors.Values)
-        {
-            try { stream.Dispose(); }
-            catch { }
-        }
-
+        foreach (Stream stream in Descriptors.Values) { try { stream.Dispose(); } catch { } }
         Descriptors.Clear();
+        FreeDescriptors.Clear();
         _stdin = null;
         _stdout = null;
+        _stderr = null;
         _currentDirectory = "/";
+        _nextDescriptor = 3;
     }
 
     public static void RequestExit(int code)
@@ -129,7 +131,7 @@ public static unsafe class FilesystemCalls
             FileMode mode = append ? FileMode.Append : truncate ? FileMode.Create : create ? FileMode.OpenOrCreate : FileMode.Open;
             FileAccess access = read && write ? FileAccess.ReadWrite : write ? FileAccess.Write : FileAccess.Read;
             Stream stream = FileSystemManager.OpenStream(path, mode, access, _currentDirectory);
-            int descriptor = _nextDescriptor++;
+            int descriptor = FreeDescriptors.Count > 0 ? FreeDescriptors.Pop() : _nextDescriptor++;
             Descriptors.Add(descriptor, stream);
             _errno = 0;
             return descriptor;
@@ -143,7 +145,8 @@ public static unsafe class FilesystemCalls
         try
         {
             if (!Descriptors.Remove(descriptor, out Stream? stream)) throw new IOException("Invalid descriptor.");
-            stream.Dispose();
+            try { stream.Dispose(); }
+            finally { FreeDescriptors.Push(descriptor); }
             _errno = 0;
             return 0;
         }
@@ -175,8 +178,7 @@ public static unsafe class FilesystemCalls
         try
         {
             if (buffer == null || count > int.MaxValue) throw new ArgumentException("Invalid buffer.");
-            Stream stream = descriptor switch { 1 or 2 => _stdout!, _ when Descriptors.TryGetValue(descriptor, out Stream? value) => value, _ => throw new IOException("Invalid descriptor.") };
-            if (!stream.CanWrite) throw new IOException("Descriptor is not writable.");
+            Stream stream = descriptor switch { 1 => _stdout!, 2 => _stderr!, _ when Descriptors.TryGetValue(descriptor, out Stream? value) => value, _ => throw new IOException("Invalid descriptor.") }; if (!stream.CanWrite) throw new IOException("Descriptor is not writable.");
             stream.Write(new ReadOnlySpan<byte>(buffer, (int)count));
             stream.Flush();
             _errno = 0;
