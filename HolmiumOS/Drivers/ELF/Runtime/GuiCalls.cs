@@ -49,6 +49,10 @@ public static unsafe class GuiCalls
     public const int ControlToggleSwitch = 6;
     public const int ControlProgressBar = 7;
     public const int ControlSeparator = 8;
+    public const int ControlSlider = 9;
+    public const int ControlComboBox = 10;
+    public const int ControlListBox = 11;
+    public const int ControlNumericUpDown = 12;
 
     public static void Begin() { }
 
@@ -208,6 +212,147 @@ public static unsafe class GuiCalls
     }
 
     [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlSetRange(int handle, int minimum, int maximum)
+    {
+        if (minimum > maximum) return -1;
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null) return -1;
+        switch (entry.Control)
+        {
+            case Slider slider:
+                slider.Minimum = minimum;
+                slider.Maximum = maximum;
+                slider.Value = slider.Value;
+                break;
+            case NumericUpDown numeric:
+                numeric.Minimum = minimum;
+                numeric.Maximum = maximum;
+                break;
+            default:
+                return -1;
+        }
+        entry.Control.Invalidate();
+        Init.MarkSceneDirty();
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlSetStep(int handle, int step)
+    {
+        if (step <= 0) return -1;
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry?.Control is not NumericUpDown numeric) return -1;
+        numeric.Step = step;
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlAddItem(int handle, byte* text)
+    {
+        if (text == null) return -1;
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null) return -1;
+        string value = ReadString(text);
+        switch (entry.Control)
+        {
+            case ComboBox combo:
+                combo.Items.Add(value);
+                combo.Invalidate();
+                break;
+            case ListBox list:
+                list.AddItem(value);
+                list.Invalidate();
+                break;
+            default:
+                return -1;
+        }
+        Init.MarkSceneDirty();
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlClearItems(int handle)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null) return -1;
+        switch (entry.Control)
+        {
+            case ComboBox combo:
+                combo.Items.Clear();
+                combo.SelectedIndex = -1;
+                combo.CloseDropdown();
+                break;
+            case ListBox list:
+                list.Clear();
+                break;
+            default:
+                return -1;
+        }
+        entry.Control.Invalidate();
+        Init.MarkSceneDirty();
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlRemoveItem(int handle, int index)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null) return -1;
+        switch (entry.Control)
+        {
+            case ComboBox combo:
+                if (index < 0 || index >= combo.Items.Count) return -1;
+                combo.Items.RemoveAt(index);
+                if (combo.SelectedIndex >= combo.Items.Count) combo.SelectedIndex = combo.Items.Count - 1;
+                break;
+            case ListBox list:
+                if (index < 0 || index >= list.Items.Count) return -1;
+                list.RemoveAt(index);
+                break;
+            default:
+                return -1;
+        }
+        entry.Control.Invalidate();
+        Init.MarkSceneDirty();
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlGetSelectedIndex(int handle)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        return entry?.Control switch
+        {
+            ComboBox combo => combo.SelectedIndex,
+            ListBox list => list.SelectedIndex,
+            _ => -1
+        };
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlSetSelectedIndex(int handle, int index)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null) return -1;
+        switch (entry.Control)
+        {
+            case ComboBox combo:
+                if (index < 0 || index >= combo.Items.Count) return -1;
+                combo.SelectedIndex = index;
+                break;
+            case ListBox list:
+                if (index < 0 || index >= list.Items.Count) return -1;
+                list.SelectIndex(index);
+                break;
+            default:
+                return -1;
+        }
+        entry.Control.Invalidate();
+        Init.MarkSceneDirty();
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int ControlCreate(int windowHandle, int type, int x, int y, int width, int height, byte* text)
     {
         ElfGuiApp? app = GetApp(windowHandle);
@@ -226,6 +371,10 @@ public static unsafe class GuiCalls
                 ControlToggleSwitch => new ToggleSwitch(value, x, y, width, height),
                 ControlProgressBar => new ProgressBar(x, y, width, height),
                 ControlSeparator => new Separator(x, y, width),
+                ControlSlider => new Slider(x, y, width),
+                ControlComboBox => new ComboBox(x, y, width),
+                ControlListBox => new ListBox(x, y, width, height),
+                ControlNumericUpDown => new NumericUpDown(x, y, width, height),
                 _ => null
             };
 
@@ -240,6 +389,10 @@ public static unsafe class GuiCalls
 
             int handle = _nextControlHandle++;
             Controls.Add(handle, new GuiControlEntry { WindowHandle = windowHandle, Control = control });
+            if (control is Slider slider) slider.OnValueChanged = value => Events.Enqueue(new GuiEvent { Type = 2, WindowHandle = windowHandle, ControlHandle = handle, Value = value });
+            if (control is NumericUpDown numeric) numeric.ValueChanged = value => Events.Enqueue(new GuiEvent { Type = 2, WindowHandle = windowHandle, ControlHandle = handle, Value = value });
+            if (control is ComboBox combo) combo.OnSelectedIndexChanged = value => Events.Enqueue(new GuiEvent { Type = 2, WindowHandle = windowHandle, ControlHandle = handle, Value = combo.Items.IndexOf(value) });
+            if (control is ListBox list) list.OnSelectedIndexChanged = (index, value) => Events.Enqueue(new GuiEvent { Type = 2, WindowHandle = windowHandle, ControlHandle = handle, Value = index });
             control.Clicked = () => Events.Enqueue(new GuiEvent { Type = 1, WindowHandle = windowHandle, ControlHandle = handle, Value = GetControlValue(control) });
 
             Init.MarkSceneDirty();
@@ -345,6 +498,10 @@ public static unsafe class GuiCalls
             case ProgressBar progressBar:
                 progressBar.Value = value;
                 break;
+            case Slider slider: slider.Value = value; break;
+            case NumericUpDown numeric: numeric.Value = value; break;
+            case ComboBox combo when value >= 0 && value < combo.Items.Count: combo.SelectedIndex = value; break;
+            case ListBox list when value >= 0 && value < list.Items.Count: list.SelectIndex(value); break;
             default:
                 return -1;
         }
@@ -421,6 +578,10 @@ public static unsafe class GuiCalls
             RadioButton radioButton => radioButton.Checked ? 1 : 0,
             ToggleSwitch toggleSwitch => toggleSwitch.IsOn ? 1 : 0,
             ProgressBar progressBar => progressBar.Value,
+            Slider slider => slider.Value,
+            NumericUpDown numeric => numeric.Value,
+            ComboBox combo => combo.SelectedIndex,
+            ListBox list => list.SelectedIndex,
             _ => 0
         };
     }
