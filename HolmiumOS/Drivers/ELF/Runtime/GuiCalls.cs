@@ -1,6 +1,7 @@
 using System.Text;
 using HolmiumOS.GUI;
 using HolmiumOS.GUI.Controls;
+using System.Collections.Concurrent;
 
 namespace HolmiumOS.Drivers.ELF.Runtime;
 
@@ -25,6 +26,15 @@ public static unsafe class GuiCalls
         public int WindowHandle;
         public Control Control = null!;
     }
+    public struct GuiEvent
+    {
+        public int Type;
+        public int WindowHandle;
+        public int ControlHandle;
+        public int Value;
+    }
+
+    private static readonly ConcurrentQueue<GuiEvent> Events = new();
 
     private static readonly Dictionary<int, ElfGuiApp> Apps = new();
     private static readonly Dictionary<int, GuiControlEntry> Controls = new();
@@ -230,6 +240,7 @@ public static unsafe class GuiCalls
 
             int handle = _nextControlHandle++;
             Controls.Add(handle, new GuiControlEntry { WindowHandle = windowHandle, Control = control });
+            control.Clicked = () => Events.Enqueue(new GuiEvent { Type = 1, WindowHandle = windowHandle, ControlHandle = handle, Value = GetControlValue(control) });
 
             Init.MarkSceneDirty();
             return handle;
@@ -349,15 +360,7 @@ public static unsafe class GuiCalls
         GuiControlEntry? entry = GetControl(handle);
         if (entry == null) return -1;
 
-        return entry.Control switch
-        {
-            TextBox textBox when int.TryParse(textBox.Text, out int value) => value,
-            CheckBox checkBox => checkBox.Checked ? 1 : 0,
-            RadioButton radioButton => radioButton.Checked ? 1 : 0,
-            ToggleSwitch toggleSwitch => toggleSwitch.IsOn ? 1 : 0,
-            ProgressBar progressBar => progressBar.Value,
-            _ => -1
-        };
+        return GetControlValue(entry.Control);
     }
 
     [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
@@ -408,5 +411,26 @@ public static unsafe class GuiCalls
         entry.Control.Invalidate();
         Init.MarkSceneDirty();
         return 0;
+    }
+    private static int GetControlValue(Control control)
+    {
+        return control switch
+        {
+            TextBox textBox when int.TryParse(textBox.Text, out int value) => value,
+            CheckBox checkBox => checkBox.Checked ? 1 : 0,
+            RadioButton radioButton => radioButton.Checked ? 1 : 0,
+            ToggleSwitch toggleSwitch => toggleSwitch.IsOn ? 1 : 0,
+            ProgressBar progressBar => progressBar.Value,
+            _ => 0
+        };
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int PollEvent(GuiEvent* guiEvent)
+    {
+        if (guiEvent == null) return -1;
+        if (!Events.TryDequeue(out GuiEvent nextEvent)) return 0;
+        *guiEvent = nextEvent;
+        return 1;
     }
 }

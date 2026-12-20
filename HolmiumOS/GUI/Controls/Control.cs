@@ -21,6 +21,7 @@ namespace HolmiumOS.GUI.Controls
 
         public bool Hovered = false;
         public bool Pressed = false;
+        public Action? Clicked;
 
         public CursorType? Cursor { get; set; }
         public string? ToolTipText { get; set; }
@@ -57,7 +58,11 @@ namespace HolmiumOS.GUI.Controls
 
         public abstract void Draw(Canvas canvas);
         public abstract void Click();
-        public virtual void ClickAt(int mouseX, int mouseY) => Click();
+        public virtual void ClickAt(int mouseX, int mouseY)
+        {
+            Click();
+            Clicked?.Invoke();
+        }
 
         // Controls receive screen-relative coordinates while a window is processing input.
         // This keeps hover feedback consistent without each control duplicating hit testing.

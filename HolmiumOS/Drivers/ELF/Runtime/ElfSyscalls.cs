@@ -21,7 +21,7 @@ public static unsafe class ElfSyscalls
 
     public static void** CreateApiTable()
     {
-        const int syscallCount = 45;
+        const int syscallCount = 46;
         void** table = (void**)NativeMemory.Alloc((nuint)(syscallCount * sizeof(void*)));
         if (table == null) throw new OutOfMemoryException();
 
@@ -72,6 +72,7 @@ public static unsafe class ElfSyscalls
         table[42] = (void*)(delegate* unmanaged[Cdecl]<int, int, int>)&GuiCalls.ControlSetVisible;
         table[43] = (void*)(delegate* unmanaged[Cdecl]<int, int, int, int, int, int>)&GuiCalls.ControlSetBounds;
         table[44] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.ControlInvalidate;
+        table[45] = (void*)(delegate* unmanaged[Cdecl]<GuiCalls.GuiEvent*, int>)&GuiCalls.PollEvent;
 
         return table;
     }
