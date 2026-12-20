@@ -21,19 +21,4 @@ public static class ElfRuntime
         ElfMemory memory = LoadMemory(path, workingDirectory);
         return ElfExecutor.Execute(memory, stdin, stdout, stderr, workingDirectory);
     }
-
-    public static int StartResident(string path, string workingDirectory, Stream stdin, Stream stdout, Stream stderr)
-    {
-        ElfMemory memory = LoadMemory(path, workingDirectory);
-
-        try
-        {
-            return ElfProcessManager.StartResident(memory, stdin, stdout, stderr, workingDirectory);
-        }
-        catch
-        {
-            memory.Dispose();
-            throw;
-        }
-    }
 }

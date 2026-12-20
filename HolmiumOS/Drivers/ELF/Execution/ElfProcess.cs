@@ -16,7 +16,6 @@ public sealed unsafe class ElfProcess : IDisposable
     private bool _disposed;
 
     public int ProcessId { get; }
-    public bool IsResident { get; private set; }
     public bool IsDisposed => _disposed;
     public int ExitCode { get; private set; }
 
@@ -30,7 +29,7 @@ public sealed unsafe class ElfProcess : IDisposable
         _workingDirectory = workingDirectory ?? "/";
     }
 
-    public int Start(bool resident)
+    public int Start()
     {
         if (_disposed) throw new ObjectDisposedException(nameof(ElfProcess));
         if (_sessionStarted) throw new InvalidOperationException("ELF process has already started.");
@@ -46,20 +45,11 @@ public sealed unsafe class ElfProcess : IDisposable
             int result = entry(_api);
 
             ExitCode = ElfSyscalls.ExitRequested ? ElfSyscalls.ExitCode : result;
-
-            if (resident && !ElfSyscalls.ExitRequested)
-            {
-                IsResident = true;
-                return ExitCode;
-            }
-
-            Dispose();
             return ExitCode;
         }
-        catch
+        finally
         {
             Dispose();
-            throw;
         }
     }
 
@@ -68,7 +58,6 @@ public sealed unsafe class ElfProcess : IDisposable
         if (_disposed) return;
 
         _disposed = true;
-        IsResident = false;
 
         if (_sessionStarted)
         {
