@@ -8,7 +8,7 @@ namespace HolmiumOS.Drivers.ELF.Runtime;
 
 public static class ElfRuntime
 {
-    public static int Run(string path, string workingDirectory, Stream stdout)
+    public static int Run(string path, string workingDirectory, Stream stdin, Stream stdout)
     {
         byte[] data = ElfFileSystem.ReadAllBytes(path, workingDirectory);
 
@@ -18,6 +18,6 @@ public static class ElfRuntime
 
         using ElfMemory memory = ElfLoader.Load(image);
 
-        return ElfExecutor.Execute(memory, stdout);
+        return ElfExecutor.Execute(memory, stdin, stdout);
     }
 }

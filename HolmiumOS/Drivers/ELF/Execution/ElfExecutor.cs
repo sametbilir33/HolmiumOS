@@ -8,7 +8,7 @@ public static unsafe class ElfExecutor
 {
     private static ElfMemory? _activeImage;
 
-    public static int Execute(ElfMemory memory, Stream stdout)
+    public static int Execute(ElfMemory memory, Stream stdin, Stream stdout)
     {
         if (_activeImage != null)
             throw new InvalidOperationException("Nested ELF execution is not supported.");
@@ -18,14 +18,14 @@ public static unsafe class ElfExecutor
         try
         {
             _activeImage = memory;
-            ElfSyscalls.Begin(stdout);
+            ElfSyscalls.Begin(stdin, stdout);
 
             var entry = (delegate* unmanaged[Cdecl]<void**, int>)memory.EntryPoint;
 
             int result = entry(api);
 
             if (ElfSyscalls.LastError != null)
-                throw new IOException("ELF stdout failed.", ElfSyscalls.LastError);
+                throw new IOException("ELF syscall failed.", ElfSyscalls.LastError);
 
             return result;
         }

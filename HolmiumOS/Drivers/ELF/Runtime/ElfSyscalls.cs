@@ -5,33 +5,38 @@ namespace HolmiumOS.Drivers.ELF.Runtime;
 
 public static unsafe class ElfSyscalls
 {
+    private static Stream? _stdin;
     private static Stream? _stdout;
     private static Exception? _error;
 
     public static Exception? LastError => _error;
 
-    public static void Begin(Stream stdout)
+    public static void Begin(Stream stdin, Stream stdout)
     {
         if (_stdout != null)
             throw new InvalidOperationException("An ELF is already running.");
 
-        _stdout = stdout;
+        _stdin = stdin ?? throw new ArgumentNullException(nameof(stdin));
+        _stdout = stdout ?? throw new ArgumentNullException(nameof(stdout));
         _error = null;
     }
 
     public static void End()
     {
+        _stdin = null;
         _stdout = null;
     }
 
     public static void** CreateApiTable()
     {
-        void** table = (void**)NativeMemory.Alloc((nuint)sizeof(void*));
+        void** table = (void**)NativeMemory.Alloc((nuint)(2 * sizeof(void*)));
 
         if (table == null)
             throw new OutOfMemoryException();
 
         table[0] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, void>)&Write;
+        table[1] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nuint>)&Read;
+
         return table;
     }
 
@@ -54,6 +59,28 @@ public static unsafe class ElfSyscalls
         catch (Exception ex)
         {
             _error = ex;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static nuint Read(byte* buffer, nuint capacity)
+    {
+        try
+        {
+            if (buffer == null || capacity == 0 || capacity > int.MaxValue)
+                return 0;
+
+            Stream? input = _stdin;
+
+            if (input == null)
+                return 0;
+
+            return (nuint)input.Read(new Span<byte>(buffer, (int)capacity));
+        }
+        catch (Exception ex)
+        {
+            _error = ex;
+            return 0;
         }
     }
 }
