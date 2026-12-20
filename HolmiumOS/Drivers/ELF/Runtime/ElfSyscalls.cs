@@ -21,7 +21,7 @@ public static unsafe class ElfSyscalls
 
     public static void** CreateApiTable()
     {
-        const int syscallCount = 35;
+        const int syscallCount = 45;
         void** table = (void**)NativeMemory.Alloc((nuint)(syscallCount * sizeof(void*)));
         if (table == null) throw new OutOfMemoryException();
 
@@ -62,6 +62,16 @@ public static unsafe class ElfSyscalls
         table[32] = (void*)(delegate* unmanaged[Cdecl]<int, int, int, int>)&GuiCalls.WindowSetPosition;
         table[33] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.WindowShow;
         table[34] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.WindowHide;
+        table[35] = (void*)(delegate* unmanaged[Cdecl]<int, int, int, int, int, int, byte*, int>)&GuiCalls.ControlCreate;
+        table[36] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.ControlDestroy;
+        table[37] = (void*)(delegate* unmanaged[Cdecl]<int, byte*, int>)&GuiCalls.ControlSetText;
+        table[38] = (void*)(delegate* unmanaged[Cdecl]<int, byte*, nuint, int>)&GuiCalls.ControlGetText;
+        table[39] = (void*)(delegate* unmanaged[Cdecl]<int, int, int>)&GuiCalls.ControlSetValue;
+        table[40] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.ControlGetValue;
+        table[41] = (void*)(delegate* unmanaged[Cdecl]<int, int, int>)&GuiCalls.ControlSetEnabled;
+        table[42] = (void*)(delegate* unmanaged[Cdecl]<int, int, int>)&GuiCalls.ControlSetVisible;
+        table[43] = (void*)(delegate* unmanaged[Cdecl]<int, int, int, int, int, int>)&GuiCalls.ControlSetBounds;
+        table[44] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.ControlInvalidate;
 
         return table;
     }
