@@ -9,7 +9,7 @@ public static unsafe class ElfExecutor
 {
     private static ElfMemory? _activeImage;
 
-    public static int Execute(ElfMemory memory, Stream stdin, Stream stdout, Stream stderr, string workingDirectory = UserManager.HomeDirectory)
+    public static int Execute(ElfMemory memory, Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
     {
         if (_activeImage != null) throw new InvalidOperationException("Nested ELF execution is not supported.");
 
