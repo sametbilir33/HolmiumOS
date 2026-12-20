@@ -10,10 +10,12 @@ namespace HolmiumOS.Terminal.Shell
         private int _position;
         private int _wordPosition;
         private bool _wordStarted;
+        private readonly int _lastExitCode;
 
-        public Lexer(string input)
+        public Lexer(string input, int lastExitCode = 0)
         {
             _input = input ?? throw new ArgumentNullException(nameof(input));
+            _lastExitCode = lastExitCode;
         }
 
         public List<ShellToken> Tokenize()
@@ -49,6 +51,14 @@ namespace HolmiumOS.Terminal.Shell
 
                 if (TryReadOperator())
                     continue;
+
+                if (current == '$' && _position + 1 < _input.Length && _input[_position + 1] == '?')
+                {
+                    _word.Append(_lastExitCode.ToString());
+                    _wordStarted = true;
+                    _position += 2;
+                    continue;
+                }
 
                 AppendCharacter(current);
                 _position++;
@@ -166,8 +176,12 @@ namespace HolmiumOS.Terminal.Shell
             {
                 char current = _input[_position++];
 
-                if (current == '"')
-                    return;
+                if (current == '$' && _position < _input.Length && _input[_position] == '?')
+                {
+                    _word.Append(_lastExitCode.ToString());
+                    _position++;
+                    continue;
+                }
 
                 if (current == '\\' && _position < _input.Length)
                 {

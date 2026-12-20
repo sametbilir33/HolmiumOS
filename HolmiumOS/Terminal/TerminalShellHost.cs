@@ -78,7 +78,7 @@ namespace HolmiumOS.Terminal
 
                 try
                 {
-                    Lexer lexer = new Lexer(line);
+                    Lexer lexer = new Lexer(line, _session.LastExitCode);
                     Parser parser = new Parser(lexer.Tokenize());
                     ShellNode node = parser.Parse();
 
@@ -89,10 +89,11 @@ namespace HolmiumOS.Terminal
 
                     try
                     {
-                        await ShellRunner.ExecuteAsync(node, _executor, _session, Stream.Null, _outputStream, _outputStream, cancellation.Token);
+                        _session.LastExitCode = await ShellRunner.ExecuteAsync(node, _executor, _session, Stream.Null, _outputStream, _outputStream, cancellation.Token);
                     }
                     catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                     {
+                        _session.LastExitCode = 130;
                     }
                     finally
                     {

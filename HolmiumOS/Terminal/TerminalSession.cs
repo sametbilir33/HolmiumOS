@@ -16,6 +16,7 @@ namespace HolmiumOS.Terminal
         private readonly CancellationTokenSource _cancellation = new CancellationTokenSource();
         public EnvironmentVariables EnvironmentVariables { get; } = new EnvironmentVariables();
         public CancellationToken CancellationToken => _cancellation.Token;
+        public int LastExitCode { get; set; }
         public TerminalSession(int width = 80, int height = 25)
         {
             Buffer = new TerminalBuffer(width, height);
