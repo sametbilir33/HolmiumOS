@@ -57,7 +57,10 @@ namespace HolmiumOS.Terminal.Shell
                     throw new FormatException("Missing command name.");
 
                 if (!_registry.TryGet(commandNode.Arguments[0], out ICommand? command) || command == null)
-                    throw new InvalidOperationException($"Unknown command: {commandNode.Arguments[0]}");
+                {
+                    WriteError(standardError, $"Unknown command: {commandNode.Arguments[0]}\n");
+                    return 127;
+                }
 
                 commands[i] = command;
                 arguments[i] = commandNode.Arguments.GetRange(1, commandNode.Arguments.Count - 1).ToArray();
