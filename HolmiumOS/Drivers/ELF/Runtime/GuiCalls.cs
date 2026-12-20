@@ -56,7 +56,7 @@ public static unsafe class GuiCalls
         return Apps.TryGetValue(handle, out ElfGuiApp? app) ? app : null;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowCreate(byte* title, int x, int y, int width, int height)
     {
         if (width < 160 || height < 120) return -1;
@@ -83,7 +83,7 @@ public static unsafe class GuiCalls
         }
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowDestroy(int handle)
     {
         ElfGuiApp? app = GetApp(handle);
@@ -98,7 +98,7 @@ public static unsafe class GuiCalls
         return 0;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowSetTitle(int handle, byte* title)
     {
         ElfGuiApp? app = GetApp(handle);
@@ -110,7 +110,7 @@ public static unsafe class GuiCalls
         return 0;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowSetSize(int handle, int width, int height)
     {
         ElfGuiApp? app = GetApp(handle);
@@ -120,7 +120,7 @@ public static unsafe class GuiCalls
         return 0;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowSetPosition(int handle, int x, int y)
     {
         ElfGuiApp? app = GetApp(handle);
@@ -132,7 +132,7 @@ public static unsafe class GuiCalls
         return 0;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowShow(int handle)
     {
         ElfGuiApp? app = GetApp(handle);
@@ -142,7 +142,7 @@ public static unsafe class GuiCalls
         return 0;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int WindowHide(int handle)
     {
         ElfGuiApp? app = GetApp(handle);
