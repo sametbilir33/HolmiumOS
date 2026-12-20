@@ -1,98 +1,72 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace HolmiumOS.Drivers.ELF.Runtime;
 
 public static unsafe class ElfSyscalls
 {
-    private static Stream? _stdin;
-    private static Stream? _stdout;
-    private static Exception? _error;
-
-    public static Exception? LastError => _error;
     private static bool _exitRequested;
     private static int _exitCode;
-    public static bool ExitRequested => _exitRequested;
-    public static int ExitCode => _exitCode;
-    public static void Begin(Stream stdin, Stream stdout)
-    {
-        if (_stdout != null)
-            throw new InvalidOperationException("An ELF is already running.");
 
-        _stdin = stdin ?? throw new ArgumentNullException(nameof(stdin));
-        _stdout = stdout ?? throw new ArgumentNullException(nameof(stdout));
-        _error = null;
+    public static bool ExitRequested => FilesystemCalls.ExitRequested;
+    public static int ExitCode => FilesystemCalls.ExitCode;
+
+    public static void Begin(Stream stdin, Stream stdout, string workingDirectory)
+    {
         _exitRequested = false;
         _exitCode = 0;
+        FilesystemCalls.Begin(stdin, stdout, workingDirectory);
     }
 
     public static void End()
     {
-        _stdin = null;
-        _stdout = null;
+        FilesystemCalls.End();
     }
 
     public static void** CreateApiTable()
     {
-        void** table = (void**)NativeMemory.Alloc((nuint)(3 * sizeof(void*)));
+        const int syscallCount = 28;
+        void** table = (void**)NativeMemory.Alloc((nuint)(syscallCount * sizeof(void*)));
+        if (table == null) throw new OutOfMemoryException();
 
-        if (table == null)
-            throw new OutOfMemoryException();
+        table[0] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, void>)&ConsoleCalls.Write;
+        table[1] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nuint>)&ConsoleCalls.Read;
+        table[2] = (void*)(delegate* unmanaged[Cdecl]<int, void>)&ConsoleCalls.Exit;
 
-        table[0] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, void>)&Write;
-        table[1] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nuint>)&Read;
-        table[2] = (void*)(delegate* unmanaged[Cdecl]<int, void>)&Exit;
+        table[3] = (void*)(delegate* unmanaged[Cdecl]<byte*, int, int>)&FilesystemCalls.Open;
+        table[4] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&FilesystemCalls.Close;
+        table[5] = (void*)(delegate* unmanaged[Cdecl]<int, byte*, nuint, nint>)&FilesystemCalls.Read;
+        table[6] = (void*)(delegate* unmanaged[Cdecl]<int, byte*, nuint, nint>)&FilesystemCalls.Write;
+        table[7] = (void*)(delegate* unmanaged[Cdecl]<int, long, int, long>)&FilesystemCalls.Seek;
+        table[8] = (void*)(delegate* unmanaged[Cdecl]<int, long>)&FilesystemCalls.Tell;
+        table[9] = (void*)(delegate* unmanaged[Cdecl]<int, long>)&FilesystemCalls.GetSize;
+        table[10] = (void*)(delegate* unmanaged[Cdecl]<byte*, int>)&FilesystemCalls.Exists;
+        table[11] = (void*)(delegate* unmanaged[Cdecl]<byte*, int>)&FilesystemCalls.IsDirectory;
+        table[12] = (void*)(delegate* unmanaged[Cdecl]<byte*, int>)&FilesystemCalls.ChangeDirectory;
+        table[13] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nuint>)&FilesystemCalls.GetCurrentDirectory;
+        table[14] = (void*)(delegate* unmanaged[Cdecl]<byte*, int>)&FilesystemCalls.CreateDirectory;
+        table[15] = (void*)(delegate* unmanaged[Cdecl]<byte*, int, int>)&FilesystemCalls.DeleteDirectory;
+        table[16] = (void*)(delegate* unmanaged[Cdecl]<byte*, int>)&FilesystemCalls.CreateFile;
+        table[17] = (void*)(delegate* unmanaged[Cdecl]<byte*, int>)&FilesystemCalls.DeleteFile;
+        table[18] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, nint>)&FilesystemCalls.ReadFile;
+        table[19] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, int>)&FilesystemCalls.WriteFile;
+        table[20] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, int>)&FilesystemCalls.AppendFile;
+        table[21] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, int, int>)&FilesystemCalls.CopyFile;
+        table[22] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, int, int>)&FilesystemCalls.MoveFile;
+        table[23] = (void*)(delegate* unmanaged[Cdecl]<byte*, ElfFileMetadata*, int>)&FilesystemCalls.GetMetadata;
+        table[24] = (void*)(delegate* unmanaged[Cdecl]<byte*, long, int>)&FilesystemCalls.SetLastWriteTime;
+        table[25] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, nint>)&FilesystemCalls.GetFiles;
+        table[26] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, nint>)&FilesystemCalls.GetDirectories;
+        table[27] = (void*)(delegate* unmanaged[Cdecl]<int>)&FilesystemCalls.GetErrno;
 
         return table;
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void Write(byte* data, nuint length)
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ElfFileMetadata
     {
-        try
-        {
-            if (data == null || length > int.MaxValue)
-                return;
-
-            Stream? output = _stdout;
-
-            if (output == null)
-                return;
-
-            output.Write(new ReadOnlySpan<byte>(data, (int)length));
-            output.Flush();
-        }
-        catch (Exception ex)
-        {
-            _error = ex;
-        }
-    }
-
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static nuint Read(byte* buffer, nuint capacity)
-    {
-        try
-        {
-            if (buffer == null || capacity == 0 || capacity > int.MaxValue)
-                return 0;
-
-            Stream? input = _stdin;
-
-            if (input == null)
-                return 0;
-
-            return (nuint)input.Read(new Span<byte>(buffer, (int)capacity));
-        }
-        catch (Exception ex)
-        {
-            _error = ex;
-            return 0;
-        }
-    }
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void Exit(int code)
-    {
-        _exitCode = code;
-        _exitRequested = true;
+        public int IsDirectory;
+        public long Length;
+        public long CreationTimeUnixSeconds;
+        public long LastWriteTimeUnixSeconds;
     }
 }
