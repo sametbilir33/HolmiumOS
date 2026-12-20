@@ -8,8 +8,16 @@ public static unsafe class GuiCalls
 {
     private sealed class ElfGuiApp : AppBase
     {
+        public int Handle { get; set; }
+
         public ElfGuiApp(string title) : base(title) { }
+
         public override void Load() { }
+
+        public override void Close()
+        {
+            OnAppClosed(this);
+        }
     }
 
     private sealed class GuiControlEntry
@@ -32,35 +40,28 @@ public static unsafe class GuiCalls
     public const int ControlProgressBar = 7;
     public const int ControlSeparator = 8;
 
-    public static void Begin()
-    {
-        Apps.Clear();
-        Controls.Clear();
-        _nextWindowHandle = 1;
-        _nextControlHandle = 1;
-    }
+    public static void Begin() { }
 
-    public static void End()
-    {
-        Controls.Clear();
+    public static void End() { }
 
-        while (Apps.Count > 0)
+    private static void OnAppClosed(ElfGuiApp app)
+    {
+        int handle = -1;
+
+        foreach (var item in Apps)
         {
-            int handle = 0;
-            ElfGuiApp? app = null;
-
-            foreach (var item in Apps)
+            if (ReferenceEquals(item.Value, app))
             {
                 handle = item.Key;
-                app = item.Value;
                 break;
             }
-
-            Apps.Remove(handle);
-
-            if (app != null && WindowManager.GetWindows().Contains(app.Window))
-                WindowManager.Remove(app.Window);
         }
+
+        if (handle < 0)
+            return;
+
+        RemoveControlsForWindow(handle);
+        Apps.Remove(handle);
     }
 
     private static string ReadString(byte* value)
@@ -112,6 +113,7 @@ public static unsafe class GuiCalls
             app.Window.SetSize(width, height);
 
             int handle = _nextWindowHandle++;
+            app.Handle = handle;
             Apps.Add(handle, app);
             Init.MarkSceneDirty();
             return handle;
