@@ -27,7 +27,7 @@ public static unsafe class ElfExecutor
             if (ElfSyscalls.LastError != null)
                 throw new IOException("ELF syscall failed.", ElfSyscalls.LastError);
 
-            return result;
+            return ElfSyscalls.ExitRequested ? ElfSyscalls.ExitCode : result;
         }
         finally
         {
