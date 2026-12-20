@@ -6,6 +6,7 @@ using HolmiumOS.Terminal.Commands.System;
 using HolmiumOS.Terminal.Commands.Fun;
 using HolmiumOS.Terminal.Commands.Network;
 using HolmiumOS.Terminal.Commands.Storage;
+using HolmiumOS.Drivers.ELF.Integration;
 
 namespace HolmiumOS.Terminal.Commands
 {
@@ -26,7 +27,17 @@ namespace HolmiumOS.Terminal.Commands
 
         public bool TryGet(string name, out ICommand? command)
         {
-            return _commands.TryGetValue(name, out command);
+            if (_commands.TryGetValue(name, out command))
+                return true;
+
+            if (name.EndsWith(".elf", StringComparison.OrdinalIgnoreCase))
+            {
+                command = new ElfCommand(name);
+                return true;
+            }
+
+            command = null;
+            return false;
         }
 
         public IEnumerable<ICommand> GetAll()
