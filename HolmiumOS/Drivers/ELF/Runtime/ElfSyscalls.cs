@@ -10,16 +10,18 @@ public static unsafe class ElfSyscalls
     public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
     {
         FilesystemCalls.Begin(stdin, stdout, stderr, workingDirectory);
+        GuiCalls.Begin();
     }
 
     public static void End()
     {
+        GuiCalls.End();
         FilesystemCalls.End();
     }
 
     public static void** CreateApiTable()
     {
-        const int syscallCount = 28;
+        const int syscallCount = 35;
         void** table = (void**)NativeMemory.Alloc((nuint)(syscallCount * sizeof(void*)));
         if (table == null) throw new OutOfMemoryException();
 
@@ -52,6 +54,14 @@ public static unsafe class ElfSyscalls
         table[25] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, nint>)&FilesystemCalls.GetFiles;
         table[26] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, nint>)&FilesystemCalls.GetDirectories;
         table[27] = (void*)(delegate* unmanaged[Cdecl]<int>)&FilesystemCalls.GetErrno;
+
+        table[28] = (void*)(delegate* unmanaged[Cdecl]<byte*, int, int, int, int, int>)&GuiCalls.WindowCreate;
+        table[29] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.WindowDestroy;
+        table[30] = (void*)(delegate* unmanaged[Cdecl]<int, byte*, int>)&GuiCalls.WindowSetTitle;
+        table[31] = (void*)(delegate* unmanaged[Cdecl]<int, int, int, int>)&GuiCalls.WindowSetSize;
+        table[32] = (void*)(delegate* unmanaged[Cdecl]<int, int, int, int>)&GuiCalls.WindowSetPosition;
+        table[33] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.WindowShow;
+        table[34] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&GuiCalls.WindowHide;
 
         return table;
     }
