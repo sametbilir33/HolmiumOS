@@ -53,6 +53,11 @@ public static unsafe class GuiCalls
     public const int ControlComboBox = 10;
     public const int ControlListBox = 11;
     public const int ControlNumericUpDown = 12;
+    public const int ControlStatusBar = 13;
+    public const int ControlLinkLabel = 14;
+    public const int ControlDataGrid = 15;
+    public const int ControlListView = 16;
+    public const int ControlScrollBar = 17;
 
     public static void Begin() { }
 
@@ -263,6 +268,8 @@ public static unsafe class GuiCalls
                 list.AddItem(value);
                 list.Invalidate();
                 break;
+            case DataGrid grid: grid.AddRow(value); break;
+            case ListView listView: listView.AddRow(value); break;
             default:
                 return -1;
         }
@@ -285,6 +292,8 @@ public static unsafe class GuiCalls
             case ListBox list:
                 list.Clear();
                 break;
+            case DataGrid grid: grid.Rows.Clear(); break;
+            case ListView listView: listView.Clear(); break;
             default:
                 return -1;
         }
@@ -325,6 +334,8 @@ public static unsafe class GuiCalls
         {
             ComboBox combo => combo.SelectedIndex,
             ListBox list => list.SelectedIndex,
+            DataGrid grid => grid.SelectedRow,
+            ListView listView => listView.SelectedIndex,
             _ => -1
         };
     }
@@ -343,6 +354,9 @@ public static unsafe class GuiCalls
             case ListBox list:
                 if (index < 0 || index >= list.Items.Count) return -1;
                 list.SelectIndex(index);
+                break;
+            case ListView listView:
+                listView.SelectIndex(index);
                 break;
             default:
                 return -1;
@@ -375,6 +389,11 @@ public static unsafe class GuiCalls
                 ControlComboBox => new ComboBox(x, y, width),
                 ControlListBox => new ListBox(x, y, width, height),
                 ControlNumericUpDown => new NumericUpDown(x, y, width, height),
+                ControlStatusBar => new StatusBar(value, x, y, width),
+                ControlLinkLabel => new LinkLabel(value, x, y),
+                ControlDataGrid => new DataGrid(x, y, width, height),
+                ControlListView => new ListView(x, y, width, height),
+                ControlScrollBar => new ScrollBar(x, y, width, height),
                 _ => null
             };
 
@@ -435,6 +454,8 @@ public static unsafe class GuiCalls
             case CheckBox checkBox: checkBox.Text = value; break;
             case RadioButton radioButton: radioButton.Text = value; break;
             case ToggleSwitch toggleSwitch: toggleSwitch.Text = value; break;
+            case StatusBar statusBar: statusBar.Text = value; break;
+            case LinkLabel linkLabel: linkLabel.Text = value; break;
             default: return -1;
         }
 
@@ -457,6 +478,8 @@ public static unsafe class GuiCalls
             CheckBox checkBox => checkBox.Text,
             RadioButton radioButton => radioButton.Text,
             ToggleSwitch toggleSwitch => toggleSwitch.Text,
+            StatusBar statusBar => statusBar.Text,
+            LinkLabel linkLabel => linkLabel.Text,
             _ => string.Empty
         };
 
@@ -502,6 +525,7 @@ public static unsafe class GuiCalls
             case NumericUpDown numeric: numeric.Value = value; break;
             case ComboBox combo when value >= 0 && value < combo.Items.Count: combo.SelectedIndex = value; break;
             case ListBox list when value >= 0 && value < list.Items.Count: list.SelectIndex(value); break;
+            case ScrollBar scrollBar: scrollBar.Value = value; break;
             default:
                 return -1;
         }
@@ -643,6 +667,7 @@ public static unsafe class GuiCalls
             NumericUpDown numeric => numeric.Value,
             ComboBox combo => combo.SelectedIndex,
             ListBox list => list.SelectedIndex,
+            ScrollBar scrollBar => scrollBar.Value,
             _ => 0
         };
     }
