@@ -544,6 +544,67 @@ public static unsafe class GuiCalls
         return 0;
     }
 
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlGetBounds(int handle, int* bounds)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null || bounds == null) return -1;
+        bounds[0] = entry.Control.X;
+        bounds[1] = entry.Control.Y;
+        bounds[2] = entry.Control.Width;
+        bounds[3] = entry.Control.Height;
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlGetEnabled(int handle)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        return entry == null ? -1 : entry.Control.Enabled ? 1 : 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlGetVisible(int handle)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        return entry == null ? -1 : entry.Control.Visible ? 1 : 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlGetFocused(int handle)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        return entry == null ? -1 : entry.Control.Focused ? 1 : 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlSetToolTip(int handle, byte* text)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null || text == null) return -1;
+        entry.Control.ToolTipText = ReadString(text);
+        entry.Control.Invalidate();
+        Init.MarkSceneDirty();
+        return 0;
+    }
+
+    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
+    public static int ControlGetToolTip(int handle, byte* buffer, nuint capacity)
+    {
+        GuiControlEntry? entry = GetControl(handle);
+        if (entry == null) return -1;
+        byte[] bytes = Encoding.UTF8.GetBytes(entry.Control.ToolTipText ?? string.Empty);
+        if (buffer != null && capacity > 0)
+        {
+            int count = (int)Math.Min((nuint)bytes.Length, Math.Min(capacity - 1, (nuint)int.MaxValue));
+            bytes.AsSpan(0, count).CopyTo(new Span<byte>(buffer, count));
+            buffer[count] = 0;
+        }
+        return bytes.Length;
+    }
+
+
     [global::System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(global::System.Runtime.CompilerServices.CallConvCdecl) })]
     public static int ControlSetBounds(int handle, int x, int y, int width, int height)
     {
