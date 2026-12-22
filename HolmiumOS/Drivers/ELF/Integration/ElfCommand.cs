@@ -19,7 +19,7 @@ public sealed class ElfCommand : ICommand
     {
         try
         {
-            return ElfRuntime.Run(_path, context.WorkingDirectory, context.StandardInput, context.StandardOutput, context.StandardError);
+            return ElfRuntime.Run(_path, context.WorkingDirectory, context.StandardInput, context.StandardOutput, context.StandardError, context.EnvironmentVariables);
         }
         catch (Exception ex)
         {

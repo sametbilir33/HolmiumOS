@@ -1,5 +1,4 @@
 using System.Text;
-using HolmiumOS.System;
 
 namespace HolmiumOS.Terminal.Commands.VFS
 {

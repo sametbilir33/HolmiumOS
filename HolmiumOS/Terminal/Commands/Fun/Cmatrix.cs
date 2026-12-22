@@ -1,4 +1,3 @@
-using HolmiumOS.Terminal;
 using System.Text;
 
 namespace HolmiumOS.Terminal.Commands.Fun

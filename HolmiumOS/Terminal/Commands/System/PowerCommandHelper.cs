@@ -1,4 +1,3 @@
-using System.Threading.Tasks;
 using HolmiumOS.System;
 
 namespace HolmiumOS.Terminal.Commands.System

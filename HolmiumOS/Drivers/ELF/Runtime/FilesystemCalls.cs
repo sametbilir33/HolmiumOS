@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using HolmiumOS.System;
+using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Drivers.ELF.Runtime;
 
@@ -23,13 +24,13 @@ public static unsafe class FilesystemCalls
     private static int _errno;
     private static int _exitCode;
     private static bool _exitRequested;
-
+    private static EnvironmentVariables? _environmentVariables;
     public static bool ExitRequested => _exitRequested;
     public static int ExitCode => _exitCode;
     private static readonly Stack<int> FreeDescriptors = new();
     private static Stream? _stderr;
 
-    public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
+    public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory, EnvironmentVariables environmentVariables)
     {
         if (_stdout != null) throw new InvalidOperationException("An ELF is already running.");
         _stdin = stdin ?? throw new ArgumentNullException(nameof(stdin));
@@ -42,6 +43,7 @@ public static unsafe class FilesystemCalls
         _exitRequested = false;
         Descriptors.Clear();
         FreeDescriptors.Clear();
+        _environmentVariables = environmentVariables ?? throw new ArgumentNullException(nameof(environmentVariables));
     }
 
     public static void End()
@@ -54,6 +56,19 @@ public static unsafe class FilesystemCalls
         _stderr = null;
         _currentDirectory = "/";
         _nextDescriptor = 3;
+        _environmentVariables = null;
+    }
+
+    public static bool TryGetEnvironment(string name, out string value)
+    {
+        if (_environmentVariables == null) throw new InvalidOperationException("Environment is unavailable.");
+        return _environmentVariables.TryGet(name, out value);
+    }
+
+    public static void SetEnvironment(string name, string value)
+    {
+        if (_environmentVariables == null) throw new InvalidOperationException("Environment is unavailable.");
+        _environmentVariables.Set(name, value);
     }
 
     public static void ClearError() => _errno = 0;

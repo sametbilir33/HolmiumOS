@@ -1,5 +1,3 @@
-using System.Threading;
-
 namespace HolmiumOS.Terminal
 {
     public class TerminalSession

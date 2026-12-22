@@ -1,6 +1,3 @@
-using System;
-using HolmiumOS.Terminal.Commands.Crypto;
-
 namespace HolmiumOS.Terminal.Commands.Crypto
 {
     public sealed class MD5 : ICommand

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using HolmiumOS.System;
 
 namespace HolmiumOS.Terminal.Commands.VFS

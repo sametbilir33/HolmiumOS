@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using HolmiumOS.System;
 
 namespace HolmiumOS.Terminal.Commands.Crypto

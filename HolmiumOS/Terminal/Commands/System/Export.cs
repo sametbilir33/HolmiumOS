@@ -1,5 +1,3 @@
-using HolmiumOS.Terminal.Commands;
-
 namespace HolmiumOS.Terminal.Commands.System
 {
     public sealed class Export : ICommand

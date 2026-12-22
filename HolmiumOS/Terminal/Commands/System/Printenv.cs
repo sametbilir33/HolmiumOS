@@ -1,5 +1,3 @@
-using HolmiumOS.Terminal;
-
 namespace HolmiumOS.Terminal.Commands.System
 {
     public sealed class Printenv : ICommand

@@ -1,4 +1,3 @@
-using System;
 using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.System

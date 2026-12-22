@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Drivers.ELF.Runtime;
 
@@ -7,11 +8,10 @@ public static unsafe class ElfSyscalls
     public static bool ExitRequested => FilesystemCalls.ExitRequested;
     public static int ExitCode => FilesystemCalls.ExitCode;
 
-    public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
+    public static void Begin(Stream stdin, Stream stdout, Stream stderr, string workingDirectory, EnvironmentVariables environmentVariables)
     {
-        FilesystemCalls.Begin(stdin, stdout, stderr, workingDirectory);
+        FilesystemCalls.Begin(stdin, stdout, stderr, workingDirectory, environmentVariables);
     }
-
     public static void End()
     {
         FilesystemCalls.End();
@@ -19,7 +19,7 @@ public static unsafe class ElfSyscalls
 
     public static void** CreateApiTable()
     {
-        const int syscallCount = 34;
+        const int syscallCount = 42;
 
         void** table = (void**)NativeMemory.Alloc((nuint)(syscallCount * sizeof(void*)));
         if (table == null) throw new OutOfMemoryException();
@@ -60,6 +60,15 @@ public static unsafe class ElfSyscalls
         table[31] = (void*)(delegate* unmanaged[Cdecl]<long, int>)&SystemCalls.Sleep;
         table[32] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, int>)&SystemCalls.Random;
         table[33] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&FilesystemCalls.Flush;
+
+        table[34] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, nuint, nint>)&SystemCalls.GetEnv;
+        table[35] = (void*)(delegate* unmanaged[Cdecl]<byte*, byte*, int>)&SystemCalls.SetEnv;
+        table[36] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nuint>)&SystemCalls.Hostname;
+        table[37] = (void*)(delegate* unmanaged[Cdecl]<int>)&SystemCalls.Reboot;
+        table[38] = (void*)(delegate* unmanaged[Cdecl]<int, int>)&SystemCalls.Power;
+        table[39] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nint>)&SystemCalls.Info;
+        table[40] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nint>)&SystemCalls.Mem;
+        table[41] = (void*)(delegate* unmanaged[Cdecl]<byte*, nuint, nint>)&SystemCalls.Net;
 
         return table;
     }

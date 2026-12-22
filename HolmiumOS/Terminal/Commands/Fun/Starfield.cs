@@ -1,5 +1,3 @@
-using HolmiumOS.Terminal;
-
 namespace HolmiumOS.Terminal.Commands.Fun
 {
     public sealed class Starfield : ICommand

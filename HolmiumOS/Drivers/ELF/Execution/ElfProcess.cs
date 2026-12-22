@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using HolmiumOS.Drivers.ELF.Loading;
 using HolmiumOS.Drivers.ELF.Runtime;
+using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Drivers.ELF.Execution;
 
@@ -14,12 +15,13 @@ public sealed unsafe class ElfProcess : IDisposable
     private void** _api;
     private bool _sessionStarted;
     private bool _disposed;
+    private readonly EnvironmentVariables _environmentVariables;
 
     public int ProcessId { get; }
     public bool IsDisposed => _disposed;
     public int ExitCode { get; private set; }
 
-    internal ElfProcess(int processId, ElfMemory memory, Stream stdin, Stream stdout, Stream stderr, string workingDirectory)
+    internal ElfProcess(int processId, ElfMemory memory, Stream stdin, Stream stdout, Stream stderr, string workingDirectory, EnvironmentVariables environmentVariables)
     {
         ProcessId = processId;
         _memory = memory ?? throw new ArgumentNullException(nameof(memory));
@@ -27,6 +29,7 @@ public sealed unsafe class ElfProcess : IDisposable
         _stdout = stdout ?? throw new ArgumentNullException(nameof(stdout));
         _stderr = stderr ?? throw new ArgumentNullException(nameof(stderr));
         _workingDirectory = workingDirectory ?? "/";
+        _environmentVariables = environmentVariables ?? throw new ArgumentNullException(nameof(environmentVariables));
     }
 
     public int Start()
@@ -38,7 +41,7 @@ public sealed unsafe class ElfProcess : IDisposable
 
         try
         {
-            ElfSyscalls.Begin(_stdin, _stdout, _stderr, _workingDirectory);
+            ElfSyscalls.Begin(_stdin, _stdout, _stderr, _workingDirectory, _environmentVariables);
             _sessionStarted = true;
 
             var entry = (delegate* unmanaged[Cdecl]<void**, int>)_memory.EntryPoint;

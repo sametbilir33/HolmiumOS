@@ -1,7 +1,3 @@
-using HolmiumOS.Terminal;
-using System;
-using System.Threading;
-
 namespace HolmiumOS.Terminal.Commands.Fun
 {
     public sealed class Pipes : ICommand

@@ -1,5 +1,3 @@
-using System;
-
 namespace HolmiumOS.Terminal.Commands.Crypto
 {
     public sealed class VerifyMD5 : ICommand

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Cosmos.Kernel.System.Network;
 using Cosmos.Kernel.System.Network.Protocols.Dns;
 using NetworkManager = HolmiumOS.Network.NetworkManager;

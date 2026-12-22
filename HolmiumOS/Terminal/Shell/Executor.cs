@@ -1,7 +1,6 @@
 using System.Text;
 using HolmiumOS.System;
 using HolmiumOS.Terminal.Commands;
-using HolmiumOS.Terminal;
 
 namespace HolmiumOS.Terminal.Shell
 {
@@ -238,7 +237,8 @@ namespace HolmiumOS.Terminal.Shell
                     args => ExecuteNested(args, input, output, error, session, cancellationToken),
                     () => session?.Close(),
                     cancellationToken,
-                    session: session);
+                    session: session,
+                    environmentVariables: session?.EnvironmentVariables);
         }
 
         private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session, CancellationToken cancellationToken = default)
