@@ -1,12 +1,18 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Input.Layouts;
 using HolmiumOS.GUI;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.System
 {
     public static class UserConfig
     {
+        private const string LogSource = "UserConfig";
+
         private static string ConfigDir =>
             UserManager.IsLoggedIn
                 ? UserManager.HomeDirectory.TrimEnd('/') + "/.config"
@@ -19,37 +25,51 @@ namespace HolmiumOS.System
 
         public static string CurrentKeyboardLayout { get; private set; } = "tr";
 
-        public static void SaveWallpaper(string path)
+        public static bool SaveWallpaper(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
-                return;
+            {
+                LogManager.Warning(LogSource, "SaveWallpaper bos yol aldi.");
+                return false;
+            }
 
-            try
+            if (!UserManager.IsLoggedIn)
             {
-                Directory.CreateDirectory(ConfigDir);
-                File.WriteAllText(WallpaperConfigPath, "image:" + path.Trim());
+                LogManager.Warning(LogSource, "Oturum acilmadan duvar kagidi kaydedilemez.");
+                return false;
             }
-            catch
-            {
-            }
+
+            string configDir = ConfigDir;
+            if (!FileSystemManager.DirectoryExists(configDir) && !FileSystemManager.CreateDirectory(configDir))
+                return false;
+
+            return FileSystemManager.WriteFile(WallpaperConfigPath, "image:" + path.Trim());
         }
 
-        public static void SaveBackgroundColor(Color color)
+        public static bool SaveBackgroundColor(Color color)
         {
-            try
+            if (!UserManager.IsLoggedIn)
             {
-                Directory.CreateDirectory(ConfigDir);
-                File.WriteAllText(WallpaperConfigPath, $"color:{color.A},{color.R},{color.G},{color.B}");
+                LogManager.Warning(LogSource, "Oturum acilmadan arkaplan rengi kaydedilemez.");
+                return false;
             }
-            catch
-            {
-            }
+
+            string configDir = ConfigDir;
+            if (!FileSystemManager.DirectoryExists(configDir) && !FileSystemManager.CreateDirectory(configDir))
+                return false;
+
+            return FileSystemManager.WriteFile(
+                WallpaperConfigPath,
+                $"color:{color.A},{color.R},{color.G},{color.B}");
         }
 
         public static bool ApplyKeyboardLayout(string layout, bool save = true)
         {
             if (string.IsNullOrWhiteSpace(layout))
+            {
+                LogManager.Warning(LogSource, "ApplyKeyboardLayout bos duzen aldi.");
                 return false;
+            }
 
             string normalized = layout.Trim().ToLowerInvariant();
             switch (normalized)
@@ -76,6 +96,7 @@ namespace HolmiumOS.System
                     KeyboardManager.SetLayout(new TRStandardLayout());
                     break;
                 default:
+                    LogManager.Warning(LogSource, $"Desteklenmeyen klavye duzeni: '{layout}'");
                     return false;
             }
 
@@ -83,24 +104,17 @@ namespace HolmiumOS.System
 
             if (save)
             {
-                try
-                {
-                    Directory.CreateDirectory(ConfigDir);
-                    File.WriteAllText(KeyboardConfigPath, normalized);
-                }
-                catch
-                {
-                }
+                string configDir = ConfigDir;
+                if (!FileSystemManager.DirectoryExists(configDir) && !FileSystemManager.CreateDirectory(configDir))
+                    LogManager.Warning(LogSource, $"Kullanici config dizini olusturulamadi: {configDir}");
+                else if (!FileSystemManager.WriteFile(KeyboardConfigPath, normalized))
+                    LogManager.Warning(LogSource, $"Klavye duzeni kaydedilemedi: {KeyboardConfigPath}");
 
-                try
-                {
-                    string etcDir = UserManager.StorageRoot.TrimEnd('/') + "/etc";
-                    Directory.CreateDirectory(etcDir);
-                    File.WriteAllText(SystemKeyboardConfigPath, normalized);
-                }
-                catch
-                {
-                }
+                string etcDir = UserManager.StorageRoot.TrimEnd('/') + "/etc";
+                if (!FileSystemManager.DirectoryExists(etcDir) && !FileSystemManager.CreateDirectory(etcDir))
+                    LogManager.Warning(LogSource, $"Sistem etc dizini olusturulamadi: {etcDir}");
+                else if (!FileSystemManager.WriteFile(SystemKeyboardConfigPath, normalized))
+                    LogManager.Warning(LogSource, $"Sistem klavye duzeni kaydedilemedi: {SystemKeyboardConfigPath}");
             }
 
             return true;
@@ -113,46 +127,52 @@ namespace HolmiumOS.System
 
             try
             {
-                if (File.Exists(WallpaperConfigPath))
+                if (FileSystemManager.FileExists(WallpaperConfigPath))
                 {
-                    string raw = File.ReadAllText(WallpaperConfigPath).Trim();
+                    string raw = FileSystemManager.ReadFile(WallpaperConfigPath).Trim();
                     if (raw.StartsWith("image:", StringComparison.OrdinalIgnoreCase))
                     {
                         string path = raw.Substring(6).Trim();
-                        if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                        if (!string.IsNullOrEmpty(path) && FileSystemManager.FileExists(path))
                             Init.SetWallpaper(path);
                     }
                     else if (raw.StartsWith("color:", StringComparison.OrdinalIgnoreCase))
                     {
                         string[] parts = raw.Substring(6).Split(',');
                         if (parts.Length == 4 &&
-                            int.TryParse(parts[0], out int a) &&
-                            int.TryParse(parts[1], out int r) &&
-                            int.TryParse(parts[2], out int g) &&
-                            int.TryParse(parts[3], out int b))
+                            byte.TryParse(parts[0], out byte a) &&
+                            byte.TryParse(parts[1], out byte r) &&
+                            byte.TryParse(parts[2], out byte g) &&
+                            byte.TryParse(parts[3], out byte b))
                         {
                             Init.SetDesktopBackground(Color.FromArgb(a, r, g, b));
+                        }
+                        else
+                        {
+                            LogManager.Warning(LogSource, $"Gecersiz arkaplan rengi formati: '{raw}'");
                         }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                LogManager.Error(LogSource, $"Duvar kagidi uygulanamadi: {ex.Message}");
             }
 
             try
             {
                 string? layout = null;
-                if (File.Exists(KeyboardConfigPath))
-                    layout = File.ReadAllText(KeyboardConfigPath).Trim();
-                else if (File.Exists(SystemKeyboardConfigPath))
-                    layout = File.ReadAllText(SystemKeyboardConfigPath).Trim();
+                if (FileSystemManager.FileExists(KeyboardConfigPath))
+                    layout = FileSystemManager.ReadFile(KeyboardConfigPath).Trim();
+                else if (FileSystemManager.FileExists(SystemKeyboardConfigPath))
+                    layout = FileSystemManager.ReadFile(SystemKeyboardConfigPath).Trim();
 
                 if (!string.IsNullOrWhiteSpace(layout))
                     ApplyKeyboardLayout(layout, save: false);
             }
-            catch
+            catch (Exception ex)
             {
+                LogManager.Error(LogSource, $"Klavye duzeni uygulanamadi: {ex.Message}");
             }
         }
 
@@ -187,6 +207,7 @@ namespace HolmiumOS.System
             catch (Exception ex)
             {
                 error = ex.Message;
+                LogManager.Error(LogSource, $"Masaustu simge konumlari okunamadi: {ex.Message}");
             }
 
             return positions;
@@ -196,7 +217,11 @@ namespace HolmiumOS.System
         {
             error = null;
             if (!UserManager.IsLoggedIn)
+            {
+                error = "Oturum acilmamis.";
+                LogManager.Warning(LogSource, "Oturum acilmadan masaustu simge konumlari kaydedilemez.");
                 return false;
+            }
 
             var lines = new List<string>();
             foreach (var item in iconPositions)
@@ -204,15 +229,25 @@ namespace HolmiumOS.System
 
             try
             {
-                if (!FileSystemManager.DirectoryExists(ConfigDir))
-                    FileSystemManager.CreateDirectory(ConfigDir);
+                string configDir = ConfigDir;
+                if (!FileSystemManager.DirectoryExists(configDir) && !FileSystemManager.CreateDirectory(configDir))
+                {
+                    error = "Config dizini olusturulamadi.";
+                    return false;
+                }
 
-                FileSystemManager.WriteFile(DesktopLayoutConfigPath, string.Join(Environment.NewLine, lines));
+                if (!FileSystemManager.WriteFile(DesktopLayoutConfigPath, string.Join(Environment.NewLine, lines)))
+                {
+                    error = "Masaustu duzeni dosyaya yazilamadi.";
+                    return false;
+                }
+
                 return true;
             }
             catch (Exception ex)
             {
                 error = ex.Message;
+                LogManager.Error(LogSource, $"Masaustu simge konumlari kaydedilemedi: {ex.Message}");
                 return false;
             }
         }

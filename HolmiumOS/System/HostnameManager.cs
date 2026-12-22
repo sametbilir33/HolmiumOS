@@ -1,53 +1,103 @@
+using System;
+using System.IO;
+using HolmiumOS.Messaging.Logging;
 
 namespace HolmiumOS.System
 {
     public static class HostnameManager
     {
+        private const string LogSource = "HostnameManager";
         private const string HostnameFile = "/mnt/etc/hostname";
-        private static string _hostname = "holmium";
+        private const string HostnameDir = "/mnt/etc";
 
-        public static string Hostname => GetHostname();
+        private static readonly object StateLock = new object();
+        private static string _hostname = "holmium";
+        private static bool _initialized;
+
+        public static string Hostname
+        {
+            get
+            {
+                lock (StateLock)
+                    return _hostname;
+            }
+        }
 
         public static void Initialize()
         {
-            if (!File.Exists(HostnameFile))
-                File.WriteAllText(HostnameFile, _hostname);
+            lock (StateLock)
+            {
+                try
+                {
+                    if (!Directory.Exists(HostnameDir))
+                        Directory.CreateDirectory(HostnameDir);
 
-            GetHostname();
+                    if (!File.Exists(HostnameFile))
+                    {
+                        File.WriteAllText(HostnameFile, _hostname);
+                        _initialized = true;
+                        return;
+                    }
+
+                    string content = File.ReadAllText(HostnameFile).Trim().ToLowerInvariant();
+                    if (IsValid(content))
+                        _hostname = content;
+                    else
+                        LogManager.Warning(LogSource, $"Gecersiz hostname dosyasi icerigi, varsayilan korunuyor: '{content}'");
+
+                    _initialized = true;
+                }
+                catch (Exception ex)
+                {
+                    LogManager.Error(LogSource, $"Initialize hatasi: {ex.Message}");
+                }
+            }
         }
 
         public static string GetHostname()
         {
-            try
+            lock (StateLock)
             {
-                if (!File.Exists(HostnameFile))
-                    return _hostname;
+                if (!_initialized)
+                    InitializeUnlocked();
 
-                string hostname = File.ReadAllText(HostnameFile).Trim().ToLowerInvariant();
-
-                if (IsValid(hostname))
-                    _hostname = hostname;
+                return _hostname;
             }
-            catch
-            {
-                // Dosya okunamazsa son geçerli hostname kullanılır.
-            }
-
-            return _hostname;
         }
 
-        public static void SetHostname(string hostname)
+        public static bool SetHostname(string hostname)
         {
-            if (hostname == null)
-                throw new ArgumentNullException(nameof(hostname));
+            if (string.IsNullOrWhiteSpace(hostname))
+            {
+                LogManager.Warning(LogSource, "SetHostname bos veya null deger aldi.");
+                return false;
+            }
 
-            hostname = hostname.Trim().ToLowerInvariant();
+            string normalized = hostname.Trim().ToLowerInvariant();
+            if (!IsValid(normalized))
+            {
+                LogManager.Warning(LogSource, $"Gecersiz hostname reddedildi: '{hostname}'");
+                return false;
+            }
 
-            if (!IsValid(hostname))
-                throw new ArgumentException("Invalid hostname.", nameof(hostname));
+            lock (StateLock)
+            {
+                try
+                {
+                    if (!Directory.Exists(HostnameDir))
+                        Directory.CreateDirectory(HostnameDir);
 
-            File.WriteAllText(HostnameFile, hostname);
-            _hostname = hostname;
+                    File.WriteAllText(HostnameFile, normalized);
+                    _hostname = normalized;
+                    _initialized = true;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    LogManager.Error(LogSource, $"SetHostname hatasi ('{normalized}'): {ex.Message}");
+                    return false;
+                }
+            }
         }
 
         public static bool IsValid(string hostname)
@@ -60,6 +110,34 @@ namespace HolmiumOS.System
                     return false;
 
             return true;
+        }
+
+        private static void InitializeUnlocked()
+        {
+            try
+            {
+                if (!Directory.Exists(HostnameDir))
+                    Directory.CreateDirectory(HostnameDir);
+
+                if (!File.Exists(HostnameFile))
+                {
+                    File.WriteAllText(HostnameFile, _hostname);
+                    _initialized = true;
+                    return;
+                }
+
+                string content = File.ReadAllText(HostnameFile).Trim().ToLowerInvariant();
+                if (IsValid(content))
+                    _hostname = content;
+                else
+                    LogManager.Warning(LogSource, $"Gecersiz hostname dosyasi icerigi: '{content}'");
+
+                _initialized = true;
+            }
+            catch (Exception ex)
+            {
+                LogManager.Error(LogSource, $"GetHostname okuma hatasi: {ex.Message}");
+            }
         }
     }
 }

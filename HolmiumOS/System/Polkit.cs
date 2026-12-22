@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using HolmiumOS.Messaging.Logging;
+
 namespace HolmiumOS.System
 {
     public static class PolkitActions
@@ -38,6 +42,9 @@ namespace HolmiumOS.System
 
     public static class Polkit
     {
+        private const string LogSource = "Polkit";
+        private const long GrantLifetimeMs = 120_000;
+
         private readonly struct AuthorizationGrant
         {
             public readonly string UserName;
@@ -50,7 +57,7 @@ namespace HolmiumOS.System
             }
         }
 
-        private const long GrantLifetimeMs = 120_000;
+        private static readonly object StateLock = new object();
         private static readonly Dictionary<string, AuthorizationGrant> Grants =
             new Dictionary<string, AuthorizationGrant>(StringComparer.Ordinal);
         private static readonly Dictionary<long, (PolkitAuthorizationRequest request, Action<bool> callback)> Pending =
@@ -66,46 +73,60 @@ namespace HolmiumOS.System
 
         public static int GetRemainingSeconds()
         {
-            if (!UserManager.IsLoggedIn || UserManager.IsRoot)
+            string? currentUser = UserManager.CurrentUser;
+            if (!UserManager.IsLoggedIn || UserManager.IsRoot || string.IsNullOrWhiteSpace(currentUser))
                 return 0;
 
             long maxRemainingMs = 0;
             long now = Environment.TickCount64;
-            var expired = new List<string>();
 
-            foreach (var pair in Grants)
+            lock (StateLock)
             {
-                if (pair.Value.ExpiresAt <= now ||
-                    !pair.Value.UserName.Equals(UserManager.CurrentUser, StringComparison.OrdinalIgnoreCase))
+                var expired = new List<string>();
+
+                foreach (var pair in Grants)
                 {
-                    expired.Add(pair.Key);
-                    continue;
+                    if (pair.Value.ExpiresAt <= now ||
+                        !string.Equals(pair.Value.UserName, currentUser, StringComparison.OrdinalIgnoreCase))
+                    {
+                        expired.Add(pair.Key);
+                        continue;
+                    }
+
+                    long remaining = pair.Value.ExpiresAt - now;
+                    if (remaining > maxRemainingMs)
+                        maxRemainingMs = remaining;
                 }
 
-                long remaining = pair.Value.ExpiresAt - now;
-                if (remaining > maxRemainingMs)
-                    maxRemainingMs = remaining;
+                for (int i = 0; i < expired.Count; i++)
+                    Grants.Remove(expired[i]);
             }
-
-            for (int i = 0; i < expired.Count; i++)
-                Grants.Remove(expired[i]);
 
             return maxRemainingMs <= 0 ? 0 : (int)Math.Ceiling(maxRemainingMs / 1000.0);
         }
 
         private static bool HasActiveGrant(string actionId)
         {
-            if (!Grants.TryGetValue(actionId, out AuthorizationGrant grant))
+            string? currentUser = UserManager.CurrentUser;
+            if (string.IsNullOrWhiteSpace(currentUser))
                 return false;
 
-            if (grant.ExpiresAt <= Environment.TickCount64 ||
-                !grant.UserName.Equals(UserManager.CurrentUser, StringComparison.OrdinalIgnoreCase))
+            long now = Environment.TickCount64;
+
+            lock (StateLock)
             {
-                Grants.Remove(actionId);
-                return false;
-            }
+                if (!Grants.TryGetValue(actionId, out AuthorizationGrant grant))
+                    return false;
 
-            return true;
+                if (grant.ExpiresAt <= now ||
+                    !string.Equals(grant.UserName, currentUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    Grants.Remove(actionId);
+                    return false;
+                }
+
+                return true;
+            }
         }
 
         public static bool IsAuthorized(string actionId)
@@ -124,22 +145,17 @@ namespace HolmiumOS.System
 
         public static void RequestAuthorization(string actionId, string reason, Action<bool> onCompleted)
         {
-            if (string.IsNullOrWhiteSpace(actionId))
-                throw new ArgumentException("An authorization action ID is required.", nameof(actionId));
             if (onCompleted == null)
-                throw new ArgumentNullException(nameof(onCompleted));
-            if (actionId.Length > 128)
-                throw new ArgumentException("An authorization action ID cannot exceed 128 characters.", nameof(actionId));
-
-            for (int i = 0; i < actionId.Length; i++)
             {
-                char character = actionId[i];
-                bool valid = (character >= 'a' && character <= 'z') ||
-                             (character >= 'A' && character <= 'Z') ||
-                             (character >= '0' && character <= '9') ||
-                             character == '.' || character == '-' || character == '_';
-                if (!valid)
-                    throw new ArgumentException("Action IDs may contain only letters, digits, '.', '-' and '_'.", nameof(actionId));
+                LogManager.Warning(LogSource, "RequestAuthorization null callback ile cagrildi.");
+                return;
+            }
+
+            if (!IsValidActionId(actionId))
+            {
+                LogManager.Warning(LogSource, $"Gecersiz actionId reddedildi: '{actionId}'");
+                onCompleted(false);
+                return;
             }
 
             if (IsAuthorized(actionId))
@@ -148,26 +164,39 @@ namespace HolmiumOS.System
                 return;
             }
 
-            if (!UserManager.IsLoggedIn || AuthorizationRequested == null)
+            string? currentUser = UserManager.CurrentUser;
+            Action<PolkitAuthorizationRequest>? handler;
+            PolkitAuthorizationRequest request;
+
+            lock (StateLock)
             {
-                onCompleted(false);
-                return;
+                handler = AuthorizationRequested;
+                if (!UserManager.IsLoggedIn || string.IsNullOrWhiteSpace(currentUser) || handler == null)
+                {
+                    onCompleted(false);
+                    return;
+                }
+
+                long id = ++_nextRequestId;
+                string cleanReason = string.IsNullOrWhiteSpace(reason)
+                    ? "Bu islem yonetici yetkisi gerektiriyor."
+                    : reason.Trim();
+
+                request = new PolkitAuthorizationRequest(id, actionId, cleanReason, currentUser);
+                Pending[id] = (request, onCompleted);
             }
 
-            long id = ++_nextRequestId;
-            var request = new PolkitAuthorizationRequest(
-                id,
-                actionId,
-                string.IsNullOrWhiteSpace(reason) ? "Bu islem yonetici yetkisi gerektiriyor." : reason.Trim(),
-                UserManager.CurrentUser);
-            Pending.Add(id, (request, onCompleted));
-            AuthorizationRequested.Invoke(request);
+            handler.Invoke(request);
         }
 
         public static void RequestAuthorization(string actionId, string reason, Action onAuthorized, Action? onDenied = null)
         {
             if (onAuthorized == null)
-                throw new ArgumentNullException(nameof(onAuthorized));
+            {
+                LogManager.Warning(LogSource, "RequestAuthorization null onAuthorized ile cagrildi.");
+                onDenied?.Invoke();
+                return;
+            }
 
             RequestAuthorization(actionId, reason, granted =>
             {
@@ -180,20 +209,33 @@ namespace HolmiumOS.System
 
         internal static void CompleteRequest(long requestId, bool authenticated)
         {
-            if (!Pending.TryGetValue(requestId, out var pending))
-                return;
+            (PolkitAuthorizationRequest request, Action<bool> callback) pending;
 
-            Pending.Remove(requestId);
+            lock (StateLock)
+            {
+                if (!Pending.TryGetValue(requestId, out pending))
+                    return;
+
+                Pending.Remove(requestId);
+            }
+
+            string? currentUser = UserManager.CurrentUser;
             bool granted = authenticated &&
                 UserManager.IsLoggedIn &&
-                UserManager.CurrentUser.Equals(pending.request.UserName, StringComparison.OrdinalIgnoreCase);
+                !string.IsNullOrWhiteSpace(currentUser) &&
+                string.Equals(currentUser, pending.request.UserName, StringComparison.OrdinalIgnoreCase);
 
             if (granted && !UserManager.IsRoot)
             {
                 long expiresAt = Environment.TickCount64 + GrantLifetimeMs;
                 var grant = new AuthorizationGrant(pending.request.UserName, expiresAt);
-                Grants[pending.request.ActionId] = grant;
-                Grants[PolkitActions.Administrator] = grant;
+
+                lock (StateLock)
+                {
+                    Grants[pending.request.ActionId] = grant;
+                    if (string.Equals(pending.request.ActionId, PolkitActions.Administrator, StringComparison.Ordinal))
+                        Grants[PolkitActions.Administrator] = grant;
+                }
             }
 
             pending.callback(granted);
@@ -201,7 +243,27 @@ namespace HolmiumOS.System
 
         public static void ClearAuthorizations()
         {
-            Grants.Clear();
+            lock (StateLock)
+                Grants.Clear();
+        }
+
+        private static bool IsValidActionId(string actionId)
+        {
+            if (string.IsNullOrWhiteSpace(actionId) || actionId.Length > 128)
+                return false;
+
+            for (int i = 0; i < actionId.Length; i++)
+            {
+                char character = actionId[i];
+                bool valid = (character >= 'a' && character <= 'z') ||
+                             (character >= 'A' && character <= 'Z') ||
+                             (character >= '0' && character <= '9') ||
+                             character == '.' || character == '-' || character == '_';
+                if (!valid)
+                    return false;
+            }
+
+            return true;
         }
     }
 }
