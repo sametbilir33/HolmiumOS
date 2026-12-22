@@ -188,6 +188,20 @@ namespace HolmiumOS.System
             }
         }
 
+        public static FileMetadata GetMetadata(string path)
+        {
+            if (TryGetMetadata(path, out FileMetadata metadata))
+                return metadata;
+
+            throw new IOException($"Metadata okunamadi: {path}");
+        }
+
+        public static void SetLastWriteTimeUtc(string path, DateTime time)
+        {
+            if (!TrySetLastWriteTimeUtc(path, time))
+                throw new IOException($"Dosya zamani degistirilemedi: {path}");
+        }
+
         public static string ResolvePath(string path) => ResolvePath(path, CurrentDirectory);
 
         public static string ResolvePath(string path, string currentDirectory)

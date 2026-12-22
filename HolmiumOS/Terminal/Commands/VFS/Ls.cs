@@ -107,7 +107,10 @@ namespace HolmiumOS.Terminal.Commands.VFS
 
             string canDelete = !isDevice && PermissionManager.CanDelete(path) ? "yes" : "no";
             string type = isDevice ? "c" : "-";
-            string size = isDevice ? "-" : FileSystemManager.GetMetadata(path).Length.ToString("N0", CultureInfo.InvariantCulture);
+            string size = "-";
+
+            if (!isDevice && FileSystemManager.TryGetMetadata(path, out FileSystemManager.FileMetadata metadata))
+                size = metadata.Length.ToString("N0", CultureInfo.InvariantCulture);
 
             VfsCommand.Write(context, $"{type,-4} {mode,-4} {canDelete,-3} {size,10}  {VfsCommand.Name(path)}\n");
         }

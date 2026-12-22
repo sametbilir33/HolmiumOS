@@ -45,8 +45,6 @@ namespace HolmiumOS
 
             InitializeSystem();
             HostnameManager.Initialize();
-            ConfigureKeyboardLayout();
-
             NetworkManager.Init();
 
             try
@@ -80,34 +78,6 @@ namespace HolmiumOS
 
             LogManager.Info("Kernel", "System directories initialized.");
         }
-
-        private static void ConfigureKeyboardLayout()
-        {
-            string layout = "tr";
-            string layoutPath = "/mnt/etc/keyboard-layout";
-
-            if (File.Exists(layoutPath))
-            {
-                try
-                {
-                    layout = File.ReadAllText(layoutPath).Trim().ToLowerInvariant();
-                    LogManager.Info("Kernel", "Keyboard layout loaded: " + layout);
-                }
-                catch (Exception ex)
-                {
-                    LogManager.Warning("Kernel", "Klavye duzeni okunamadi: " + ex.Message);
-                }
-            }
-
-            if (!UserConfig.ApplyKeyboardLayout(layout, save: false))
-            {
-                LogManager.Warning("Kernel", "Bilinmeyen klavye duzeni: " + layout + ". Turkce duzen kullaniliyor.");
-                UserConfig.ApplyKeyboardLayout("tr", save: false);
-            }
-
-            LogManager.Info("Kernel", "Keyboard layout configured.");
-        }
-
         protected override void Run() { }
     }
 }
