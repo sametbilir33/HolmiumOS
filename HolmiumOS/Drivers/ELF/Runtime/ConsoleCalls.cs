@@ -25,4 +25,11 @@ public static unsafe class ConsoleCalls
     {
         FilesystemCalls.RequestExit(code);
     }
+    
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static void Error(byte* data, nuint length)
+    {
+        if (data == null || length > int.MaxValue) return;
+        FilesystemCalls.WriteManaged(2, data, length);
+    }
 }

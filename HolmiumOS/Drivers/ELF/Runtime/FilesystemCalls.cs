@@ -56,6 +56,10 @@ public static unsafe class FilesystemCalls
         _nextDescriptor = 3;
     }
 
+    public static void ClearError() => _errno = 0;
+
+    public static void SetError(Exception exception) => Fail(exception);
+
     public static void RequestExit(int code)
     {
         _exitCode = code;
@@ -404,4 +408,27 @@ public static unsafe class FilesystemCalls
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     public static int GetErrno() => _errno;
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static int Flush(int descriptor)
+    {
+        try
+        {
+            Stream stream = descriptor switch
+            {
+                1 => _stdout!,
+                2 => _stderr!,
+                _ when Descriptors.TryGetValue(descriptor, out Stream? value) => value,
+                _ => throw new IOException("Invalid descriptor.")
+            };
+
+            stream.Flush();
+            _errno = 0;
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            return Fail(ex);
+        }
+    }
 }
