@@ -24,6 +24,9 @@ using HolmiumOS.Messaging.Logging;
 using Sys = Cosmos.Kernel.System;
 using System.Diagnostics;
 
+using Cosmos.Kernel.System.Input;
+using Cosmos.Kernel.System.Input.Layouts;
+
 namespace HolmiumOS
 {
     public class Kernel : Sys.Kernel
@@ -35,6 +38,11 @@ namespace HolmiumOS
             BootTimestamp = Stopwatch.GetTimestamp();
 
             LogManager.Info("Kernel", "HolmiumOS booting...");
+
+////////////////////////////
+KeyboardManager.SetLayout(new TRStandardLayout());
+////////////////////////////
+
 
             if (!StorageManager.Initialize())
             {
