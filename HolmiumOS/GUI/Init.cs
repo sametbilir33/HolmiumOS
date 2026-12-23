@@ -4,6 +4,7 @@ using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
 using HolmiumOS.System;
+using HolmiumOS.Storage;
 
 namespace HolmiumOS.GUI
 {
@@ -77,7 +78,8 @@ namespace HolmiumOS.GUI
         public static string ResourcePath(string path)
         {
             string relativePath = (path ?? string.Empty).TrimStart('/', '\\').Replace('\\', '/');
-            return (IsLiveMode ? "/bootmedia/" : "/mnt/boot/") + relativePath;
+            string root = StorageManager.IsLiveMode ? StorageManager.BootMedia?.MountPoint ?? string.Empty : "/mnt/boot";
+            return string.IsNullOrEmpty(root) ? string.Empty : root.TrimEnd('/') + "/" + relativePath;
         }
 
         public static void SetDesktopBackground(Color color)

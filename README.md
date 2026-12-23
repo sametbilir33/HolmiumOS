@@ -35,12 +35,6 @@ cosmos build
 cosmos run
 ```
 
-## Installing to disk
-
-Boot the ISO in UEFI mode, open the app launcher, and start **Kurulum**. The installer defaults to GPT (recommended) and also offers MBR for compatibility. Both layouts create a FAT32 EFI System Partition, copy the ISO contents, and create root and normal user accounts. The installer erases the entire selected disk; review the disk and partition-table choice carefully before confirming.
-
-The installer supports UEFI and FAT32 only; it does not install a BIOS bootloader. MBR is limited to about 2 TiB on 512-byte-sector disks; GPT is the recommended option for larger disks and modern UEFI systems. After installation, remove the ISO and select the disk in the firmware boot menu. If it is not listed automatically, use the firmware's **Boot from EFI file** option and select `EFI/BOOT/BOOTX64.EFI`.
-
 ## License
 
 Licensed under the [GNU General Public License v3.0 (GPLv3)](LICENSE).

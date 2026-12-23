@@ -1,3 +1,4 @@
+
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Input.Layouts;
 using HolmiumOS.GUI.Controls;
@@ -12,42 +13,8 @@ namespace HolmiumOS.GUI.Apps
         private const string InstallMountPoint = "/install";
 
         private static readonly string[] LayoutIds = ["tr", "us", "gb", "de", "fr", "es", "dvorak"];
-        private static readonly string[] LayoutNames =
-        [
-            "Turkce Q", "US QWERTY", "UK QWERTY", "Almanca QWERTZ",
-            "Fransizca AZERTY", "Ispanyolca QWERTY", "US Dvorak"
-        ];
-        private static readonly string[] PartitionTableNames =
-        [
-            "GPT (Onerilen)", "MBR (Uyumluluk)"
-        ];
-        private static readonly string[] RequiredInstallFiles =
-        [
-            "boot/HolmiumOS.elf",
-            "boot/limine/limine.conf",
-            "EFI/BOOT/BOOTX64.EFI",
-            "Resources/Cosmos.png",
-            "Resources/Cursor.png",
-            "Resources/CursorMove.png",
-            "Resources/CursorResizeE.png",
-            "Resources/CursorResizeN.png",
-            "Resources/CursorResizeNE.png",
-            "Resources/CursorResizeNW.png",
-            "Resources/CursorResizeS.png",
-            "Resources/CursorResizeSE.png",
-            "Resources/CursorResizeSW.png",
-            "Resources/CursorResizeW.png",
-            "Resources/Fonts/IBMPlexMono-Regular.ttf",
-            "Resources/Fonts/IBMPlexSans-Regular.ttf",
-            "Resources/Fonts/OFL.txt",
-            "Resources/Icons/icon-atlas.png",
-            "Resources/Icons/LICENSE",
-            "Resources/Icons/NOTICE",
-            "Resources/Wallpaper.png",
-            "Resources/WallpaperCosmos.png",
-            "Resources/WallpaperHolmium.png",
-            "Resources/WallpaperSunset.png"
-        ];
+        private static readonly string[] LayoutNames = ["Turkce Q", "US QWERTY", "UK QWERTY", "Almanca QWERTZ", "Fransizca AZERTY", "Ispanyolca QWERTY", "US Dvorak"];
+        private static readonly string[] PartitionTableNames = ["GPT (Onerilen)", "MBR (Uyumluluk)"];
 
         private readonly List<DiskInfo> _disks = new List<DiskInfo>();
         private ComboBox? _diskSelector;
@@ -89,9 +56,7 @@ namespace HolmiumOS.GUI.Apps
 
             if (!HasInstallSource())
             {
-                ShowResult(
-                    false,
-                    "Kurulum ISO'sundaki boot veya Resources dosyalari bulunamadi.");
+                ShowResult(false, "Kurulum medyasinda gerekli sistem dosyalari bulunamadi.");
                 return;
             }
 
@@ -99,40 +64,73 @@ namespace HolmiumOS.GUI.Apps
             ShowDiskStep();
         }
 
-        private static bool HasInstallSource()
+        private static string GetInstallSourceRoot()
         {
-            return HasRequiredInstallFiles("/bootmedia");
+            return StorageManager.BootMedia?.MountPoint.TrimEnd('/') ?? string.Empty;
         }
 
-        private static bool HasRequiredInstallFiles(
-            string root,
-            string resourcesDirectory = "Resources")
+        private static string JoinPath(string left, string right)
         {
-            foreach (string relativePath in RequiredInstallFiles)
-            {
-                string path = relativePath.StartsWith(
-                        "Resources/",
-                        StringComparison.Ordinal)
-                    ? root + "/" + resourcesDirectory +
-                      relativePath.Substring("Resources".Length)
-                    : root + "/" + relativePath;
+            return left.TrimEnd('/') + "/" + right.TrimStart('/');
+        }
 
-                if (!File.Exists(path))
-                    return false;
-            }
+        private static string GetFileName(string path)
+        {
+            int index = path.LastIndexOf('/');
+            return index < 0 ? path : path.Substring(index + 1);
+        }
 
-            return true;
+        private static bool HasInstallSource()
+        {
+            string root = GetInstallSourceRoot();
+
+            if (string.IsNullOrEmpty(root))
+                return false;
+
+            string boot = JoinPath(root, "boot");
+            string efi = JoinPath(root, "EFI");
+            string resources = JoinPath(root, "Resources");
+
+            if (!FileSystemManager.DirectoryExists(boot) ||
+                !FileSystemManager.DirectoryExists(efi) ||
+                !FileSystemManager.DirectoryExists(resources))
+                return false;
+
+            if (!FileSystemManager.FileExists(JoinPath(boot, "HolmiumOS.elf")) ||
+                !FileSystemManager.FileExists(JoinPath(boot, "limine/limine.conf")) ||
+                !FileSystemManager.FileExists(JoinPath(efi, "BOOT/BOOTX64.EFI")))
+                return false;
+
+            return DirectoryHasContent(resources);
+        }
+
+        private static bool DirectoryHasContent(string path)
+        {
+            if (!FileSystemManager.DirectoryExists(path))
+                return false;
+
+            string[] files = FileSystemManager.GetFiles(path);
+            string[] directories = FileSystemManager.GetDirectories(path);
+
+            if (files.Length > 0)
+                return true;
+
+            foreach (string directory in directories)
+                if (DirectoryHasContent(directory))
+                    return true;
+
+            return false;
         }
 
         private void RefreshDisks()
         {
             _disks.Clear();
             DiskInfo? bootDisk = StorageManager.BootMedia?.Disk;
+
             foreach (DiskInfo device in StorageManager.Disks)
             {
-                if (!Storage.DiskManager.IsWritable(device) ||
-                    (bootDisk != null &&
-                     ReferenceEquals(bootDisk.Device, device.Device)))
+                if (device.IsReadOnly ||
+                    (bootDisk != null && ReferenceEquals(bootDisk.Device, device.Device)))
                     continue;
 
                 _disks.Add(device);
@@ -162,10 +160,7 @@ namespace HolmiumOS.GUI.Apps
             if (Window == null)
                 return;
 
-            var button = new Button(text, x, y, 150, 38)
-            {
-                ClickAction = onClick
-            };
+            var button = new Button(text, x, y, 150, 38) { ClickAction = onClick };
             Window.AddControl(button);
         }
 
@@ -183,18 +178,20 @@ namespace HolmiumOS.GUI.Apps
             _diskSelector = new ComboBox(20, 108, 500);
             for (int i = 0; i < _disks.Count; i++)
                 _diskSelector.Items.Add(DescribeDisk(_disks[i]));
+
             if (_disks.Count > 0)
                 _diskSelector.SelectedIndex = 0;
+
             Window.AddControl(_diskSelector);
 
             AddLabel("Bolum tablosu", 20, 154);
             _partitionTableSelector = new ComboBox(20, 176, 500);
+
             for (int i = 0; i < PartitionTableNames.Length; i++)
                 _partitionTableSelector.Items.Add(PartitionTableNames[i]);
-            _partitionTableSelector.SelectedIndex =
-                _partitionTable == PartitionTableKind.Gpt ? 0 : 1;
-            _partitionTableSelector.OnSelectedIndexChanged =
-                ApplySelectedPartitionTable;
+
+            _partitionTableSelector.SelectedIndex = _partitionTable == PartitionTableKind.Gpt ? 0 : 1;
+            _partitionTableSelector.OnSelectedIndexChanged = ApplySelectedPartitionTable;
             Window.AddControl(_partitionTableSelector);
 
             if (_disks.Count == 0)
@@ -211,9 +208,7 @@ namespace HolmiumOS.GUI.Apps
 
         private void ApplySelectedPartitionTable(string selectedName)
         {
-            _partitionTable = selectedName == PartitionTableNames[1]
-                ? PartitionTableKind.Mbr
-                : PartitionTableKind.Gpt;
+            _partitionTable = selectedName == PartitionTableNames[1] ? PartitionTableKind.Mbr : PartitionTableKind.Gpt;
         }
 
         private static string DescribeDisk(DiskInfo disk)
@@ -224,9 +219,7 @@ namespace HolmiumOS.GUI.Apps
 
         private void SelectDisk()
         {
-            if (_diskSelector == null ||
-                _diskSelector.SelectedIndex < 0 ||
-                _diskSelector.SelectedIndex >= _disks.Count)
+            if (_diskSelector == null || _diskSelector.SelectedIndex < 0 || _diskSelector.SelectedIndex >= _disks.Count)
             {
                 _notice = "Once kurulacak diski secin.";
                 ShowDiskStep();
@@ -248,11 +241,14 @@ namespace HolmiumOS.GUI.Apps
             AddLabel("Kurulumdan sonra kullanilacak klavye duzenini secin.", 20, 18);
 
             _layoutSelector = new ComboBox(20, 84, 360);
+
             for (int i = 0; i < LayoutNames.Length; i++)
                 _layoutSelector.Items.Add(LayoutNames[i]);
+
             for (int i = 0; i < LayoutIds.Length; i++)
                 if (LayoutIds[i] == _keyboardLayout)
                     _layoutSelector.SelectedIndex = i;
+
             _layoutSelector.OnSelectedIndexChanged = ApplySelectedLayout;
             Window.AddControl(_layoutSelector);
 
@@ -344,16 +340,14 @@ namespace HolmiumOS.GUI.Apps
                 return;
             }
 
-            if (string.IsNullOrEmpty(_rootPassword) ||
-                _rootPassword != (_rootPasswordConfirmation?.Text ?? string.Empty))
+            if (string.IsNullOrEmpty(_rootPassword) || _rootPassword != (_rootPasswordConfirmation?.Text ?? string.Empty))
             {
                 _notice = "Root parolasi bos olamaz ve iki giris ayni olmalidir.";
                 ShowAccountStep();
                 return;
             }
 
-            if (string.IsNullOrEmpty(_userPassword) ||
-                _userPassword != (_userPasswordConfirmation?.Text ?? string.Empty))
+            if (string.IsNullOrEmpty(_userPassword) || _userPassword != (_userPasswordConfirmation?.Text ?? string.Empty))
             {
                 _notice = "Kullanici parolasi bos olamaz ve iki giris ayni olmalidir.";
                 ShowAccountStep();
@@ -397,14 +391,13 @@ namespace HolmiumOS.GUI.Apps
             for (int i = 0; i < LayoutIds.Length; i++)
                 if (LayoutIds[i] == layout)
                     return LayoutNames[i];
+
             return LayoutNames[0];
         }
 
         private static string GetPartitionTableName(PartitionTableKind tableKind)
         {
-            return tableKind == PartitionTableKind.Gpt
-                ? PartitionTableNames[0]
-                : PartitionTableNames[1];
+            return tableKind == PartitionTableKind.Gpt ? PartitionTableNames[0] : PartitionTableNames[1];
         }
 
         private void StartInstallation()
@@ -436,74 +429,60 @@ namespace HolmiumOS.GUI.Apps
                 return;
 
             string previousStorageRoot = UserManager.StorageRoot;
+
             try
             {
+                string sourceRoot = GetInstallSourceRoot();
+
                 if (!HasInstallSource())
-                    throw new InvalidOperationException(
-                        "Kurulum medyasinda gerekli boot veya Resources dosyalari eksik.");
+                    throw new InvalidOperationException("Kurulum medyasinda gerekli sistem dosyalari eksik.");
 
                 if (!FilesystemManager.UnmountDisk(_selectedDisk, out string unmountError))
-                    throw new InvalidOperationException(
-                        "Secilen diskteki bolumler kaldirilamadi: " + unmountError);
+                    throw new InvalidOperationException("Secilen diskteki bolumler kaldirilamadi: " + unmountError);
 
-                if (!PartitionManager.CreateInstallerPartition(
-                        _selectedDisk,
-                        _partitionTable,
-                        out PartitionInfo? targetPartition,
-                        out string partitionError) ||
-                    targetPartition == null)
-                {
+                if (!PartitionManager.CreateInstallerPartition(_selectedDisk, _partitionTable, out PartitionInfo? targetPartition, out string partitionError) || targetPartition == null)
                     throw new InvalidOperationException(partitionError);
-                }
 
-                if (!FilesystemManager.FormatFat32(
-                        targetPartition,
-                        "HOLMIUMOS",
-                        out string formatError))
-                {
+                if (!FilesystemManager.FormatFat32(targetPartition, "HOLMIUMOS", out string formatError))
                     throw new InvalidOperationException(formatError);
-                }
 
-                if (!FilesystemManager.TryMountPartition(
-                        targetPartition,
-                        InstallMountPoint,
-                        FileSystemKind.Fat,
-                        out _,
-                        out string mountError))
-                {
+                if (!FilesystemManager.TryMountPartition(targetPartition, InstallMountPoint, FileSystemKind.Fat, out _, out string mountError))
                     throw new InvalidOperationException(mountError);
-                }
 
                 _targetMounted = true;
+
                 CreateSystemDirectories();
-                CopyDirectory("/bootmedia/boot", InstallMountPoint + "/boot");
-                CopyDirectory("/bootmedia/EFI", InstallMountPoint + "/EFI");
-                CopyDirectory("/bootmedia/Resources", InstallMountPoint + "/boot/Resources");
 
-                if (!HasRequiredInstallFiles(InstallMountPoint, "boot/Resources"))
-                    throw new InvalidOperationException(
-                        "Boot veya Resources dosyalari kurulum diskine eksik kopyalandi.");
+                CopyDirectory(JoinPath(sourceRoot, "boot"), JoinPath(InstallMountPoint, "boot"));
+                CopyDirectory(JoinPath(sourceRoot, "EFI"), JoinPath(InstallMountPoint, "EFI"));
+                CopyDirectory(JoinPath(sourceRoot, "Resources"), JoinPath(InstallMountPoint, "boot/Resources"));
 
-                File.WriteAllText(InstallMountPoint + "/etc/keyboard-layout", _keyboardLayout);
+                VerifyRequiredSystemFiles();
+
+                if (!FileSystemManager.WriteFile(JoinPath(InstallMountPoint, "etc/keyboard-layout"), _keyboardLayout))
+                    throw new InvalidOperationException("Klavye duzeni dosyasi yazilamadi.");
 
                 UserManager.StorageRoot = InstallMountPoint;
+
                 if (!UserManager.CreateRoot(_rootPassword))
                     throw new InvalidOperationException("Root hesabi olusturulamadi.");
+
                 if (!UserManager.CreateUser(_userName, _userPassword))
                     throw new InvalidOperationException("Normal kullanici olusturulamadi.");
 
-                File.WriteAllText(InstallMountPoint + "/etc/holmiumos-installed", "HolmiumOS");
+                if (!FileSystemManager.WriteFile(JoinPath(InstallMountPoint, "etc/holmiumos-installed"), "HolmiumOS"))
+                    throw new InvalidOperationException("Kurulum isareti yazilamadi.");
 
                 if (!FilesystemManager.Unmount(InstallMountPoint, out string unmountTargetError))
-                    throw new InvalidOperationException(
-                        "Kurulum bolumu kapatilamadi: " + unmountTargetError);
-                _targetMounted = false;
+                    throw new InvalidOperationException("Kurulum bolumu kapatilamadi: " + unmountTargetError);
 
+                _targetMounted = false;
                 ShowResult(true, "Kurulum tamamlandi. ISO'yu cikarip UEFI boot menusunden diski secin.");
             }
             catch (Exception ex)
             {
                 string message = "Kurulum basarisiz: " + ex.GetType().Name + " - " + ex.Message;
+
                 if (_targetMounted)
                 {
                     try
@@ -529,26 +508,79 @@ namespace HolmiumOS.GUI.Apps
 
         private static void CreateSystemDirectories()
         {
-            Directory.CreateDirectory(InstallMountPoint + "/bin");
-            Directory.CreateDirectory(InstallMountPoint + "/dev");
-            Directory.CreateDirectory(InstallMountPoint + "/etc");
-            Directory.CreateDirectory(InstallMountPoint + "/home");
-            Directory.CreateDirectory(InstallMountPoint + "/root");
-            Directory.CreateDirectory(InstallMountPoint + "/system");
-            Directory.CreateDirectory(InstallMountPoint + "/tmp");
-            Directory.CreateDirectory(InstallMountPoint + "/boot");
-            Directory.CreateDirectory(InstallMountPoint + "/EFI");
+            string[] directories = ["bin", "dev", "etc", "home", "root", "system", "tmp", "boot", "EFI"];
+
+            foreach (string directory in directories)
+                EnsureDirectory(JoinPath(InstallMountPoint, directory));
+        }
+
+        private static void EnsureDirectory(string path)
+        {
+            if (FileSystemManager.DirectoryExists(path))
+                return;
+
+            if (!FileSystemManager.CreateDirectory(path) && !FileSystemManager.DirectoryExists(path))
+                throw new InvalidOperationException("Dizin olusturulamadi: " + path);
         }
 
         private static void CopyDirectory(string source, string destination)
         {
-            Directory.CreateDirectory(destination);
+            if (!FileSystemManager.DirectoryExists(source))
+                throw new InvalidOperationException("Kaynak dizin bulunamadi: " + source);
 
-            foreach (string file in Directory.GetFiles(source))
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+            EnsureDirectory(destination);
 
-            foreach (string directory in Directory.GetDirectories(source))
-                CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            foreach (string file in FileSystemManager.GetFiles(source))
+            {
+                string targetFile = JoinPath(destination, GetFileName(file));
+
+                if (!FileSystemManager.CopyFile(file, targetFile, true))
+                    throw new InvalidOperationException("Dosya kopyalanamadi: " + file);
+            }
+
+            foreach (string directory in FileSystemManager.GetDirectories(source))
+                CopyDirectory(directory, JoinPath(destination, GetFileName(directory)));
+        }
+
+        private static void VerifyRequiredSystemFiles()
+        {
+            string boot = JoinPath(InstallMountPoint, "boot");
+            string efi = JoinPath(InstallMountPoint, "EFI");
+            string resources = JoinPath(boot, "Resources");
+
+            if (!FileSystemManager.FileExists(JoinPath(boot, "HolmiumOS.elf")) ||
+                !FileSystemManager.FileExists(JoinPath(boot, "limine/limine.conf")) ||
+                !FileSystemManager.FileExists(JoinPath(efi, "BOOT/BOOTX64.EFI")) ||
+                !FileSystemManager.DirectoryExists(resources) ||
+                !DirectoryHasContent(resources))
+                throw new InvalidOperationException("Kurulum dosyalari hedef diske eksik kopyalandi.");
+
+            VerifyDirectoryFiles(JoinPath(GetInstallSourceRoot(), "boot"), boot);
+            VerifyDirectoryFiles(JoinPath(GetInstallSourceRoot(), "EFI"), efi);
+            VerifyDirectoryFiles(JoinPath(GetInstallSourceRoot(), "Resources"), resources);
+        }
+
+        private static void VerifyDirectoryFiles(string source, string destination)
+        {
+            foreach (string sourceFile in FileSystemManager.GetFiles(source))
+            {
+                string destinationFile = JoinPath(destination, GetFileName(sourceFile));
+
+                if (!FileSystemManager.TryGetMetadata(sourceFile, out FileSystemManager.FileMetadata sourceMetadata) ||
+                    !FileSystemManager.TryGetMetadata(destinationFile, out FileSystemManager.FileMetadata destinationMetadata) ||
+                    sourceMetadata.Length != destinationMetadata.Length)
+                    throw new InvalidOperationException("Dosya dogrulamasi basarisiz: " + destinationFile);
+            }
+
+            foreach (string sourceDirectory in FileSystemManager.GetDirectories(source))
+            {
+                string destinationDirectory = JoinPath(destination, GetFileName(sourceDirectory));
+
+                if (!FileSystemManager.DirectoryExists(destinationDirectory))
+                    throw new InvalidOperationException("Dizin kopyalanamadi: " + destinationDirectory);
+
+                VerifyDirectoryFiles(sourceDirectory, destinationDirectory);
+            }
         }
 
         private void ShowResult(bool success, string message)
@@ -561,11 +593,13 @@ namespace HolmiumOS.GUI.Apps
             Window.Title = success ? "Kurulum tamamlandi" : "Kurulum hatasi";
             AddLabel(success ? "HolmiumOS diske kuruldu." : "Kurulum tamamlanamadi.", 20, 20);
             AddLabel(message, 20, 56);
+
             if (success)
             {
                 AddLabel("Otomatik acilmazsa UEFI Boot from EFI File secenegini kullanin.", 20, 88);
                 AddLabel("Dosya: EFI/BOOT/BOOTX64.EFI", 20, 114);
             }
+
             AddButton("Kapat", 370, 140, () => AppManager.Close(this));
             Window.UpdateSize();
             Init.MarkSceneDirty();

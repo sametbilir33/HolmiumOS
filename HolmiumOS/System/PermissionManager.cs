@@ -81,7 +81,6 @@ namespace HolmiumOS.System
         }
 
         private static bool IsSystem(string path) =>
-            IsInside(path, CombineRoot("system")) ||
             IsInside(path, CombineRoot("bin")) ||
             IsInside(path, CombineRoot("boot")) ||
             IsInside(path, CombineRoot("dev"));
