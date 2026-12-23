@@ -153,13 +153,16 @@ namespace HolmiumOS.GUI
                     _sceneDirty = true;
                 }
 
-                bool isLoginAppOpen = CheckIfLoginIsOpen();
-                if (!isLoggedIn && !isLoginAppOpen)
+                if (!isLoggedIn && !LoginScreen.IsActive)
                 {
-                    AppManager.Run<Login>();
-                    _sceneDirty = true;
+                    LoginScreen.Activate();
                 }
-                else if (UserManager.IsLocked && !LockScreen.IsActive)
+                else if (isLoggedIn && LoginScreen.IsActive)
+                {
+                    LoginScreen.Deactivate();
+                }
+
+                if (UserManager.IsLocked && !LockScreen.IsActive)
                 {
                     LockScreen.Activate();
                 }
@@ -211,7 +214,13 @@ namespace HolmiumOS.GUI
                         _sceneDirty = true;
                 }
 
-                if (UserManager.IsLocked)
+                if (LoginScreen.IsActive)
+                {
+                    LoginScreen.UpdateMouse(canvas);
+                    LoginScreen.HandleKeyboard();
+                    CursorManager.Set(CursorType.Default);
+                }
+                else if (UserManager.IsLocked)
                 {
                     LockScreen.UpdateMouse(canvas);
                     LockScreen.HandleKeyboard();
@@ -263,9 +272,15 @@ namespace HolmiumOS.GUI
             }
         }
 
-
         private static void RenderScene(Canvas target, bool isLoggedIn)
         {
+            if (LoginScreen.IsActive)
+            {
+                LoginScreen.Draw(target);
+                CursorManager.Draw(target);
+                return;
+            }
+
             if (UserManager.IsLocked)
             {
                 if (LockScreen.NeedsSceneUnderneath)
@@ -392,17 +407,6 @@ namespace HolmiumOS.GUI
             );
 
             return new Png(stream);
-        }
-
-        private static bool CheckIfLoginIsOpen()
-        {
-            for (int i = 0; i < AppManager.apps.Count; i++)
-            {
-                if (AppManager.apps[i] is Login)
-                    return true;
-            }
-
-            return false;
         }
     }
 }
