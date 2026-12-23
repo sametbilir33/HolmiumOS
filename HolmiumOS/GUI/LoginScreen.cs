@@ -15,8 +15,11 @@ namespace HolmiumOS.GUI
         private const int MaxPasswordLength = 64;
 
         private static bool _isActive;
+        private static bool _isLoggingIn;
         private static bool _inputArmed;
         private static bool _wasLeftPressed;
+        private static long _animationStartedAt;
+        private static long _lastCaretHalfSecond = -1;
 
         private static Canvas? _cardCache;
         private static Canvas? _scrimCache;
@@ -35,6 +38,20 @@ namespace HolmiumOS.GUI
         private static readonly Color CardBorderColor = Color.FromArgb(95, 120, 140, 175);
 
         internal static bool IsActive => _isActive;
+
+        internal static bool NeedsSceneUnderneath
+        {
+            get
+            {
+                if (!_isActive)
+                    return false;
+
+                if (_isLoggingIn)
+                    return true;
+
+                return GetAnimationProgress() < 1f;
+            }
+        }
 
         private static void EnsureControls()
         {
@@ -110,12 +127,15 @@ namespace HolmiumOS.GUI
         {
             EnsureControls();
 
-            if (_isActive)
+            if (_isActive && !_isLoggingIn)
                 return;
 
             _isActive = true;
+            _isLoggingIn = false;
             _inputArmed = false;
             _wasLeftPressed = MouseManager.LeftButton;
+            _animationStartedAt = AnimationTiming.NowMs;
+            _lastCaretHalfSecond = _animationStartedAt / 500;
 
             if (_usernameInput != null)
             {
@@ -132,12 +152,16 @@ namespace HolmiumOS.GUI
             if (_statusLabel != null)
                 _statusLabel.Text = "";
 
+            if (_loginButton != null)
+                _loginButton.Text = "Giris Yap";
+
             Init.MarkSceneDirty();
         }
 
         internal static void Deactivate()
         {
             _isActive = false;
+            _isLoggingIn = false;
             _inputArmed = false;
 
             if (_usernameInput != null)
@@ -148,6 +172,49 @@ namespace HolmiumOS.GUI
 
             if (_statusLabel != null)
                 _statusLabel.Text = "";
+
+            if (_loginButton != null)
+                _loginButton.Text = "Giris Yap";
+        }
+
+        private static float GetAnimationProgress()
+        {
+            return Math.Clamp(
+                (AnimationTiming.NowMs - _animationStartedAt) / (float)AnimationTiming.TransitionDurationMs,
+                0f,
+                1f);
+        }
+
+        internal static void UpdateAnimation()
+        {
+            if (!_isActive)
+                return;
+
+            float progress = GetAnimationProgress();
+            if (_isLoggingIn)
+            {
+                Init.MarkSceneDirty();
+                if (progress >= 1f)
+                {
+                    UserConfig.ApplyForCurrentUser();
+                    Deactivate();
+                    Init.MarkSceneDirty();
+                }
+                return;
+            }
+
+            if (progress < 1f)
+            {
+                Init.MarkSceneDirty();
+                return;
+            }
+
+            long caretHalfSecond = AnimationTiming.NowMs / 500;
+            if (caretHalfSecond != _lastCaretHalfSecond)
+            {
+                _lastCaretHalfSecond = caretHalfSecond;
+                Init.MarkSceneDirty();
+            }
         }
 
         internal static void Draw(Canvas canvas)
@@ -163,8 +230,14 @@ namespace HolmiumOS.GUI
             int width = canvas.Mode.Width;
             int height = canvas.Mode.Height;
 
-            Init.DrawDesktopBackground(canvas);
+            float progress = GetAnimationProgress();
+            float eased = AnimationTiming.Ease(progress);
+            float factor = _isLoggingIn ? 1f - eased : eased;
 
+            if (factor >= 0.999f && !_isLoggingIn)
+                Init.DrawDesktopBackground(canvas);
+
+            int scrimAlpha = Math.Clamp((int)(190f * factor), 0, 190);
             if (_scrimCache == null ||
                 _scrimCache.Width != width ||
                 _scrimCache.Height != height)
@@ -173,21 +246,25 @@ namespace HolmiumOS.GUI
                 _scrimCache.Clear(Color.FromArgb(255, 10, 13, 20));
             }
 
-            canvas.DrawCanvas(_scrimCache, 0, 0, 190);
+            if (scrimAlpha > 0)
+                canvas.DrawCanvas(_scrimCache, 0, 0, (byte)scrimAlpha);
 
             int cardX = (width - CardWidth) / 2;
-            int cardY = (height - CardHeight) / 2;
+            int baseCardY = (height - CardHeight) / 2;
+            int yOffset = (int)((1f - factor) * 20f);
+            byte cardOpacity = (byte)Math.Clamp((int)(255f * factor), 0, 255);
 
             DateTime now = DateTime.Now;
             string clockText = now.ToString("HH:mm") + "   |   " + now.ToString("dd.MM.yyyy");
             int clockWidth = ControlVisuals.TextWidth(clockText);
+            int headerAlpha = Math.Clamp((int)(255f * factor), 0, 255);
 
             ControlVisuals.TextAt(
                 canvas,
                 clockText,
-                TextColor,
+                Color.FromArgb(headerAlpha, TextColor),
                 (width - clockWidth) / 2,
-                cardY - 42);
+                baseCardY - 42 + yOffset);
 
             if (_cardCache == null ||
                 _cardCache.Width != CardWidth ||
@@ -202,12 +279,16 @@ namespace HolmiumOS.GUI
             _cardPanel.Y = 0;
             _cardPanel.Draw(_cardCache);
 
-            canvas.DrawCanvas(_cardCache, cardX, cardY);
+            if (cardOpacity > 0)
+                canvas.DrawCanvas(_cardCache, cardX, baseCardY + yOffset, cardOpacity);
+
+            if (progress < 1f || _isLoggingIn)
+                Init.MarkSceneDirty();
         }
 
         internal static void UpdateMouse(Canvas canvas)
         {
-            if (!_isActive || canvas == null)
+            if (!_isActive || _isLoggingIn || canvas == null)
                 return;
 
             EnsureControls();
@@ -259,7 +340,7 @@ namespace HolmiumOS.GUI
 
         internal static void HandleKeyboard()
         {
-            if (!_isActive || _usernameInput == null || _passwordInput == null)
+            if (!_isActive || _isLoggingIn || _usernameInput == null || _passwordInput == null)
                 return;
 
             if (!KeyboardManager.TryReadKey(out KeyEvent? keyEvent) ||
@@ -335,9 +416,12 @@ namespace HolmiumOS.GUI
                     return;
                 }
 
-                UserConfig.ApplyForCurrentUser();
-
-                Deactivate();
+                _passwordInput.Text = "";
+                _statusLabel.Text = "";
+                if (_loginButton != null)
+                    _loginButton.Text = "Giris yapiliyor...";
+                _isLoggingIn = true;
+                _animationStartedAt = AnimationTiming.NowMs;
                 Init.MarkSceneDirty();
             }
             catch (Exception ex)

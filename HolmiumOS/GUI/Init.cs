@@ -218,6 +218,7 @@ namespace HolmiumOS.GUI
                 {
                     LoginScreen.UpdateMouse(canvas);
                     LoginScreen.HandleKeyboard();
+                    LoginScreen.UpdateAnimation();
                     CursorManager.Set(CursorType.Default);
                 }
                 else if (UserManager.IsLocked)
