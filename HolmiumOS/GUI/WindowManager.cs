@@ -2,6 +2,7 @@ using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Controls;
 using HolmiumOS.System;
+using System.Drawing;
 
 namespace HolmiumOS.GUI
 {
@@ -123,6 +124,11 @@ namespace HolmiumOS.GUI
                 }
             }
 
+        }
+
+        private static Rectangle GetWindowBounds(Window w)
+        {
+            return new Rectangle(w.X, w.Y, w.Width, w.Height);
         }
 
         public static void DrawContextMenuOverlay(Canvas canvas)
@@ -384,13 +390,17 @@ namespace HolmiumOS.GUI
 
                     if (window.Resizing)
                     {
+                        Rectangle before = GetWindowBounds(window);
                         window.Resize(mx, my, canvas);
-                        Init.MarkSceneDirty();
+                        Rectangle after = GetWindowBounds(window);
+                        Init.MarkMovedRect(before, after);
                     }
                     else if (window.Dragging)
                     {
+                        Rectangle before = GetWindowBounds(window);
                         window.Drag(mx, my, canvas);
-                        Init.MarkSceneDirty();
+                        Rectangle after = GetWindowBounds(window);
+                        Init.MarkMovedRect(before, after);
                     }
                 }
             }
@@ -410,12 +420,12 @@ namespace HolmiumOS.GUI
                     if (window.Resizing)
                     {
                         window.StopResize();
-                        Init.MarkSceneDirty();
+                        Init.MarkDirtyRect(GetWindowBounds(window));
                     }
                     else if (window.Dragging)
                     {
                         window.StopDrag();
-                        Init.MarkSceneDirty();
+                        Init.MarkDirtyRect(GetWindowBounds(window));
                     }
                 }
             }
@@ -484,6 +494,7 @@ namespace HolmiumOS.GUI
         private static void UpdateControlCursor()
         {
             CursorManager.Reset();
+            Control? previousHovered = hoveredControl;
             hoveredControl = null;
 
             for (int w = 0; w < windows.Count; w++)
@@ -494,7 +505,11 @@ namespace HolmiumOS.GUI
             }
 
             if (activeWindow == null || activeWindow.IsMinimized)
+            {
+                if (previousHovered != null)
+                    Init.MarkSceneDirty();
                 return;
+            }
 
             int mx = MouseManager.X;
             int my = MouseManager.Y;
@@ -513,6 +528,21 @@ namespace HolmiumOS.GUI
                     CursorManager.Set(hoveredControl.Cursor.Value);
                 break;
             }
+
+            if (!ReferenceEquals(previousHovered, hoveredControl) && activeWindow != null)
+            {
+                if (previousHovered != null)
+                    InvalidateControl(activeWindow, previousHovered);
+                if (hoveredControl != null)
+                    InvalidateControl(activeWindow, hoveredControl);
+            }
+        }
+
+        private static void InvalidateControl(Window window, Control control)
+        {
+            int absX = window.X + control.X;
+            int absY = window.Y + Window.TitleBarHeight + window.ContentTop + control.Y;
+            Init.MarkDirtyRect(absX - 2, absY - 2, control.Width + 4, control.Height + 4);
         }
 
         private static void ResetControlHover(Control control)

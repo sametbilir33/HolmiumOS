@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
+using System.Threading.Tasks;
 using Cosmos.Kernel.System.Graphics;
 using HolmiumOS.Messaging.Logging;
 
@@ -8,6 +12,7 @@ namespace HolmiumOS.GUI
     {
         private readonly Color[] _pixels;
         private readonly Dictionary<int, Canvas> _scaledCanvases = new Dictionary<int, Canvas>();
+        private readonly object _scaleLock = new object();
 
         public int Width { get; }
         public int Height { get; }
@@ -41,6 +46,11 @@ namespace HolmiumOS.GUI
             return new BitmapIcon(width, height, pixels);
         }
 
+        public static Task<BitmapIcon> LoadAsync(string path)
+        {
+            return Task.Run(() => Load(path));
+        }
+
         internal BitmapIcon CropRegion(int x, int y, int width, int height)
         {
             if (x < 0 || y < 0 || width <= 0 || height <= 0 || width > Width || height > Height || x > Width - width || y > Height - height)
@@ -59,24 +69,28 @@ namespace HolmiumOS.GUI
             if (canvas == null || size <= 0)
                 return;
 
-            if (!_scaledCanvases.TryGetValue(size, out Canvas? scaled))
+            Canvas scaled;
+            lock (_scaleLock)
             {
-                scaled = new Canvas(size, size);
-                scaled.Clear(Color.Transparent);
-
-                for (int py = 0; py < size; py++)
+                if (!_scaledCanvases.TryGetValue(size, out scaled!))
                 {
-                    int sourceY = py * Height / size;
-                    int sourceRow = sourceY * Width;
+                    scaled = new Canvas(size, size);
+                    scaled.Clear(Color.Transparent);
 
-                    for (int px = 0; px < size; px++)
+                    for (int py = 0; py < size; py++)
                     {
-                        int sourceX = px * Width / size;
-                        scaled.DrawPoint(_pixels[sourceRow + sourceX], px, py);
-                    }
-                }
+                        int sourceY = py * Height / size;
+                        int sourceRow = sourceY * Width;
 
-                _scaledCanvases[size] = scaled;
+                        for (int px = 0; px < size; px++)
+                        {
+                            int sourceX = px * Width / size;
+                            scaled.DrawPoint(_pixels[sourceRow + sourceX], px, py);
+                        }
+                    }
+
+                    _scaledCanvases[size] = scaled;
+                }
             }
 
             canvas.DrawCanvas(scaled, x, y);
@@ -88,6 +102,14 @@ namespace HolmiumOS.GUI
         private static string IconAtlasPath => Init.ResourcePath("Resources/Icons/icon-atlas.png");
         private const int AtlasIconSize = 48;
         private const int AtlasColumns = 6;
+
+        private static readonly object _syncLock = new object();
+        private static readonly Dictionary<string, BitmapIcon> Icons = new Dictionary<string, BitmapIcon>();
+        private static readonly HashSet<string> _loadingKeys = new HashSet<string>();
+        private static BitmapIcon? _atlas;
+        private static Task<BitmapIcon>? _atlasLoadTask;
+
+        public static long Version { get; private set; }
 
         private static readonly Dictionary<string, string> AppIcons = new Dictionary<string, string>
         {
@@ -142,8 +164,10 @@ namespace HolmiumOS.GUI
             ["terminal"] = 23,
         };
 
-        private static readonly Dictionary<string, BitmapIcon> Icons = new Dictionary<string, BitmapIcon>();
-        private static BitmapIcon? _atlas;
+        public static Task PreloadAtlasAsync()
+        {
+            return EnsureAtlasLoadedAsync();
+        }
 
         public static BitmapIcon GetAppIcon(string appTypeName)
         {
@@ -156,13 +180,49 @@ namespace HolmiumOS.GUI
             return GetIcon(key);
         }
 
+        public static bool TryGetIcon(string key, out BitmapIcon? icon)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                icon = null;
+                return false;
+            }
+
+            lock (_syncLock)
+            {
+                if (Icons.TryGetValue(key, out icon))
+                    return true;
+            }
+
+            QueueLoadIconAsync(key);
+            icon = null;
+            return false;
+        }
+
+        public static Task<BitmapIcon> GetIconAsync(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                throw new ArgumentException("An icon key is required.", nameof(key));
+
+            lock (_syncLock)
+            {
+                if (Icons.TryGetValue(key, out BitmapIcon? cached))
+                    return Task.FromResult(cached);
+            }
+
+            return LoadIconInternalAsync(key);
+        }
+
         public static BitmapIcon GetIcon(string key)
         {
             if (string.IsNullOrWhiteSpace(key))
                 throw new ArgumentException("An icon key is required.", nameof(key));
 
-            if (!Icons.TryGetValue(key, out BitmapIcon? icon))
+            lock (_syncLock)
             {
+                if (Icons.TryGetValue(key, out BitmapIcon? icon))
+                    return icon;
+
                 if (!IconIndices.TryGetValue(key, out int index))
                     throw new KeyNotFoundException("No icon atlas entry exists for " + key + ".");
 
@@ -172,10 +232,10 @@ namespace HolmiumOS.GUI
                 int y = index / AtlasColumns * AtlasIconSize;
 
                 icon = _atlas.CropRegion(x, y, AtlasIconSize, AtlasIconSize);
-                Icons.Add(key, icon);
+                Icons[key] = icon;
+                Version++;
+                return icon;
             }
-
-            return icon;
         }
 
         public static BitmapIcon GetFileIcon(string path, bool isDirectory, bool isDisk = false)
@@ -195,6 +255,83 @@ namespace HolmiumOS.GUI
                 ".md" or ".log" or ".txt" => GetIcon("notepad"),
                 _ => GetIcon("file")
             };
+        }
+
+        private static void QueueLoadIconAsync(string key)
+        {
+            if (!IconIndices.ContainsKey(key))
+                return;
+
+            lock (_syncLock)
+            {
+                if (Icons.ContainsKey(key) || !_loadingKeys.Add(key))
+                    return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await LoadIconInternalAsync(key).ConfigureAwait(false);
+                    Init.MarkSceneDirty();
+                }
+                catch (Exception ex)
+                {
+                    LogManager.Error("AppIconLibrary", "Async icon load failed for " + key + ": " + ex);
+                }
+                finally
+                {
+                    lock (_syncLock)
+                    {
+                        _loadingKeys.Remove(key);
+                    }
+                }
+            });
+        }
+
+        private static Task<BitmapIcon> EnsureAtlasLoadedAsync()
+        {
+            lock (_syncLock)
+            {
+                if (_atlas != null)
+                    return Task.FromResult(_atlas);
+
+                _atlasLoadTask ??= Task.Run(async () =>
+                {
+                    BitmapIcon loaded = await BitmapIcon.LoadAsync(IconAtlasPath).ConfigureAwait(false);
+                    lock (_syncLock)
+                    {
+                        _atlas = loaded;
+                        _atlasLoadTask = null;
+                    }
+                    return loaded;
+                });
+
+                return _atlasLoadTask;
+            }
+        }
+
+        private static async Task<BitmapIcon> LoadIconInternalAsync(string key)
+        {
+            if (!IconIndices.TryGetValue(key, out int index))
+                throw new KeyNotFoundException("No icon atlas entry exists for " + key + ".");
+
+            BitmapIcon atlas = await EnsureAtlasLoadedAsync().ConfigureAwait(false);
+
+            int x = index % AtlasColumns * AtlasIconSize;
+            int y = index / AtlasColumns * AtlasIconSize;
+            BitmapIcon cropped = atlas.CropRegion(x, y, AtlasIconSize, AtlasIconSize);
+
+            lock (_syncLock)
+            {
+                if (!Icons.TryGetValue(key, out BitmapIcon? existing))
+                {
+                    Icons[key] = cropped;
+                    Version++;
+                    existing = cropped;
+                }
+                return existing;
+            }
         }
     }
 }

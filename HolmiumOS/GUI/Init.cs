@@ -1,10 +1,11 @@
 using System.Drawing;
-using HolmiumOS.GUI.Controls;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.GUI.Apps;
 using HolmiumOS.System;
 using HolmiumOS.Storage;
+using System.Threading;
+using HolmiumOS.GUI.Rendering;
 
 namespace HolmiumOS.GUI
 {
@@ -18,10 +19,7 @@ namespace HolmiumOS.GUI
         private static int _scaledWallpaperHeight;
         private static bool _useCustomDesktopBackground;
         private static Color _desktopBackground = Color.FromArgb(20, 20, 24);
-        private static Canvas? _sceneCache;
         private static bool _sceneDirty = true;
-        private static bool _fullSceneDirty = true;
-        private static Rectangle _dirtyRect = Rectangle.Empty;
 
         private static int _lastMouseX = int.MinValue;
         private static int _lastMouseY = int.MinValue;
@@ -30,44 +28,33 @@ namespace HolmiumOS.GUI
         private static bool _lastLoggedIn = false;
         private static int _lastSecond = -1;
         private static int _lastMinute = -1;
-        private static long _lastStopwatchUpdateMs;
 
         public static bool isGuiLoopRunning = true;
 
         public static void MarkSceneDirty()
         {
             _sceneDirty = true;
-            _fullSceneDirty = true;
             DirtyRectManager.MarkFullRedraw();
         }
 
-        public static void MarkDirtyRect(int x, int y, int width, int height)
-        {
+        public static void MarkDirtyRect(int x, int y, int width, int height) =>
             MarkDirtyRect(new Rectangle(x, y, width, height));
-        }
 
         public static void MarkDirtyRect(Rectangle rect)
         {
             if (rect.Width <= 0 || rect.Height <= 0)
                 return;
 
-            if (canvas != null)
-            {
-                DirtyRectManager.Add(rect, canvas.Width, canvas.Height);
-                Rectangle screen = new Rectangle(0, 0, canvas.Width, canvas.Height);
-                rect = Rectangle.Intersect(rect, screen);
-                if (rect.IsEmpty)
-                    return;
-            }
+            int screenW = canvas?.Width ?? 0;
+            int screenH = canvas?.Height ?? 0;
+            if (screenW > 0 && screenH > 0)
+                DirtyRectManager.Add(rect, screenW, screenH);
 
-            _dirtyRect = _dirtyRect.IsEmpty ? rect : Rectangle.Union(_dirtyRect, rect);
             _sceneDirty = true;
         }
 
         public static void MarkMovedRect(Rectangle oldRect, Rectangle newRect)
         {
-            if (canvas != null)
-                DirtyRectManager.AddMove(oldRect, newRect, canvas.Width, canvas.Height);
             MarkDirtyRect(oldRect);
             MarkDirtyRect(newRect);
         }
@@ -115,12 +102,15 @@ namespace HolmiumOS.GUI
             CurrentWallpaperPath = ResourcePath("Resources/Wallpaper.png");
             isGuiLoopRunning = true;
             _sceneDirty = true;
+            DirtyRectManager.MarkFullRedraw();
 
             FontManager.Initialize();
 
-            canvas = Canvas.GetFullScreen();
-            _sceneCache = new Canvas(canvas.Width, canvas.Height);
+            RenderEngine renderer = new RenderEngine(new CosmosDisplayBackend());
+            if (!renderer.TryAcquireSurface(out Canvas initialSurface, out _))
+                throw new InvalidOperationException("No primary display is available.");
 
+            canvas = initialSurface;
             MouseManager.SetScreenSize(canvas.Width, canvas.Height);
 
             CursorManager.Initialize();
@@ -142,15 +132,27 @@ namespace HolmiumOS.GUI
             DateTime startNow = DateTime.Now;
             _lastSecond = startNow.Second;
             _lastMinute = startNow.Minute;
-            _lastStopwatchUpdateMs = Environment.TickCount64;
 
             while (isGuiLoopRunning)
             {
+                if (!renderer.TryAcquireSurface(out Canvas activeCanvas, out bool surfaceChanged))
+                {
+                    Thread.Sleep(10);
+                    continue;
+                }
+
+                if (surfaceChanged)
+                {
+                    canvas = activeCanvas;
+                    MouseManager.SetScreenSize(canvas.Width, canvas.Height);
+                    MarkSceneDirty();
+                }
+
                 bool isLoggedIn = UserManager.IsLoggedIn;
                 if (isLoggedIn != _lastLoggedIn)
                 {
                     _lastLoggedIn = isLoggedIn;
-                    _sceneDirty = true;
+                    MarkSceneDirty();
                 }
 
                 if (!isLoggedIn && !LoginScreen.IsActive)
@@ -185,18 +187,17 @@ namespace HolmiumOS.GUI
                 if (inputChanged)
                 {
                     if (_lastMouseX != int.MinValue && _lastMouseY != int.MinValue)
-                        MarkDirtyRect(_lastMouseX, _lastMouseY, 24, 24);
+                        MarkDirtyRect(CursorManager.GetBounds(_lastMouseX, _lastMouseY, canvas.Width, canvas.Height));
 
-                    MarkDirtyRect(mx, my, 24, 24);
+                    MarkDirtyRect(CursorManager.GetBounds(mx, my, canvas.Width, canvas.Height));
 
                     if (leftBtn != _lastLeftBtn || rightBtn != _lastRightBtn)
-                        _fullSceneDirty = true;
+                        MarkSceneDirty();
 
                     _lastMouseX = mx;
                     _lastMouseY = my;
                     _lastLeftBtn = leftBtn;
                     _lastRightBtn = rightBtn;
-                    _sceneDirty = true;
                 }
 
                 DateTime now = DateTime.Now;
@@ -211,7 +212,7 @@ namespace HolmiumOS.GUI
                 {
                     _lastMinute = now.Minute;
                     if (isLoggedIn)
-                        _sceneDirty = true;
+                        MarkSceneDirty();
                 }
 
                 if (LoginScreen.IsActive)
@@ -261,15 +262,16 @@ namespace HolmiumOS.GUI
                     TaskbarMenu.UpdateAnimation();
                 }
 
-                long renderStart = Environment.TickCount64;
-                DirtyRectManager.BeginFrame(canvas.Width, canvas.Height);
-                RenderScene(_sceneCache, isLoggedIn);
-                canvas.DrawCanvas(_sceneCache, 0, 0);
-                canvas.Display();
-                DirtyRectManager.EndFrame(Environment.TickCount64 - renderStart);
-                _sceneDirty = false;
-                _fullSceneDirty = false;
-                _dirtyRect = Rectangle.Empty;
+                if (_sceneDirty || DirtyRectManager.IsFullRedraw || DirtyRectManager.Count > 0)
+                {
+                    _sceneDirty = false;
+
+                    if (!renderer.RenderFrame(isLoggedIn, surfaceChanged))
+                        _sceneDirty = true;
+                }
+
+                if (!_sceneDirty && !DirtyRectManager.IsFullRedraw && DirtyRectManager.Count == 0)
+                    Thread.Sleep(1);
             }
         }
 
@@ -307,7 +309,7 @@ namespace HolmiumOS.GUI
                 Taskbar.Draw(target);
 
             NotificationManager.Draw(target);
-            ToolTip.DrawOverlay(target);
+            Controls.ToolTip.DrawOverlay(target);
             WindowManager.DrawContextMenuOverlay(target);
             CursorManager.Draw(target);
         }
@@ -369,7 +371,6 @@ namespace HolmiumOS.GUI
                 return;
             }
 
-            // Cover (aspect-fill) scaling so wallpaper fills any screen size without distortion
             float scale = Math.Max((float)screenW / srcW, (float)screenH / srcH);
             int scaledW = Math.Max(1, (int)Math.Round(srcW * scale));
             int scaledH = Math.Max(1, (int)Math.Round(srcH * scale));

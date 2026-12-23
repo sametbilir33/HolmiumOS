@@ -1,3 +1,4 @@
+using System.Drawing;
 using Cosmos.Kernel.System.Graphics;
 using Cosmos.Kernel.System.Input;
 using HolmiumOS.Messaging.Logging;
@@ -31,8 +32,9 @@ namespace HolmiumOS.GUI
         private static Png? resizeSWCursor;
         private static Png? resizeSECursor;
 
-        public static CursorType Current { get; private set; } =
-            CursorType.Default;
+        private static Rectangle _lastDrawnBounds = Rectangle.Empty;
+
+        public static CursorType Current { get; private set; } = CursorType.Default;
 
         public static void Initialize()
         {
@@ -47,16 +49,57 @@ namespace HolmiumOS.GUI
             resizeSWCursor = LoadPng(Init.ResourcePath("Resources/CursorResizeSW.png"));
             resizeSECursor = LoadPng(Init.ResourcePath("Resources/CursorResizeSE.png"));
             Current = CursorType.Default;
+            _lastDrawnBounds = Rectangle.Empty;
         }
 
         public static void Set(CursorType type)
         {
+            if (Current == type)
+                return;
+
             Current = type;
+            InvalidateCurrentPosition();
         }
 
         public static void Reset()
         {
+            if (Current == CursorType.Default)
+                return;
+
             Current = CursorType.Default;
+            InvalidateCurrentPosition();
+        }
+
+        public static void InvalidateCurrentPosition()
+        {
+            if (Init.canvas == null)
+                return;
+
+            Rectangle currentBounds = GetBounds(MouseManager.X, MouseManager.Y, Init.canvas.Width, Init.canvas.Height);
+            if (!_lastDrawnBounds.IsEmpty)
+                Init.MarkDirtyRect(_lastDrawnBounds);
+
+            if (!currentBounds.IsEmpty)
+                Init.MarkDirtyRect(currentBounds);
+        }
+
+        public static Rectangle GetBounds(int mouseX, int mouseY, int screenWidth, int screenHeight)
+        {
+            Png? img = ResolveCursor(Current);
+            if (img is null || screenWidth <= 0 || screenHeight <= 0)
+                return Rectangle.Empty;
+
+            GetHotspotOffset(Current, img, out int offsetX, out int offsetY);
+
+            int x = Clamp(mouseX + offsetX, 0, screenWidth - 1);
+            int y = Clamp(mouseY + offsetY, 0, screenHeight - 1);
+            int w = Math.Min(img.Width, screenWidth - x);
+            int h = Math.Min(img.Height, screenHeight - y);
+
+            if (w <= 0 || h <= 0)
+                return Rectangle.Empty;
+
+            return new Rectangle(x, y, w, h);
         }
 
         public static void Draw(Canvas canvas)
@@ -64,7 +107,32 @@ namespace HolmiumOS.GUI
             if (canvas is null)
                 return;
 
-            Png? img = Current switch
+            Png? img = ResolveCursor(Current);
+            if (img is null)
+                return;
+
+            GetHotspotOffset(Current, img, out int offsetX, out int offsetY);
+
+            int x = Clamp(MouseManager.X + offsetX, 0, canvas.Width - 1);
+            int y = Clamp(MouseManager.Y + offsetY, 0, canvas.Height - 1);
+
+            canvas.DrawImage(img, x, y);
+            _lastDrawnBounds = new Rectangle(x, y, img.Width, img.Height);
+        }
+
+        public static int GetWidth()
+        {
+            return defaultCursor is null ? 0 : defaultCursor.Width;
+        }
+
+        public static int GetHeight()
+        {
+            return defaultCursor is null ? 0 : defaultCursor.Height;
+        }
+
+        private static Png? ResolveCursor(CursorType type)
+        {
+            return type switch
             {
                 CursorType.Move => moveCursor,
                 CursorType.ResizeN => resizeNCursor,
@@ -77,38 +145,12 @@ namespace HolmiumOS.GUI
                 CursorType.ResizeSE => resizeSECursor,
                 _ => defaultCursor
             } ?? defaultCursor;
-
-            if (img is null)
-                return;
-
-            int offsetX = Current == CursorType.Default ? 0 : -(img.Width / 2);
-            int offsetY = Current == CursorType.Default ? 0 : -(img.Height / 2);
-
-            int x = Clamp(
-                MouseManager.X + offsetX,
-                0,
-                canvas.Width - 1);
-
-            int y = Clamp(
-                MouseManager.Y + offsetY,
-                0,
-                canvas.Height - 1);
-
-            canvas.DrawImage(img, x, y);
         }
 
-        public static int GetWidth()
+        private static void GetHotspotOffset(CursorType type, Png img, out int offsetX, out int offsetY)
         {
-            return defaultCursor is null
-                ? 0
-                : defaultCursor.Width;
-        }
-
-        public static int GetHeight()
-        {
-            return defaultCursor is null
-                ? 0
-                : defaultCursor.Height;
+            offsetX = type == CursorType.Default ? 0 : -(img.Width / 2);
+            offsetY = type == CursorType.Default ? 0 : -(img.Height / 2);
         }
 
         private static Png? LoadPng(string path)

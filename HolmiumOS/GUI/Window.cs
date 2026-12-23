@@ -276,6 +276,21 @@ namespace HolmiumOS.GUI
             }
         }
 
+        public Rectangle GetDirtyBounds(bool includeSnapPreview = true)
+        {
+            int left = X - ShadowPadX - ResizeEdgeSize;
+            int top = Y - ShadowPadTop - ResizeEdgeSize;
+            int right = X + Width + ShadowPadX + ResizeEdgeSize;
+            int bottom = Y + Height + ShadowPadBottom + ResizeEdgeSize;
+
+            Rectangle bounds = Rectangle.FromLTRB(left, top, right, bottom);
+
+            if (includeSnapPreview && Dragging && !_snapPreviewRect.IsEmpty)
+                bounds = Rectangle.Union(bounds, _snapPreviewRect);
+
+            return bounds;
+        }
+
         private void RebuildCache()
         {
             int cacheW = Width + ShadowPadX * 2;
