@@ -6,28 +6,28 @@ namespace HolmiumOS.GUI.Rendering
 {
     public static class SceneRenderer
     {
+
         public static void Render(Canvas canvas, bool isLoggedIn, bool forceBaseScene)
         {
-            if (canvas == null)
-                return;
+            RenderWithoutCursor(canvas, isLoggedIn);
+            CursorManager.Draw(canvas);
+        }
+
+        public static void RenderWithoutCursor(Canvas canvas, bool isLoggedIn)
+        {
+            if (canvas == null) return;
 
             if (LoginScreen.IsActive)
             {
-                if (forceBaseScene || LoginScreen.NeedsSceneUnderneath)
-                    DrawDesktopScene(canvas, isLoggedIn);
-
+                if (LoginScreen.NeedsSceneUnderneath) DrawDesktopScene(canvas, isLoggedIn);
                 LoginScreen.Draw(canvas);
-                CursorManager.Draw(canvas);
                 return;
             }
 
             if (UserManager.IsLocked)
             {
-                if (forceBaseScene || LockScreen.NeedsSceneUnderneath)
-                    DrawDesktopScene(canvas, isLoggedIn);
-
+                if (LockScreen.NeedsSceneUnderneath) DrawDesktopScene(canvas, isLoggedIn);
                 LockScreen.Draw(canvas);
-                CursorManager.Draw(canvas);
                 return;
             }
 
@@ -35,8 +35,8 @@ namespace HolmiumOS.GUI.Rendering
             NotificationManager.Draw(canvas);
             ToolTip.DrawOverlay(canvas);
             WindowManager.DrawContextMenuOverlay(canvas);
-            CursorManager.Draw(canvas);
         }
+
 
         private static void DrawDesktopScene(Canvas canvas, bool isLoggedIn)
         {

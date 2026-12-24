@@ -53,6 +53,14 @@ namespace HolmiumOS.GUI
             _sceneDirty = true;
         }
 
+        public static void MarkCursorDirtyRect(Rectangle rect)
+        {
+            if (rect.Width <= 0 || rect.Height <= 0) return;
+            int screenW = canvas?.Width ?? 0;
+            int screenH = canvas?.Height ?? 0;
+            if (screenW > 0 && screenH > 0) DirtyRectManager.Add(rect, screenW, screenH);
+        }
+
         public static void MarkMovedRect(Rectangle oldRect, Rectangle newRect)
         {
             MarkDirtyRect(oldRect);
@@ -187,9 +195,9 @@ namespace HolmiumOS.GUI
                 if (inputChanged)
                 {
                     if (_lastMouseX != int.MinValue && _lastMouseY != int.MinValue)
-                        MarkDirtyRect(CursorManager.GetBounds(_lastMouseX, _lastMouseY, canvas.Width, canvas.Height));
+                        MarkCursorDirtyRect(CursorManager.GetBounds(_lastMouseX, _lastMouseY, canvas.Width, canvas.Height));
 
-                    MarkDirtyRect(CursorManager.GetBounds(mx, my, canvas.Width, canvas.Height));
+                    MarkCursorDirtyRect(CursorManager.GetBounds(mx, my, canvas.Width, canvas.Height));
 
                     if (leftBtn != _lastLeftBtn || rightBtn != _lastRightBtn)
                         MarkSceneDirty();
@@ -264,9 +272,10 @@ namespace HolmiumOS.GUI
 
                 if (_sceneDirty || DirtyRectManager.IsFullRedraw || DirtyRectManager.Count > 0)
                 {
+                    bool sceneDirty = _sceneDirty;
                     _sceneDirty = false;
 
-                    if (!renderer.RenderFrame(isLoggedIn, surfaceChanged))
+                    if (!renderer.RenderFrame(isLoggedIn, surfaceChanged, sceneDirty))
                         _sceneDirty = true;
                 }
 

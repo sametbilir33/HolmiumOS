@@ -16,6 +16,9 @@ namespace HolmiumOS.GUI.Rendering
 
         public int FramesPerSecond { get; private set; }
         public long LastFrameTimeMs { get; private set; }
+        private Canvas? _sceneCache;
+        private int _sceneCacheWidth;
+        private int _sceneCacheHeight;
 
         public RenderEngine(IDisplayBackend display)
         {
@@ -46,24 +49,40 @@ namespace HolmiumOS.GUI.Rendering
             surface = acquired;
 
             if (surfaceChanged)
+            {
+                _sceneCache = null;
+                _sceneCacheWidth = 0;
+                _sceneCacheHeight = 0;
                 DirtyRectManager.MarkFullRedraw();
+            }
 
             return true;
         }
 
-        public bool RenderFrame(bool isLoggedIn, bool forceBaseScene = false)
+
+        public bool RenderFrame(bool isLoggedIn, bool forceBaseScene = false, bool sceneDirty = true)
         {
             Canvas? surface = _surface;
-            if (surface == null)
-                return false;
+            if (surface == null) return false;
 
             long startedAt = Environment.TickCount64;
-
             IReadOnlyList<Rectangle> dirtyRects = DirtyRectManager.Consume(surface.Width, surface.Height, out bool fullRedraw);
-            if (!fullRedraw && dirtyRects.Count == 0 && !forceBaseScene)
-                return true;
 
-            SceneRenderer.Render(surface, isLoggedIn, forceBaseScene || fullRedraw);
+            if (!fullRedraw && dirtyRects.Count == 0 && !forceBaseScene && !sceneDirty) return true;
+
+            if (_sceneCache == null || _sceneCacheWidth != surface.Width || _sceneCacheHeight != surface.Height)
+            {
+                _sceneCache = new Canvas(surface.Width, surface.Height);
+                _sceneCacheWidth = surface.Width;
+                _sceneCacheHeight = surface.Height;
+                fullRedraw = true;
+            }
+
+            if (sceneDirty || forceBaseScene || fullRedraw)
+                SceneRenderer.RenderWithoutCursor(_sceneCache, isLoggedIn);
+
+            surface.DrawCanvas(_sceneCache, 0, 0);
+            CursorManager.Draw(surface);
 
             if (!_display.TryPresentDirty(surface, dirtyRects, fullRedraw))
             {
@@ -73,7 +92,6 @@ namespace HolmiumOS.GUI.Rendering
 
             LastFrameTimeMs = Environment.TickCount64 - startedAt;
             UpdateFps();
-
             return true;
         }
 
