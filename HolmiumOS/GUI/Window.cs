@@ -729,6 +729,8 @@ namespace HolmiumOS.GUI
                 Menu?.Close();
                 ContextMenu?.Close();
                 _systemMenu?.Close();
+
+                ClearHoverStates(Controls);
                 return false;
             }
 
@@ -859,6 +861,30 @@ namespace HolmiumOS.GUI
             }
 
             return consumed;
+        }
+
+        private static void ClearHoverStates(IReadOnlyList<Control> controls)
+        {
+            for (int i = 0; i < controls.Count; i++)
+            {
+                Control? c = controls[i];
+                if (c == null) continue;
+
+                if (c.Hovered || c.Pressed)
+                {
+                    c.Hovered = false;
+                    c.Pressed = false;
+                    c.Invalidate();
+                }
+
+                if (c is Panel panel)
+                    ClearHoverStates(panel.Children);
+                else if (c is GroupBox group)
+                    ClearHoverStates(group.Children);
+                else if (c is TabControl tabs)
+                    foreach (var tab in tabs.Tabs)
+                        ClearHoverStates(tab.Controls);
+            }
         }
 
         public void Draw(Canvas canvas)
