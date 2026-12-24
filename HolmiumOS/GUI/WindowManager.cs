@@ -540,9 +540,87 @@ namespace HolmiumOS.GUI
 
         private static void InvalidateControl(Window window, Control control)
         {
-            int absX = window.X + control.X;
-            int absY = window.Y + Window.TitleBarHeight + window.ContentTop + control.Y;
-            Init.MarkDirtyRect(absX - 2, absY - 2, control.Width + 4, control.Height + 4);
+            if (!TryFindControlBounds(window, control, out Rectangle bounds))
+                return;
+
+            int oldX = control.X;
+            int oldY = control.Y;
+
+            control.X = bounds.X;
+            control.Y = bounds.Y;
+
+            try
+            {
+                control.Invalidate();
+            }
+            finally
+            {
+                control.X = oldX;
+                control.Y = oldY;
+            }
+
+            Init.MarkDirtyRect(Rectangle.Inflate(bounds, 2, 2));
+        }
+
+
+        private static bool TryFindControlBounds(Window window, Control target, out Rectangle bounds)
+        {
+            foreach (Control control in window.Controls)
+            {
+                int x = window.X + control.X;
+                int y = window.Y + Window.TitleBarHeight + window.ContentTop + control.Y;
+
+                if (ReferenceEquals(control, target))
+                {
+                    bounds = new Rectangle(x, y, control.Width, control.Height);
+                    return true;
+                }
+
+                if (TryFindNestedControlBounds(control, target, x, y, out bounds))
+                    return true;
+            }
+
+            bounds = Rectangle.Empty;
+            return false;
+        }
+
+        private static bool TryFindNestedControlBounds(Control parent, Control target, int parentX, int parentY, out Rectangle bounds)
+        {
+            IEnumerable<Control> children = parent switch
+            {
+                Panel panel => panel.Children,
+                GroupBox group => group.Children,
+                TabControl tabs when tabs.SelectedTab != null => tabs.SelectedTab.Controls,
+                _ => Array.Empty<Control>()
+            };
+
+            int childParentX = parentX;
+            int childParentY = parentY;
+
+            if (parent is TabControl tabControl && tabControl.SelectedTab != null)
+            {
+                Rectangle body = tabControl.GetBodyRectAt(parentX, parentY);
+                childParentX = body.X;
+                childParentY = body.Y;
+            }
+
+            foreach (Control child in children)
+            {
+                int x = childParentX + child.X;
+                int y = childParentY + child.Y;
+
+                if (ReferenceEquals(child, target))
+                {
+                    bounds = new Rectangle(x, y, child.Width, child.Height);
+                    return true;
+                }
+
+                if (TryFindNestedControlBounds(child, target, x, y, out bounds))
+                    return true;
+            }
+
+            bounds = Rectangle.Empty;
+            return false;
         }
 
         private static void ResetControlHover(Control control)
