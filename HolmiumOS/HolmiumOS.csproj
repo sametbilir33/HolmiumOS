@@ -2,7 +2,7 @@
 <Project Sdk="Cosmos.Sdk/3.0.105">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <NoWarn>$(NoWarn);COSMOS0003</NoWarn>
     <NoWarn>$(NoWarn);COSMOS0002</NoWarn>
     <NoWarn>$(NoWarn);MSBLSP006</NoWarn>
