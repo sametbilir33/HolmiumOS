@@ -36,6 +36,13 @@ namespace HolmiumOS.GUI
 
         public static CursorType Current { get; private set; } = CursorType.Default;
 
+        private static bool _hidden;
+        public static bool Hidden
+        {
+            get => _hidden;
+            set { if (_hidden == value) return; _hidden = value; InvalidateCurrentPosition(); }
+        }
+
         public static void Initialize()
         {
             defaultCursor = LoadPng(Init.ResourcePath("Resources/Cursor.png"));
@@ -104,7 +111,7 @@ namespace HolmiumOS.GUI
 
         public static void Draw(Canvas canvas)
         {
-            if (canvas is null)
+            if (canvas is null || Hidden)
                 return;
 
             Png? img = ResolveCursor(Current);

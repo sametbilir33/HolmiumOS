@@ -264,7 +264,7 @@ namespace HolmiumOS.GUI
                     }
                     if (!WindowManager.ContainsOpenContextMenu(mx, my))
                         NotificationManager.UpdateMouse(canvas);
-                    WindowManager.HandleKeyboard();
+                    do WindowManager.HandleKeyboard(); while (KeyboardManager.KeyAvailable);
                     NotificationManager.Update();
                     TaskbarMenu.UpdateScrollAndMouse();
                     TaskbarMenu.UpdateAnimation();

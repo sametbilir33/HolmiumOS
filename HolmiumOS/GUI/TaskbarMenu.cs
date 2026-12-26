@@ -152,6 +152,7 @@ namespace HolmiumOS.GUI
             new MenuItem("Saat", "Araçlar", () => AppManager.Run<Apps.Clock>()),
             new MenuItem("Kronometre", "Araçlar", () => AppManager.Run<Apps.Stopwatch>()),
             new MenuItem("Ağ Araçları", "Araçlar", () => AppManager.Run<Apps.NetTools>()),
+            new MenuItem("MineClone", "Eğlence", () => AppManager.Run<Apps.MineClone>()),
             new MenuItem("Sayı Tahmin", "Eğlence", () => AppManager.Run<Apps.NumberGuess>()),
             new MenuItem("Kontrol Vitrini", "Eğlence", () => AppManager.Run<Apps.Showcase>()),
         ];

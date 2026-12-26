@@ -26,9 +26,18 @@
 
     <CosmosIsoFile Include="Resources/Cosmos.png"
                    IsoPath="Resources/Cosmos.png" />
-
     <CosmosIsoFile Include="Resources/Icons/holmium.png"
                    IsoPath="Resources/Icons/holmium.png" />
+    <CosmosIsoFile Include="Resources/MineClone/grass.png"
+                   IsoPath="Resources/MineClone/grass.png" />
+    <CosmosIsoFile Include="Resources/MineClone/dirt.png"
+                   IsoPath="Resources/MineClone/dirt.png" />
+    <CosmosIsoFile Include="Resources/MineClone/leaves.png"
+                   IsoPath="Resources/MineClone/leaves.png" />
+    <CosmosIsoFile Include="Resources/MineClone/stone.png"
+                   IsoPath="Resources/MineClone/stone.png" />
+    <CosmosIsoFile Include="Resources/MineClone/wood.png"
+                   IsoPath="Resources/MineClone/wood.png" />
 
     <CosmosIsoFile Include="Resources/Cursor.png"
                    IsoPath="Resources/Cursor.png" />
