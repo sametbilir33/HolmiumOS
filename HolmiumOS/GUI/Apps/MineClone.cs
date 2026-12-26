@@ -45,13 +45,19 @@ namespace HolmiumOS.GUI.Apps
 
     public class VoxelView : Control
     {
-        private const int RW = 160;
-        private const int RH = 100;
+        private const int RW = 240;
+        private const int RH = 150;
 
         private const int SX = 32;
         private const int SY = 16;
         private const int SZ = 32;
         private const int WorldCount = SX * SY * SZ;
+
+        private const byte BlockGrass = 1;
+        private const byte BlockDirt = 2;
+        private const byte BlockStone = 3;
+        private const byte BlockWood = 4;
+        private const byte BlockLeaves = 5;
 
         private const float ViewDist = 26f;
         private const float InvViewDistSq = 1f / (ViewDist * ViewDist);
@@ -66,6 +72,8 @@ namespace HolmiumOS.GUI.Apps
         private const long FirstHoldMs = 520;
         private const long RepeatHoldMs = 150;
 
+        private const int MaxTransHits = 8;
+
         // Yüz bit bayrakları (Face culling)
         private const byte FacePosX = 1 << 0; // +X
         private const byte FaceNegX = 1 << 1; // -X
@@ -75,15 +83,16 @@ namespace HolmiumOS.GUI.Apps
         private const byte FaceNegZ = 1 << 5; // -Z
 
         private readonly byte[] _world = new byte[WorldCount];
-        private readonly byte[] _faceMask = new byte[WorldCount]; // Sadece görünür yüzler
+        private readonly byte[] _faceMask = new byte[WorldCount];
         private readonly int[] _pixels = new int[RW * RH];
 
         private int[] _frame = Array.Empty<int>();
         private int _frameW;
         private int _frameH;
 
-        // PNG textures
+        // PNG textures (RGB + Alpha)
         private readonly int[][] _textures = new int[6][];
+        private readonly byte[][] _textureAlpha = new byte[6][];
         private readonly int[] _textureW = new int[6];
         private readonly int[] _textureH = new int[6];
         private readonly int[] _textureMaskX = new int[6];
@@ -103,7 +112,7 @@ namespace HolmiumOS.GUI.Apps
         private float _yaw;
         private float _pitch = -0.25f;
 
-        private byte _selected = 1;
+        private byte _selected = BlockGrass;
 
         private bool _dirty = true;
         private bool _onGround;
@@ -136,6 +145,9 @@ namespace HolmiumOS.GUI.Apps
             Generate();
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsTransparentBlock(byte b) => b == BlockLeaves;
+
         private void BuildSkyLut()
         {
             for (int j = 0; j < RH; j++)
@@ -143,7 +155,7 @@ namespace HolmiumOS.GUI.Apps
         }
 
         // =========================================
-        // PNG TEXTURE LOADER
+        // PNG TEXTURE LOADER (WITH ALPHA)
         // =========================================
 
         private void LoadTextures()
@@ -174,6 +186,7 @@ namespace HolmiumOS.GUI.Apps
                     int w = png.Width;
                     int h = png.Height;
                     int[] data = new int[w * h];
+                    byte[] alpha = new byte[w * h];
 
                     for (int y = 0; y < h; y++)
                     {
@@ -182,12 +195,14 @@ namespace HolmiumOS.GUI.Apps
                         {
                             Color color = textureCanvas.GetPointColor(x, y);
                             data[rowOffset + x] = color.ToArgb() & 0x00FFFFFF;
+                            alpha[rowOffset + x] = color.A;
                         }
                     }
 
                     _textureW[i] = w;
                     _textureH[i] = h;
                     _textures[i] = data;
+                    _textureAlpha[i] = alpha;
 
                     bool pow2 = (w > 0 && (w & (w - 1)) == 0) && (h > 0 && (h & (h - 1)) == 0);
                     _texturePow2[i] = pow2;
@@ -196,17 +211,27 @@ namespace HolmiumOS.GUI.Apps
                 }
                 catch
                 {
-                    _textures[i] = null;
+                    _textures[i] = null!;
+                    _textureAlpha[i] = null!;
                 }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private int SampleTexture(byte block, float u, float v)
+        private void SampleTextureRgba(byte block, float u, float v, out int rgb, out byte alpha)
         {
             int[]? tex = _textures[block];
-            if (tex == null)
-                return Palette[block];
+            byte[]? texA = _textureAlpha[block];
+
+            if (tex == null || texA == null)
+            {
+                rgb = Palette[block];
+                alpha = 255;
+                return;
+            }
+
+            u -= MathF.Floor(u);
+            v -= MathF.Floor(v);
 
             int w = _textureW[block];
             int h = _textureH[block];
@@ -223,7 +248,9 @@ namespace HolmiumOS.GUI.Apps
                 y = Math.Clamp((int)(v * h), 0, h - 1);
             }
 
-            return tex[y * w + x];
+            int idx = y * w + x;
+            rgb = tex[idx];
+            alpha = texA[idx];
         }
 
         // =========================================
@@ -247,7 +274,6 @@ namespace HolmiumOS.GUI.Apps
 
             _world[Index(x, y, z)] = b;
 
-            // Sadece etkilenen 3x3x3 komşuluğun görünür yüz maskesini yenile
             int minX = Math.Max(0, x - 1);
             int maxX = Math.Min(SX - 1, x + 1);
             int minY = Math.Max(0, y - 1);
@@ -270,24 +296,40 @@ namespace HolmiumOS.GUI.Apps
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool OccludesFace(byte neighborBlock)
+        {
+            return neighborBlock != 0 && !IsTransparentBlock(neighborBlock);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void UpdateFaceMaskAt(int x, int y, int z)
         {
             int idx = Index(x, y, z);
-            if (_world[idx] == 0)
+            byte self = _world[idx];
+            if (self == 0)
             {
                 _faceMask[idx] = 0;
                 return;
             }
 
+            bool selfTrans = IsTransparentBlock(self);
             byte mask = 0;
 
-            // Komşusu boşsa (veya dünya sınırıysa) o yüz görünür
-            if (x + 1 >= SX || _world[Index(x + 1, y, z)] == 0) mask |= FacePosX;
-            if (x - 1 < 0 || _world[Index(x - 1, y, z)] == 0) mask |= FaceNegX;
-            if (y + 1 >= SY || _world[Index(x, y + 1, z)] == 0) mask |= FacePosY;
-            if (y - 1 < 0 || _world[Index(x, y - 1, z)] == 0) mask |= FaceNegY;
-            if (z + 1 >= SZ || _world[Index(x, y, z + 1)] == 0) mask |= FacePosZ;
-            if (z - 1 < 0 || _world[Index(x, y, z - 1)] == 0) mask |= FaceNegZ;
+            bool CheckNeighbor(int nx, int ny, int nz)
+            {
+                if (!Inside(nx, ny, nz)) return true;
+                byte nb = _world[Index(nx, ny, nz)];
+                if (nb == 0) return true;
+                if (!selfTrans && IsTransparentBlock(nb)) return true;
+                return false;
+            }
+
+            if (CheckNeighbor(x + 1, y, z)) mask |= FacePosX;
+            if (CheckNeighbor(x - 1, y, z)) mask |= FaceNegX;
+            if (CheckNeighbor(x, y + 1, z)) mask |= FacePosY;
+            if (CheckNeighbor(x, y - 1, z)) mask |= FaceNegY;
+            if (CheckNeighbor(x, y, z + 1)) mask |= FacePosZ;
+            if (CheckNeighbor(x, y, z - 1)) mask |= FaceNegZ;
 
             _faceMask[idx] = mask;
         }
@@ -335,7 +377,7 @@ namespace HolmiumOS.GUI.Apps
                     int h = smooth[x, z];
                     for (int y = 0; y < h; y++)
                     {
-                        byte block = y == h - 1 ? (byte)1 : y >= h - 3 ? (byte)2 : (byte)3;
+                        byte block = y == h - 1 ? BlockGrass : y >= h - 3 ? BlockDirt : BlockStone;
                         _world[Index(x, y, z)] = block;
                     }
                 }
@@ -354,7 +396,7 @@ namespace HolmiumOS.GUI.Apps
                 int treeHeight = random.Next(3, 6);
 
                 for (int dy = 0; dy < treeHeight; dy++)
-                    if (Inside(x, ground + dy, z)) _world[Index(x, ground + dy, z)] = 4;
+                    if (Inside(x, ground + dy, z)) _world[Index(x, ground + dy, z)] = BlockWood;
 
                 for (int dx = -2; dx <= 2; dx++)
                 {
@@ -365,7 +407,9 @@ namespace HolmiumOS.GUI.Apps
                             if (Math.Abs(dx) + Math.Abs(dz) + Math.Abs(dy - treeHeight) <= 3 &&
                                 Inside(x + dx, ground + dy, z + dz))
                             {
-                                _world[Index(x + dx, ground + dy, z + dz)] = 5;
+                                int li = Index(x + dx, ground + dy, z + dz);
+                                if (_world[li] == 0)
+                                    _world[li] = BlockLeaves;
                             }
                         }
                     }
@@ -433,11 +477,11 @@ namespace HolmiumOS.GUI.Apps
                 case Key.DownArrow: Look(0, -0.12f); break;
                 case Key.Q: Edit(false); break;
                 case Key.E: Edit(true); break;
-                case Key.D1: case Key.Num1: _selected = 1; _dirty = true; break;
-                case Key.D2: case Key.Num2: _selected = 2; _dirty = true; break;
-                case Key.D3: case Key.Num3: _selected = 3; _dirty = true; break;
-                case Key.D4: case Key.Num4: _selected = 4; _dirty = true; break;
-                case Key.D5: case Key.Num5: _selected = 5; _dirty = true; break;
+                case Key.D1: case Key.Num1: _selected = BlockGrass; _dirty = true; break;
+                case Key.D2: case Key.Num2: _selected = BlockDirt; _dirty = true; break;
+                case Key.D3: case Key.Num3: _selected = BlockStone; _dirty = true; break;
+                case Key.D4: case Key.Num4: _selected = BlockWood; _dirty = true; break;
+                case Key.D5: case Key.Num5: _selected = BlockLeaves; _dirty = true; break;
                 case Key.Escape: Release(); break;
                 default: return false;
             }
@@ -595,13 +639,13 @@ namespace HolmiumOS.GUI.Apps
         }
 
         // =========================================
-        // RAYCASTING (FACE-CULLED)
+        // RAYCASTING (MULTI-LAYER TRANSPARENCY)
         // =========================================
 
         private struct Hit
         {
             public byte Block;
-            public byte Face; // Hangi yüz vuruldu
+            public byte Face;
             public int X;
             public int Y;
             public int Z;
@@ -612,7 +656,7 @@ namespace HolmiumOS.GUI.Apps
             public float Dist;
         }
 
-        private Hit Cast(float dx, float dy, float dz, float max)
+        private Hit CastSingle(float dx, float dy, float dz, float max)
         {
             Hit h = default;
 
@@ -632,10 +676,10 @@ namespace HolmiumOS.GUI.Apps
             float ty = (dy < 0 ? _py - y : y + 1 - _py) * iy;
             float tz = (dz < 0 ? _pz - z : z + 1 - _pz) * iz;
 
-            int prevX = x, prevY = y, prevZ = z;
-            byte hitFace = 0;
-            int axis = 0;
-            float dist = 0f;
+            int prevX, prevY, prevZ;
+            byte hitFace;
+            int axis;
+            float dist;
 
             while (true)
             {
@@ -645,26 +689,17 @@ namespace HolmiumOS.GUI.Apps
 
                 if (tx < ty && tx < tz)
                 {
-                    dist = tx;
-                    tx += ix;
-                    x += sx;
-                    axis = 0;
+                    dist = tx; tx += ix; x += sx; axis = 0;
                     hitFace = sx > 0 ? FaceNegX : FacePosX;
                 }
                 else if (ty < tz)
                 {
-                    dist = ty;
-                    ty += iy;
-                    y += sy;
-                    axis = 1;
+                    dist = ty; ty += iy; y += sy; axis = 1;
                     hitFace = sy > 0 ? FaceNegY : FacePosY;
                 }
                 else
                 {
-                    dist = tz;
-                    tz += iz;
-                    z += sz;
-                    axis = 2;
+                    dist = tz; tz += iz; z += sz; axis = 2;
                     hitFace = sz > 0 ? FaceNegZ : FacePosZ;
                 }
 
@@ -676,18 +711,10 @@ namespace HolmiumOS.GUI.Apps
 
                 int idx = Index(x, y, z);
                 byte b = _world[idx];
-                if (b == 0)
-                    continue;
+                if (b == 0) continue;
 
-                byte mask = _faceMask[idx];
-
-                // Alt yüzü sadece kameranın altından bakılıyorsa (dy > 0) çiz
-                if (hitFace == FaceNegY && dy <= 0f)
-                    continue;
-
-                // Görünür olmayan yüzü atla
-                if ((mask & hitFace) == 0)
-                    continue;
+                if (hitFace == FaceNegY && dy <= 0f) continue;
+                if ((_faceMask[idx] & hitFace) == 0) continue;
 
                 h.Block = b;
                 h.Face = hitFace;
@@ -695,6 +722,88 @@ namespace HolmiumOS.GUI.Apps
                 h.PrevX = prevX; h.PrevY = prevY; h.PrevZ = prevZ;
                 h.Axis = axis;
                 h.Dist = dist;
+                return h;
+            }
+        }
+
+        private Hit CastLayered(float dx, float dy, float dz, float max, Span<Hit> transHits, out int transCount)
+        {
+            transCount = 0;
+            Hit opaque = default;
+
+            int x = (int)MathF.Floor(_px);
+            int y = (int)MathF.Floor(_py);
+            int z = (int)MathF.Floor(_pz);
+
+            int sx = dx < 0 ? -1 : 1;
+            int sy = dy < 0 ? -1 : 1;
+            int sz = dz < 0 ? -1 : 1;
+
+            float ix = dx == 0 ? 1e30f : MathF.Abs(1f / dx);
+            float iy = dy == 0 ? 1e30f : MathF.Abs(1f / dy);
+            float iz = dz == 0 ? 1e30f : MathF.Abs(1f / dz);
+
+            float tx = (dx < 0 ? _px - x : x + 1 - _px) * ix;
+            float ty = (dy < 0 ? _py - y : y + 1 - _py) * iy;
+            float tz = (dz < 0 ? _pz - z : z + 1 - _pz) * iz;
+
+            int prevX, prevY, prevZ;
+            byte hitFace;
+            int axis;
+            float dist;
+
+            while (true)
+            {
+                prevX = x;
+                prevY = y;
+                prevZ = z;
+
+                if (tx < ty && tx < tz)
+                {
+                    dist = tx; tx += ix; x += sx; axis = 0;
+                    hitFace = sx > 0 ? FaceNegX : FacePosX;
+                }
+                else if (ty < tz)
+                {
+                    dist = ty; ty += iy; y += sy; axis = 1;
+                    hitFace = sy > 0 ? FaceNegY : FacePosY;
+                }
+                else
+                {
+                    dist = tz; tz += iz; z += sz; axis = 2;
+                    hitFace = sz > 0 ? FaceNegZ : FacePosZ;
+                }
+
+                if (dist > max || (y < 0 && sy < 0) || (y >= SY && sy > 0))
+                    return opaque;
+
+                if (!Inside(x, y, z))
+                    continue;
+
+                int idx = Index(x, y, z);
+                byte b = _world[idx];
+                if (b == 0) continue;
+
+                if (hitFace == FaceNegY && dy <= 0f) continue;
+                if ((_faceMask[idx] & hitFace) == 0) continue;
+
+                Hit h = new Hit
+                {
+                    Block = b,
+                    Face = hitFace,
+                    X = x, Y = y, Z = z,
+                    PrevX = prevX, PrevY = prevY, PrevZ = prevZ,
+                    Axis = axis,
+                    Dist = dist
+                };
+
+                if (IsTransparentBlock(b))
+                {
+                    if (transCount < transHits.Length)
+                        transHits[transCount++] = h;
+                    continue;
+                }
+
                 return h;
             }
         }
@@ -707,7 +816,7 @@ namespace HolmiumOS.GUI.Apps
         {
             float cp = MathF.Cos(_pitch);
 
-            Hit h = Cast(
+            Hit h = CastSingle(
                 MathF.Sin(_yaw) * cp,
                 MathF.Sin(_pitch),
                 MathF.Cos(_yaw) * cp,
@@ -742,11 +851,41 @@ namespace HolmiumOS.GUI.Apps
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int Mix(int a, int b, int t)
         {
+            t = Math.Clamp(t, 0, 16);
             int inv = 16 - t;
             int r = (((a >> 16) & 255) * inv + ((b >> 16) & 255) * t) >> 4;
             int g = (((a >> 8) & 255) * inv + ((b >> 8) & 255) * t) >> 4;
             int bl = ((a & 255) * inv + (b & 255) * t) >> 4;
             return (r << 16) | (g << 8) | bl;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int ShadeHit(in Hit h, float dx, float dy, float dz, int sky, bool subtleEdge)
+        {
+            float hx = _px + dx * h.Dist;
+            float hy = _py + dy * h.Dist;
+            float hz = _pz + dz * h.Dist;
+
+            float a = h.Axis == 0 ? hz : hx;
+            float b = h.Axis == 1 ? hz : hy;
+
+            a -= MathF.Floor(a);
+            b -= MathF.Floor(b);
+
+            SampleTextureRgba(h.Block, a, b, out int texRgb, out _);
+
+            int shade = h.Face == FaceNegY ? 0 :
+                        h.Face == FacePosY ? 6 :
+                        h.Axis == 0 ? 2 : 4;
+
+            if (subtleEdge && (a < 0.025f || b < 0.025f))
+                shade += 2;
+
+            int color = Mix(texRgb, 0, shade);
+
+            float distNorm = h.Dist * h.Dist * InvViewDistSq;
+            int fog = distNorm >= 1f ? 16 : (int)(distNorm * 16f);
+            return Mix(color, sky, fog);
         }
 
         private void Render()
@@ -758,7 +897,10 @@ namespace HolmiumOS.GUI.Apps
 
             const float invRW = 1f / RW;
             const float invRH = 1f / RH;
-            const int alpha = unchecked((int)0xFF000000);
+            const float aspect = (float)RW / RH;
+            const int alphaMask = unchecked((int)0xFF000000);
+
+            Span<Hit> transHits = stackalloc Hit[MaxTransHits];
 
             for (int j = 0; j < RH; j++)
             {
@@ -770,43 +912,48 @@ namespace HolmiumOS.GUI.Apps
 
                 for (int i = 0; i < RW; i++)
                 {
-                    float u = (2f * (i + 0.5f) * invRW - 1f) * 0.8f;
+                    float u = (2f * (i + 0.5f) * invRW - 1f) * 0.5f * aspect;
                     float dx = sy * forward + cy * u;
                     float dz = cy * forward - sy * u;
 
-                    Hit h = Cast(dx, dy, dz, ViewDist);
+                    Hit opaque = CastLayered(dx, dy, dz, ViewDist, transHits, out int transCount);
 
-                    if (h.Block == 0)
+                    int color = opaque.Block == 0
+                        ? sky
+                        : ShadeHit(opaque, dx, dy, dz, sky, subtleEdge: true);
+
+                    for (int k = transCount - 1; k >= 0; k--)
                     {
-                        _pixels[rowBase + i] = sky | alpha;
-                        continue;
+                        Hit th = transHits[k];
+
+                        float hx = _px + dx * th.Dist;
+                        float hy = _py + dy * th.Dist;
+                        float hz = _pz + dz * th.Dist;
+
+                        float a = th.Axis == 0 ? hz : hx;
+                        float b = th.Axis == 1 ? hz : hy;
+
+                        SampleTextureRgba(th.Block, a, b, out int texRgb, out byte texA);
+
+                        // Tam transparan piksellerde arka plan (gökyüzü veya arkadaki blok) aynen kalır
+                        if (texA < 128)
+                            continue;
+
+                        int shade = th.Face == FaceNegY ? 1 :
+                                    th.Face == FacePosY ? 6 :
+                                    th.Axis == 0 ? 3 : 4;
+
+                        int shaded = Mix(texRgb, 0, shade);
+
+                        float distNorm = th.Dist * th.Dist * InvViewDistSq;
+                        int fog = distNorm >= 1f ? 16 : (int)(distNorm * 16f);
+                        shaded = Mix(shaded, sky, fog);
+
+                        int mixT = (texA * 16 + 127) / 255;
+                        color = Mix(color, shaded, mixT);
                     }
 
-                    float hx = _px + dx * h.Dist;
-                    float hy = _py + dy * h.Dist;
-                    float hz = _pz + dz * h.Dist;
-
-                    float a = h.Axis == 0 ? hz : hx;
-                    float b = h.Axis == 1 ? hz : hy;
-
-                    a -= MathF.Floor(a);
-                    b -= MathF.Floor(b);
-
-                    int shade = h.Face == FaceNegY ? 0 :
-                                h.Face == FacePosY ? 7 :
-                                h.Axis == 0 ? 3 : 5;
-
-                    if (a < 0.04f || b < 0.04f)
-                        shade += 3;
-
-                    int texture = SampleTexture(h.Block, a, b);
-                    int color = Mix(texture, 0, shade);
-
-                    float distNorm = h.Dist * h.Dist * InvViewDistSq;
-                    int fog = distNorm >= 1f ? 16 : (int)(distNorm * 16f);
-                    color = Mix(color, sky, fog);
-
-                    _pixels[rowBase + i] = color | alpha;
+                    _pixels[rowBase + i] = color | alphaMask;
                 }
             }
 
@@ -814,7 +961,7 @@ namespace HolmiumOS.GUI.Apps
         }
 
         // =========================================
-        // IMAGE SCALING
+        // IMAGE SCALING (NEAREST-NEIGHBOR)
         // =========================================
 
         private void Scale()
