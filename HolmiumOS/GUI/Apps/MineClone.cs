@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using Cosmos.Kernel.System.Graphics;
@@ -204,7 +202,7 @@ namespace HolmiumOS.GUI.Apps
                     _textures[i] = data;
                     _textureAlpha[i] = alpha;
 
-                    bool pow2 = (w > 0 && (w & (w - 1)) == 0) && (h > 0 && (h & (h - 1)) == 0);
+                    bool pow2 = w > 0 && (w & (w - 1)) == 0 && h > 0 && (h & (h - 1)) == 0;
                     _texturePow2[i] = pow2;
                     _textureMaskX[i] = w - 1;
                     _textureMaskY[i] = h - 1;

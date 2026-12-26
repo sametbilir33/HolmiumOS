@@ -1,4 +1,3 @@
-
 /*
  * HolmiumOS - A custom operating system project based on CosmosOS
  *
@@ -39,9 +38,9 @@ namespace HolmiumOS
 
             LogManager.Info("Kernel", "HolmiumOS booting...");
 
-////////////////////////////
-KeyboardManager.SetLayout(new TRStandardLayout());
-////////////////////////////
+            ////////////////////////////
+            KeyboardManager.SetLayout(new TRStandardLayout());
+            ////////////////////////////
 
 
             if (!StorageManager.Initialize())

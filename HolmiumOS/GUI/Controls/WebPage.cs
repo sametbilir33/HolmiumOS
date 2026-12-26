@@ -278,7 +278,7 @@ namespace HolmiumOS.GUI.Controls
                 }
             }
 
-            int totalContentHeight = (cursorY - startY) + Padding * 2;
+            int totalContentHeight = cursorY - startY + Padding * 2;
             _maxScrollY = Math.Max(0, totalContentHeight - Height);
             if (_scrollY > _maxScrollY)
                 _scrollY = _maxScrollY;
@@ -484,7 +484,7 @@ namespace HolmiumOS.GUI.Controls
                                 a = Math.Clamp((int)Math.Round(alpha <= 1.0 ? alpha * 255.0 : alpha), 0, 255);
 
                             double c = (1.0 - Math.Abs(2.0 * l - 1.0)) * s;
-                            double x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
+                            double x = c * (1.0 - Math.Abs(h / 60.0 % 2.0 - 1.0));
                             double m = l - c / 2.0;
                             double r1 = 0, g1 = 0, b1 = 0;
                             if (h < 60) { r1 = c; g1 = x; }

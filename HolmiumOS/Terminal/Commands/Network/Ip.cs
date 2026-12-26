@@ -23,7 +23,7 @@ namespace HolmiumOS.Terminal.Commands.Network
                     NetworkAdapter adapter = CosmosNetworkManager.GetAdapter(i);
                     IPConfig? config = adapter.IPConfig;
 
-                    context.Write((i + 1) + ": " + (adapter.Name ?? "unknown") + (adapter.LinkUp ? " UP" : " DOWN") + "\n");
+                    context.Write(i + 1 + ": " + (adapter.Name ?? "unknown") + (adapter.LinkUp ? " UP" : " DOWN") + "\n");
                     context.Write("    link/ether " + adapter.MacAddress + "\n");
                     context.Write("    inet " + (config?.Address.ToString() ?? "unconfigured") + "\n");
 
@@ -59,7 +59,7 @@ namespace HolmiumOS.Terminal.Commands.Network
                 for (int i = 0; i < CosmosNetworkManager.DeviceCount; i++)
                 {
                     NetworkAdapter adapter = CosmosNetworkManager.GetAdapter(i);
-                    context.Write((i + 1) + ": " + adapter.Name + ": " + (adapter.LinkUp ? "UP" : "DOWN") + " state " + (adapter.Ready ? "READY" : "NOT READY") + "\n");
+                    context.Write(i + 1 + ": " + adapter.Name + ": " + (adapter.LinkUp ? "UP" : "DOWN") + " state " + (adapter.Ready ? "READY" : "NOT READY") + "\n");
                 }
 
                 return 0;
