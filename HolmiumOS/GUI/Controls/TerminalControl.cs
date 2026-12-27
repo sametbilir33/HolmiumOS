@@ -12,14 +12,27 @@ namespace HolmiumOS.GUI.Controls
 
         private const int Padding = 10;
         private const int CursorHeight = 4;
+        private readonly Window _window;
 
         public TerminalSession Session => _session;
 
-        public TerminalControl(int x, int y, int width, int height, TerminalSession session) : base(x, y, width, height)
+        public TerminalControl(Window window, int x, int y, int width, int height, TerminalSession session) : base(x, y, width, height)
         {
+            _window = window ?? throw new ArgumentNullException(nameof(window));
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _session.Changed += OnSessionChanged;
             UpdateBufferSize();
+        }
+
+        public override void Invalidate()
+        {
+            _cacheDirty = true;
+            Init.MarkDirtyRect(
+                _window.X + X,
+                _window.Y + Window.TitleBarHeight + _window.ContentTop + Y,
+                Width,
+                Height
+            );
         }
 
         private void OnSessionChanged(TerminalSession session)

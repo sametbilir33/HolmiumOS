@@ -22,7 +22,7 @@ namespace HolmiumOS.GUI.Apps
 
             _session = TerminalService.CreateSession();
 
-            _terminalControl = new TerminalControl(8, 8, Window.Width - 16, Window.Height - 48, _session)
+            _terminalControl = new TerminalControl(Window, 8, 8, Window.Width - 16, Window.Height - 48, _session)
             {
                 Focused = true
             };
