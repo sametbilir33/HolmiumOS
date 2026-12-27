@@ -274,10 +274,10 @@ namespace HolmiumOS.GUI.Apps
 
             var webLink = new LinkLabel("HolmiumOS web", 12, 260)
             {
-                ToolTipText = "Web adresini acmak icin tarayici uygulamasi gerekir",
+                ToolTipText = "Browser",
                 ClickAction = () =>
                     {
-                        UpdateStatus("Tarayici uygulamasi henuz hazir degil");
+                        UpdateStatus("Browser Opened");
                         Init.MarkSceneDirty();
                     }
             };
