@@ -69,11 +69,7 @@ namespace HolmiumOS.GUI.Apps
 			page.AddControl(new Label("GitHub:", PaddingX, y));
             var repoLink = new LinkLabel("github.com/sametbilir33/HolmiumOS", PaddingX + 55, y)
             {
-                ClickAction = () => SendNotification(
-                    "HolmiumOS GitHub",
-                    "Depoyu acmak icin tarayici uygulamasi gerekiyor.",
-                    NotificationType.Info
-                )
+                ClickAction = () => new Browser("https://www.github.com/sametbilir33/HolmiumOS").Open()
             };
             page.AddControl(repoLink);
 

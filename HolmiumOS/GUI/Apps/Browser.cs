@@ -9,6 +9,7 @@ namespace HolmiumOS.GUI.Apps
     public class Browser : AppBase
     {
         private TextBox? _addressBar;
+        private readonly string _startUrl;
         private WebPage? _pageContent;
         private Label? _statusLabel;
         private Button? _backButton;
@@ -32,8 +33,11 @@ namespace HolmiumOS.GUI.Apps
 
         private const string HomePage = "https://blrsamet.is-a.dev/";
 
-        public Browser() : base("Web Tarayicisi")
+        public Browser() : this(HomePage) { }
+
+        public Browser(string startUrl) : base("Web Tarayicisi")
         {
+            _startUrl = string.IsNullOrWhiteSpace(startUrl) ? HomePage : startUrl;
         }
 
         public override void Load()
@@ -42,7 +46,7 @@ namespace HolmiumOS.GUI.Apps
                 return;
 
             _closing = false;
-            Window.Title = "Holmium Web Tarayicisi";
+            Window.Title = "Web Tarayicisi";
 
             _backButton = new Button("<", 12, 12, 42, 36) { ClickAction = GoBack };
             _forwardButton = new Button(">", 60, 12, 42, 36) { ClickAction = GoForward };
@@ -64,7 +68,7 @@ namespace HolmiumOS.GUI.Apps
 
             Window.UpdateSize();
             UpdateNavigationButtons();
-            Navigate(HomePage, 1);
+            Navigate(_startUrl, 1);
         }
 
         private string NormalizeUrl(string url)
