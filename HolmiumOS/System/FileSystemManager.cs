@@ -305,6 +305,44 @@ namespace HolmiumOS.System
             return normalized.Substring(0, index);
         }
 
+        private static bool EnsureParentDirectory(string filePath)
+        {
+            string parent = GetParentDirectory(filePath);
+            if (Directory.Exists(parent))
+                return true;
+
+            List<string> missingDirectories = new List<string>();
+            string current = parent;
+
+            while (current != "/" && !Directory.Exists(current))
+            {
+                if (!PermissionManager.CanCreate(current))
+                {
+                    LogManager.Warning(LogSource, $"Ust dizin olusturma izni reddedildi: {current}");
+                    return false;
+                }
+
+                missingDirectories.Add(current);
+                current = GetParentDirectory(current);
+            }
+
+            if (!Directory.Exists(current))
+                return false;
+
+            try
+            {
+                for (int i = missingDirectories.Count - 1; i >= 0; i--)
+                    Directory.CreateDirectory(missingDirectories[i]);
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogManager.Error(LogSource, $"Ust dizin olusturma hatasi ({parent}): {ex.Message}");
+                return false;
+            }
+        }
+
         public static bool IsDeviceFile(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -426,10 +464,7 @@ namespace HolmiumOS.System
             string virtualPath = ResolvePath(path);
 
             if (IsDeviceFile(virtualPath))
-            {
-                LogManager.Warning(LogSource, $"Aygit dosyasi olusturulamaz: {virtualPath}");
                 return false;
-            }
 
             if (!PermissionManager.CanCreate(virtualPath))
             {
@@ -437,11 +472,11 @@ namespace HolmiumOS.System
                 return false;
             }
 
-            if (File.Exists(virtualPath))
-            {
-                LogManager.Warning(LogSource, $"Dosya zaten var: {virtualPath}");
+            if (File.Exists(virtualPath) || Directory.Exists(virtualPath))
                 return false;
-            }
+
+            if (!EnsureParentDirectory(virtualPath))
+                return false;
 
             try
             {
@@ -582,54 +617,63 @@ namespace HolmiumOS.System
                 return new DeviceFileStream(virtualPath, access);
 
             bool existed = File.Exists(virtualPath);
+            bool wantsRead = access != FileAccess.Write;
+            bool wantsWrite = access != FileAccess.Read;
 
-            if (access == FileAccess.Read)
+            if (Directory.Exists(virtualPath))
+                return null;
+
+            if (!existed && (mode == FileMode.Open || mode == FileMode.Truncate))
             {
-                if (!PermissionManager.CanRead(virtualPath))
-                {
-                    LogManager.Warning(LogSource, $"Stream okuma izni reddedildi: {virtualPath}");
-                    return null;
-                }
+                LogManager.Warning(LogSource, $"Stream acilamadi, dosya bulunamadi: {virtualPath}");
+                return null;
+            }
 
-                if (mode == FileMode.OpenOrCreate)
+            if (existed && mode == FileMode.CreateNew)
+            {
+                LogManager.Warning(LogSource, $"Dosya zaten mevcut: {virtualPath}");
+                return null;
+            }
+
+            if (wantsRead && existed && !PermissionManager.CanRead(virtualPath))
+            {
+                LogManager.Warning(LogSource, $"Stream okuma izni reddedildi: {virtualPath}");
+                return null;
+            }
+
+            if (wantsWrite)
+            {
+                if (existed)
                 {
-                    if (!existed && !PermissionManager.CanCreate(virtualPath))
+                    if (!PermissionManager.CanWrite(virtualPath))
+                    {
+                        LogManager.Warning(LogSource, $"Stream yazma izni reddedildi: {virtualPath}");
+                        return null;
+                    }
+                }
+                else
+                {
+                    if (!PermissionManager.CanCreate(virtualPath))
                     {
                         LogManager.Warning(LogSource, $"Stream olusturma izni reddedildi: {virtualPath}");
                         return null;
                     }
                 }
-                else if (mode != FileMode.Open)
-                {
-                    LogManager.Warning(LogSource, $"Okuma icin gecersiz FileMode ({mode}): {virtualPath}");
-                    return null;
-                }
-                else if (!existed)
-                {
-                    LogManager.Warning(LogSource, $"Stream acilamadi, dosya bulunamadi: {virtualPath}");
-                    return null;
-                }
             }
-            else
+            else if (!existed)
             {
-                bool needsCreate = !existed || mode == FileMode.Create || mode == FileMode.CreateNew;
-                if (needsCreate && !PermissionManager.CanCreate(virtualPath))
-                {
-                    LogManager.Warning(LogSource, $"Stream olusturma izni reddedildi: {virtualPath}");
+                if (mode != FileMode.OpenOrCreate || !PermissionManager.CanCreate(virtualPath))
                     return null;
-                }
-
-                if (existed && !PermissionManager.CanWrite(virtualPath))
-                {
-                    LogManager.Warning(LogSource, $"Stream yazma izni reddedildi: {virtualPath}");
-                    return null;
-                }
             }
+
+            if (!existed && !EnsureParentDirectory(virtualPath))
+                return null;
 
             try
             {
                 FileStream stream = new FileStream(virtualPath, mode, access, FileShare.Read);
-                if (access != FileAccess.Read)
+
+                if (wantsWrite)
                     NotifyChanged();
 
                 return stream;
@@ -648,11 +692,18 @@ namespace HolmiumOS.System
             if (IsDeviceFile(virtualPath))
                 return true;
 
-            if (!PermissionManager.CanWrite(virtualPath))
+            bool exists = File.Exists(virtualPath);
+            if (Directory.Exists(virtualPath))
+                return false;
+
+            if (exists ? !PermissionManager.CanWrite(virtualPath) : !PermissionManager.CanCreate(virtualPath))
             {
                 LogManager.Warning(LogSource, $"Dosya yazma izni reddedildi: {virtualPath}");
                 return false;
             }
+
+            if (!EnsureParentDirectory(virtualPath))
+                return false;
 
             try
             {
@@ -674,11 +725,15 @@ namespace HolmiumOS.System
             if (IsDeviceFile(virtualPath))
                 return true;
 
-            if (!PermissionManager.CanWrite(virtualPath))
-            {
-                LogManager.Warning(LogSource, $"Bayt yazma izni reddedildi: {virtualPath}");
+            bool exists = File.Exists(virtualPath);
+            if (Directory.Exists(virtualPath))
                 return false;
-            }
+
+            if (exists ? !PermissionManager.CanWrite(virtualPath) : !PermissionManager.CanCreate(virtualPath))
+                return false;
+
+            if (!EnsureParentDirectory(virtualPath))
+                return false;
 
             try
             {
@@ -700,11 +755,15 @@ namespace HolmiumOS.System
             if (IsDeviceFile(virtualPath))
                 return true;
 
-            if (!PermissionManager.CanWrite(virtualPath))
-            {
-                LogManager.Warning(LogSource, $"Dosyaya ekleme izni reddedildi: {virtualPath}");
+            bool exists = File.Exists(virtualPath);
+            if (Directory.Exists(virtualPath))
                 return false;
-            }
+
+            if (exists ? !PermissionManager.CanWrite(virtualPath) : !PermissionManager.CanCreate(virtualPath))
+                return false;
+
+            if (!EnsureParentDirectory(virtualPath))
+                return false;
 
             try
             {

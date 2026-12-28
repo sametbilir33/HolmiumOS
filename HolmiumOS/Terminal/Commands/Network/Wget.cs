@@ -83,8 +83,14 @@ namespace HolmiumOS.Terminal.Commands.Network
                         output = "index.html";
                 }
 
-                using (Stream stream = FileSystemManager.OpenStream(output, FileMode.Create, FileAccess.Write, context.WorkingDirectory))
+                using (Stream? stream = FileSystemManager.OpenStream(output, FileMode.Create, FileAccess.Write, context.WorkingDirectory))
                 {
+                    if (stream == null)
+                    {
+                        context.WriteError("wget: cannot create output file: " + output + "\n");
+                        return 3;
+                    }
+
                     stream.Write(response.Body, 0, response.Body.Length);
                     stream.Flush();
                 }

@@ -74,17 +74,38 @@ namespace HolmiumOS
             }
         }
 
+
         private void InitializeSystem()
         {
             LogManager.Info("Kernel", "Initializing system directories...");
 
-            Directory.CreateDirectory("/mnt/bin");
-            Directory.CreateDirectory("/mnt/boot");
-            Directory.CreateDirectory("/mnt/dev");
-            Directory.CreateDirectory("/mnt/etc");
-            Directory.CreateDirectory("/mnt/home");
-            Directory.CreateDirectory("/mnt/root");
-            Directory.CreateDirectory("/mnt/tmp");
+            string[] systemDirectories =
+                {
+                    "/mnt/bin",
+                    "/mnt/boot",
+                    "/mnt/dev",
+                    "/mnt/etc",
+                    "/mnt/etc/holmium",
+                    "/mnt/home",
+                    "/mnt/root",
+                    "/mnt/tmp",
+                    "/mnt/usr",
+                    "/mnt/usr/bin",
+                    "/mnt/usr/share",
+                    "/mnt/media",
+                    "/mnt/var/tmp",
+                    "/mnt/var/log",
+                    "/mnt/var/log/holmium",
+                    "/mnt/var/cache",
+                    "/mnt/var/cache/holmium",
+                    "/mnt/var/cache/holmium/packages",
+                    "/mnt/var/lib",
+                    "/mnt/var/lib/holmium",
+                    "/mnt/var/lib/holmium/packages"
+            };
+
+            foreach (string directory in systemDirectories)
+                Directory.CreateDirectory(directory);
 
             if (!File.Exists("/mnt/dev/null")) File.Create("/mnt/dev/null").Dispose();
             if (!File.Exists("/mnt/dev/zero")) File.Create("/mnt/dev/zero").Dispose();
@@ -92,6 +113,7 @@ namespace HolmiumOS
 
             LogManager.Info("Kernel", "System directories initialized.");
         }
+
         protected override void Run() { }
     }
 }

@@ -229,13 +229,13 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
                 if (!entry.FullName.StartsWith("root/", StringComparison.Ordinal)) return Error(context, "Gecersiz paket dosya yolu: " + entry.FullName);
 
                 string relative = entry.FullName.Substring(5).Replace('\\', '/');
+                if (relative.Length == 0 && entry.FullName.EndsWith("/", StringComparison.Ordinal)) continue;
                 if (!IsSafeRelativePath(relative)) return Error(context, "Guvenli olmayan paket yolu: " + relative);
-                if (relative.Length == 0) continue;
 
-                string target = FileSystemManager.ResolvePath("/" + relative);
+                string target = FileSystemManager.ResolvePath("/mnt/" + relative);
                 if (entry.FullName.EndsWith("/", StringComparison.Ordinal))
                 {
-                    if (!CreateDirectoryTree("/" + relative)) return Error(context, "Dizin olusturulamadi: " + relative);
+                    if (!CreateDirectoryTree("/mnt/" + relative)) return Error(context, "Dizin olusturulamadi: " + relative);
                     continue;
                 }
 
@@ -247,7 +247,7 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
                 using MemoryStream output = new();
                 source.CopyTo(output);
                 if (!FileSystemManager.WriteBytes(target, output.ToArray())) return Error(context, "Dosya yazilamadi: " + target);
-                installedFiles.Add("/" + relative);
+                installedFiles.Add("/mnt/" + relative);
             }
 
             FileSystemManager.CreateDirectory(PackageDatabase);
