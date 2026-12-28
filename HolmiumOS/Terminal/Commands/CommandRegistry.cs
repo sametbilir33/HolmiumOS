@@ -6,6 +6,7 @@ using HolmiumOS.Terminal.Commands.System;
 using HolmiumOS.Terminal.Commands.Fun;
 using HolmiumOS.Terminal.Commands.Network;
 using HolmiumOS.Terminal.Commands.Storage;
+using HolmiumOS.Terminal.Commands.PackageManager;
 using HolmiumOS.Drivers.ELF.Integration;
 
 namespace HolmiumOS.Terminal.Commands
@@ -130,6 +131,7 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Sl());
             registry.Register(new Starfield());
             registry.Register(new Pipes());
+            registry.Register(new Hpm());
 
             return registry;
         }
