@@ -107,6 +107,8 @@ namespace HolmiumOS
             foreach (string directory in systemDirectories)
                 Directory.CreateDirectory(directory);
 
+            if (!File.Exists("/mnt/etc/holmium/repositories.conf")) File.Create("/mnt/etc/holmium/repositories.conf").Dispose();
+            if (!File.Exists("/mnt/var/lib/holmium/repository.json")) File.Create("/mnt/var/lib/holmium/repository.json").Dispose();
             if (!File.Exists("/mnt/dev/null")) File.Create("/mnt/dev/null").Dispose();
             if (!File.Exists("/mnt/dev/zero")) File.Create("/mnt/dev/zero").Dispose();
             if (!File.Exists("/mnt/dev/random")) File.Create("/mnt/dev/random").Dispose();

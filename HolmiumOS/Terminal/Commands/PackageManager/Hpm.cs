@@ -119,7 +119,7 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
             }
 
             Repository merged = new() { name = "HolmiumOS repositories", packages = packages };
-            FileSystemManager.CreateDirectory("/var/lib/holmium");
+            if (!CreateDirectoryTree("/mnt/var/lib/holmium")) return Error(context, "Repository dizini olusturulamadi.");
 
             byte[] serializedRepo = JsonSerializer.SerializeToUtf8Bytes(merged, HpmJsonContext.Default.Repository);
             if (!FileSystemManager.WriteBytes(RepoDatabase, serializedRepo))
@@ -187,6 +187,8 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
 
         private static int Install(CommandContext context, string name)
         {
+            if (!IsSafePackageName(name)) return Error(context, "Gecersiz paket adi: " + name);
+
             Repository repository = LoadRepository();
             Package? package = repository.packages.FirstOrDefault(x => x.name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (package == null) return Error(context, "Paket bulunamadi: " + name);
@@ -213,7 +215,8 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
             if (response.StatusCode != 200) return Error(context, "Indirme basarisiz: HTTP " + response.StatusCode);
             if (response.Body.Length == 0 || response.Body.Length > MaxPackageSize) return Error(context, "Paket boyutu gecersiz.");
 
-            FileSystemManager.CreateDirectory(CacheDirectory);
+            if (!IsSafePathSegment(package.version)) return Error(context, "Gecersiz paket surumu: " + package.version);
+            if (!CreateDirectoryTree(CacheDirectory)) return Error(context, "Onbellek dizini olusturulamadi.");
             string cachePath = CacheDirectory + "/" + package.name + "-" + package.version + ".zip";
             if (!FileSystemManager.WriteBytes(cachePath, response.Body)) return Error(context, "Paket onbellegi yazilamadi.");
 
@@ -226,31 +229,45 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
                 if (entry.FullName == "manifest.json") continue;
-                if (!entry.FullName.StartsWith("root/", StringComparison.Ordinal)) return Error(context, "Gecersiz paket dosya yolu: " + entry.FullName);
 
-                string relative = entry.FullName.Substring(5).Replace('\\', '/');
-                if (relative.Length == 0 && entry.FullName.EndsWith("/", StringComparison.Ordinal)) continue;
+                string entryPath = entry.FullName.Replace('\\', '/');
+                if (!entryPath.StartsWith("root/", StringComparison.Ordinal)) return Error(context, "Gecersiz paket dosya yolu: " + entry.FullName);
+
+                string relative = entryPath.Substring(5);
+                bool isDirectory = relative.EndsWith("/", StringComparison.Ordinal);
+                relative = relative.TrimEnd('/');
+
+                if (relative.Length == 0 && isDirectory) continue;
                 if (!IsSafeRelativePath(relative)) return Error(context, "Guvenli olmayan paket yolu: " + relative);
 
-                string target = FileSystemManager.ResolvePath("/mnt/" + relative);
-                if (entry.FullName.EndsWith("/", StringComparison.Ordinal))
+                string virtualPath = "/mnt/" + relative;
+                string target = FileSystemManager.ResolvePath(virtualPath);
+
+                if (!target.Equals("/mnt", StringComparison.OrdinalIgnoreCase) && !target.StartsWith("/mnt/", StringComparison.OrdinalIgnoreCase))
+                    return Error(context, "Paket yolu izin verilen alanin disina cikiyor: " + relative);
+
+                if (isDirectory)
                 {
-                    if (!CreateDirectoryTree("/mnt/" + relative)) return Error(context, "Dizin olusturulamadi: " + relative);
+                    if (!CreateDirectoryTree(target)) return Error(context, "Dizin olusturulamadi: " + relative);
                     continue;
                 }
 
                 if (entry.Length > MaxPackageSize) return Error(context, "Paket icinde cok buyuk dosya var.");
+
                 string parent = target.Substring(0, target.LastIndexOf('/'));
                 if (!CreateDirectoryTree(parent)) return Error(context, "Dizin olusturulamadi: " + parent);
 
                 using Stream source = entry.Open();
                 using MemoryStream output = new();
                 source.CopyTo(output);
+
+                if (output.Length > MaxPackageSize) return Error(context, "Paket icinde cok buyuk dosya var.");
                 if (!FileSystemManager.WriteBytes(target, output.ToArray())) return Error(context, "Dosya yazilamadi: " + target);
-                installedFiles.Add("/mnt/" + relative);
+
+                installedFiles.Add(target);
             }
 
-            FileSystemManager.CreateDirectory(PackageDatabase);
+            if (!CreateDirectoryTree(PackageDatabase)) return Error(context, "Paket veritabani dizini olusturulamadi.");
             InstalledPackage installed = new() { name = package.name, version = package.version, files = installedFiles };
             string databasePath = PackageDatabase + "/" + package.name + ".json";
 
@@ -267,9 +284,19 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
 
         private static bool IsSafeRelativePath(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || path.StartsWith("/", StringComparison.Ordinal) || path.Contains(':')) return false;
+            if (string.IsNullOrWhiteSpace(path) || path.StartsWith("/", StringComparison.Ordinal) || path.Contains(':') || path.Contains('\0')) return false;
             string[] parts = path.Split('/');
             return parts.All(x => x.Length > 0 && x != "." && x != "..");
+        }
+
+        private static bool IsSafePackageName(string name)
+        {
+            return IsSafePathSegment(name) && name != "." && name != "..";
+        }
+
+        private static bool IsSafePathSegment(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value) && value.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-' || c == '+');
         }
 
         private static bool CreateDirectoryTree(string path)
@@ -364,13 +391,15 @@ namespace HolmiumOS.Terminal.Commands.PackageManager
 
         private static int Remove(CommandContext context, string name, bool purge)
         {
+            if (!IsSafePackageName(name)) return Error(context, "Gecersiz paket adi: " + name);
+
             InstalledPackage? package = ReadInstalled(name);
             if (package == null) return Error(context, "Paket kurulu degil: " + name);
             if (!Authorize()) return Error(context, "Yonetici yetkisi reddedildi.");
 
             foreach (string file in package.files)
             {
-                if (!purge && file.StartsWith("/etc/", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!purge && file.StartsWith("/mnt/etc/", StringComparison.OrdinalIgnoreCase)) continue;
                 if (FileSystemManager.FileExists(file)) FileSystemManager.DeleteFile(file);
             }
 
