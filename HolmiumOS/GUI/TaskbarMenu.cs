@@ -118,7 +118,7 @@ namespace HolmiumOS.GUI
         private static bool _lastSearchFocused;
         private static int _lastContentScrollY = int.MinValue;
         private static int _lastContentHoveredTile = int.MinValue;
-        private static bool _cachesInitialized;
+        private static BitmapIcon? _userAvatar;
 
         private class MenuItem
         {
@@ -414,8 +414,6 @@ namespace HolmiumOS.GUI
 
             for (int i = 0; i < Categories.Length; i++)
                 EnsureChipCache(i);
-
-            _cachesInitialized = true;
         }
 
         private static bool MatchesSearch(MenuItem item)
@@ -646,8 +644,10 @@ namespace HolmiumOS.GUI
 
             int footerY = y + menuHeight - footerHeight;
 
-            DrawText(canvas, GetUserName(), font, TextColor, x + 20, footerY + 13);
-            DrawText(canvas, GetElevationText(), font, SecondaryTextColor, x + 20, footerY + 13 + fontHeight + 2);
+            _userAvatar ??= BitmapIcon.Load(Init.ResourcePath("Resources/Icons/user-avatar.png"));
+            _userAvatar.Draw(canvas, x + 20, footerY + 14, 40);
+            DrawText(canvas, GetUserName(), font, TextColor, x + 68, footerY + 13);
+            DrawText(canvas, GetElevationText(), font, SecondaryTextColor, x + 68, footerY + 13 + fontHeight + 2);
 
             int powerY = footerY + 16;
 

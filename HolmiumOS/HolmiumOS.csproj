@@ -68,6 +68,8 @@
     <CosmosIsoFile Include="Resources/WallpaperSunset.png"
                    IsoPath="Resources/WallpaperSunset.png" />
 
+    <CosmosIsoFile Include="Resources/Icons/user-avatar.png" IsoPath="Resources/Icons/user-avatar.png" />
+
     <CosmosIsoFile Include="Resources/Icons/icon-atlas.png"
                    IsoPath="Resources/Icons/icon-atlas.png" />
     <CosmosIsoFile Include="Resources/Icons/lock.png"
