@@ -234,11 +234,25 @@ namespace HolmiumOS.Terminal.Shell
                 path => { if (session != null) session.WorkingDirectory = path; },
                 () => session?.Clear(),
                 readLine,
-                    args => ExecuteNested(args, input, output, error, session, cancellationToken),
-                    () => session?.Close(),
-                    cancellationToken,
-                    session: session,
-                    environmentVariables: session?.EnvironmentVariables);
+                args => ExecuteNested(args, input, output, error, session, cancellationToken),
+                () => session?.Close(),
+                cancellationToken,
+                session: session,
+                environmentVariables: session?.EnvironmentVariables,
+                executeShellLine: line => ExecuteShellLine(line, input, output, error, session, cancellationToken));
+        }
+
+        public int ExecuteShellLine(string line, Stream input, Stream output, Stream error, TerminalSession? session = null, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return 0;
+            cancellationToken.ThrowIfCancellationRequested();
+            Lexer lexer = new Lexer(line, session?.LastExitCode ?? 0);
+            List<ShellToken> tokens = lexer.Tokenize();
+            if (tokens.Count == 0) return 0;
+            ShellNode node = new Parser(tokens).Parse();
+            int result = Execute(node, input, output, error, session, cancellationToken);
+            if (session != null) session.LastExitCode = result;
+            return result;
         }
 
         private int ExecuteNested(string[] args, Stream input, Stream output, Stream error, TerminalSession? session, CancellationToken cancellationToken = default)

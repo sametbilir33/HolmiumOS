@@ -31,6 +31,12 @@ namespace HolmiumOS.Terminal.Commands
             if (_commands.TryGetValue(name, out command))
                 return true;
 
+            if (name.EndsWith(".sh", StringComparison.OrdinalIgnoreCase))
+            {
+                command = new BashScriptCommand(name);
+                return true;
+            }
+
             if (name.EndsWith(".elf", StringComparison.OrdinalIgnoreCase))
             {
                 command = new ElfCommand(name);
@@ -132,6 +138,8 @@ namespace HolmiumOS.Terminal.Commands
             registry.Register(new Starfield());
             registry.Register(new Pipes());
             registry.Register(new Hpm());
+            registry.Register(new BashScriptCommand("bash"));
+            registry.Register(new BashScriptCommand("sh"));
 
             return registry;
         }

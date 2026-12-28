@@ -17,8 +17,9 @@ namespace HolmiumOS.Terminal.Commands
         private readonly Action<string> _setWorkingDirectory;
         private readonly Func<bool, bool, Task<string>>? _readLine;
         private readonly Func<string[], int>? _executeCommand;
+        private readonly Func<string, int>? _executeShellLine;
 
-        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null, Action? closeTerminal = null, CancellationToken cancellationToken = default, EnvironmentVariables? environmentVariables = null, TerminalSession? session = null)
+        public CommandContext(Stream standardInput, Stream standardOutput, Stream standardError, string workingDirectory, Action<string> setWorkingDirectory, Action? clearScreen = null, Func<bool, bool, Task<string>>? readLine = null, Func<string[], int>? executeCommand = null, Action? closeTerminal = null, CancellationToken cancellationToken = default, EnvironmentVariables? environmentVariables = null, TerminalSession? session = null, Func<string, int>? executeShellLine = null)
         {
             StandardInput = standardInput ?? throw new ArgumentNullException(nameof(standardInput));
             StandardOutput = standardOutput ?? throw new ArgumentNullException(nameof(standardOutput));
@@ -32,6 +33,7 @@ namespace HolmiumOS.Terminal.Commands
             CancellationToken = cancellationToken;
             EnvironmentVariables = environmentVariables ?? new EnvironmentVariables();
             Session = session;
+            _executeShellLine = executeShellLine;
         }
 
         public void ThrowIfCancellationRequested() => CancellationToken.ThrowIfCancellationRequested();
@@ -59,6 +61,13 @@ namespace HolmiumOS.Terminal.Commands
             return _executeCommand(args);
         }
 
+        public int ExecuteShellLine(string line)
+        {
+            ThrowIfCancellationRequested();
+            if (_executeShellLine == null) throw new InvalidOperationException("Shell line execution is unavailable.");
+            return _executeShellLine(line);
+        }
+
         public void Write(string value) { ThrowIfCancellationRequested(); WriteBytes(StandardOutput, value); }
         public void WriteError(string value) { ThrowIfCancellationRequested(); WriteBytes(StandardError, value); }
 
@@ -67,6 +76,33 @@ namespace HolmiumOS.Terminal.Commands
             byte[] data = global::System.Text.Encoding.UTF8.GetBytes(value);
             stream.Write(data, 0, data.Length);
             stream.Flush();
+        }
+
+        public CommandContext WithStreams(
+            Stream? standardInput = null,
+            Stream? standardOutput = null,
+            Stream? standardError = null,
+            bool isolateWorkingDirectory = true)
+        {
+            string localWorkingDirectory = WorkingDirectory;
+            Action<string> setDir = isolateWorkingDirectory
+                ? dir => localWorkingDirectory = dir
+                : SetWorkingDirectory;
+
+            return new CommandContext(
+                standardInput: standardInput ?? StandardInput,
+                standardOutput: standardOutput ?? StandardOutput,
+                standardError: standardError ?? StandardError,
+                workingDirectory: localWorkingDirectory,
+                setWorkingDirectory: setDir,
+                clearScreen: null,
+                readLine: _readLine,
+                executeCommand: _executeCommand,
+                closeTerminal: null,
+                cancellationToken: CancellationToken,
+                environmentVariables: EnvironmentVariables,
+                session: Session,
+                executeShellLine: _executeShellLine);
         }
     }
 }
