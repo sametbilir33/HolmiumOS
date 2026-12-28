@@ -21,8 +21,7 @@ using HolmiumOS.Storage;
 using HolmiumOS.System;
 using HolmiumOS.Messaging.Logging;
 using Sys = Cosmos.Kernel.System;
-using System.Diagnostics;
-
+using HolmiumOS.GUI.Apps;
 using Cosmos.Kernel.System.Input;
 using Cosmos.Kernel.System.Input.Layouts;
 
@@ -34,7 +33,7 @@ namespace HolmiumOS
 
         protected override void BeforeRun()
         {
-            BootTimestamp = Stopwatch.GetTimestamp();
+            BootTimestamp = global::System.Diagnostics.Stopwatch.GetTimestamp();
 
             LogManager.Info("Kernel", "HolmiumOS booting...");
 
@@ -59,12 +58,18 @@ namespace HolmiumOS
                 LogManager.Info("Kernel", "Starting GUI...");
                 if (StorageManager.IsLiveMode)
                 {
+                    Installer.CaptureLiveSnapshot();
+
                     if (!UserManager.UserExists("root"))
                         UserManager.CreateRoot("root");
 
                     UserManager.Login("root", "root");
                     UserConfig.ApplyForCurrentUser();
                     GUI.Init.Start(StorageManager.IsLiveMode);
+                }
+                else
+                {
+                    GUI.Init.Start(false);
                 }
             }
             catch (Exception ex)

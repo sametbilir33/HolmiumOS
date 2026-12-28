@@ -35,9 +35,51 @@ namespace HolmiumOS.GUI.Apps
         private bool _installationStarted;
         private bool _targetMounted;
         private string? _notice;
-
+        private static readonly List<string> SnapshotDirectories = new List<string>();
+        private static readonly List<(string Path, byte[] Data)> SnapshotFiles = new List<(string Path, byte[] Data)>();
+        private static bool _snapshotTaken;
         public Installer() : base("Kurulum")
         {
+        }
+
+        private const string LiveRoot = "/mnt";
+
+        public static void CaptureLiveSnapshot()
+        {
+            if (_snapshotTaken)
+                return;
+
+            CaptureDirectory(LiveRoot);
+            _snapshotTaken = true;
+        }
+
+        private static void CaptureDirectory(string path)
+        {
+            foreach (string file in Directory.GetFiles(path))
+            {
+                string fullPath = JoinPath(path, GetFileName(file));
+                SnapshotFiles.Add((fullPath.Substring(LiveRoot.Length), File.ReadAllBytes(fullPath)));
+            }
+
+            foreach (string directory in Directory.GetDirectories(path))
+            {
+                string fullPath = JoinPath(path, GetFileName(directory));
+                string relativePath = fullPath.Substring(LiveRoot.Length);
+                SnapshotDirectories.Add(relativePath);
+
+                // /mnt/media altında başka diskler mount edili; içlerine girme
+                if (relativePath != "/media")
+                    CaptureDirectory(fullPath);
+            }
+        }
+
+        private static void RestoreSnapshot()
+        {
+            foreach (string directory in SnapshotDirectories)
+                EnsureDirectory(JoinPath(InstallMountPoint, directory));
+
+            foreach ((string path, byte[] data) in SnapshotFiles)
+                File.WriteAllBytes(JoinPath(InstallMountPoint, path), data);
         }
 
         public override void Load()
@@ -57,6 +99,12 @@ namespace HolmiumOS.GUI.Apps
             if (!HasInstallSource())
             {
                 ShowResult(false, "Kurulum medyasinda gerekli sistem dosyalari bulunamadi.");
+                return;
+            }
+
+            if (!_snapshotTaken)
+            {
+                ShowResult(false, "Live sistem goruntusu alinamamis.");
                 return;
             }
 
@@ -451,7 +499,7 @@ namespace HolmiumOS.GUI.Apps
 
                 _targetMounted = true;
 
-                CreateSystemDirectories();
+                RestoreSnapshot();
 
                 CopyDirectory(JoinPath(sourceRoot, "boot"), JoinPath(InstallMountPoint, "boot"));
                 CopyDirectory(JoinPath(sourceRoot, "EFI"), JoinPath(InstallMountPoint, "EFI"));
@@ -504,14 +552,6 @@ namespace HolmiumOS.GUI.Apps
             {
                 UserManager.StorageRoot = previousStorageRoot;
             }
-        }
-
-        private static void CreateSystemDirectories()
-        {
-            string[] directories = ["bin", "dev", "etc", "home", "root", "tmp", "boot", "EFI"];
-
-            foreach (string directory in directories)
-                EnsureDirectory(JoinPath(InstallMountPoint, directory));
         }
 
         private static void EnsureDirectory(string path)
