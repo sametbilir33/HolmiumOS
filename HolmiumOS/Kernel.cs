@@ -57,12 +57,20 @@ namespace HolmiumOS
             try
             {
                 LogManager.Info("Kernel", "Starting GUI...");
-                GUI.Init.Start(StorageManager.IsLiveMode);
+                if (StorageManager.IsLiveMode)
+                {
+                    if (!UserManager.UserExists("root"))
+                        UserManager.CreateRoot("root");
+
+                    UserManager.Login("root", "root");
+                    UserConfig.ApplyForCurrentUser();
+                    GUI.Init.Start(StorageManager.IsLiveMode);
+                }
             }
             catch (Exception ex)
             {
                 LogManager.Error("Kernel", "GUI baslatilirken hata olustu: " + ex.GetType().Name + ": " + ex.Message);
-                Current?.Stop();
+                Sys.Power.Halt();
             }
         }
 

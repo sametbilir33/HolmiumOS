@@ -126,11 +126,6 @@ namespace HolmiumOS.GUI
 
             if (isLiveMode)
             {
-                if (!UserManager.UserExists("root"))
-                    UserManager.CreateRoot("root");
-
-                UserManager.Login("root", "root");
-                UserConfig.ApplyForCurrentUser();
                 AppManager.Run(new MessageBox("Live Mode", "Live mode acik."));
             }
 
