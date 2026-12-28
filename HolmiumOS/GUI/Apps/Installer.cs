@@ -508,7 +508,7 @@ namespace HolmiumOS.GUI.Apps
 
         private static void CreateSystemDirectories()
         {
-            string[] directories = ["bin", "dev", "etc", "home", "root", "system", "tmp", "boot", "EFI"];
+            string[] directories = ["bin", "dev", "etc", "home", "root", "tmp", "boot", "EFI"];
 
             foreach (string directory in directories)
                 EnsureDirectory(JoinPath(InstallMountPoint, directory));

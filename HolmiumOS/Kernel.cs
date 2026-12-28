@@ -84,7 +84,6 @@ namespace HolmiumOS
             Directory.CreateDirectory("/mnt/etc");
             Directory.CreateDirectory("/mnt/home");
             Directory.CreateDirectory("/mnt/root");
-            Directory.CreateDirectory("/mnt/system");
             Directory.CreateDirectory("/mnt/tmp");
 
             if (!File.Exists("/mnt/dev/null")) File.Create("/mnt/dev/null").Dispose();
