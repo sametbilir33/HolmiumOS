@@ -9,8 +9,14 @@ namespace HolmiumOS.GUI.Apps
         private TerminalSession? _session;
         private TerminalControl? _terminalControl;
         private TerminalShellHost? _shellHost;
+        private readonly string? _initialWorkingDirectory;
 
-        public Terminal() : base("Terminal") { }
+        public Terminal() : this(null) { }
+
+        public Terminal(string? workingDirectory) : base("Terminal")
+        {
+            _initialWorkingDirectory = workingDirectory;
+        }
 
         public override void Load()
         {
@@ -21,6 +27,8 @@ namespace HolmiumOS.GUI.Apps
             Window.SetSize(720, 480);
 
             _session = TerminalService.CreateSession();
+            if (!string.IsNullOrWhiteSpace(_initialWorkingDirectory) && System.FileSystemManager.DirectoryExists(_initialWorkingDirectory))
+                _session.WorkingDirectory = System.FileSystemManager.ResolvePath(_initialWorkingDirectory);
 
             _terminalControl = new TerminalControl(Window, 8, 8, Window.Width - 16, Window.Height - 48, _session)
             {
