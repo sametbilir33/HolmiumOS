@@ -23,19 +23,11 @@ namespace HolmiumOS.GUI
             public bool Hovered { get; set; }
         }
 
-        private class DesktopMenuItem
-        {
-            public string Text { get; set; } = "";
-            public int Y { get; set; }
-            public int Height { get; set; } = 36;
-        }
-
         private static bool subscribed = false;
         private static bool iconRefreshPending = false;
         private static bool layoutReadFailureReported;
 
         private static readonly List<DesktopIcon> icons = new List<DesktopIcon>();
-        private static readonly List<DesktopMenuItem> contextMenu = new List<DesktopMenuItem>();
 
         private static bool wasLeftPressed = false;
         private static bool wasRightPressed = false;
@@ -47,10 +39,6 @@ namespace HolmiumOS.GUI
         private static readonly List<DesktopIcon> contextSelection = new List<DesktopIcon>();
 
         private static long lastClickTime = 0;
-        private static bool contextMenuVisible = false;
-        private static int contextMenuX;
-        private static int contextMenuY;
-        private static int hoveredMenuItem = -1;
         private static DesktopIcon? hoveredIcon = null;
 
         private static bool isSelecting = false;
@@ -73,25 +61,11 @@ namespace HolmiumOS.GUI
         private const int IconSpacingX = IconWidth + 16;
         private const int IconSpacingY = IconHeight + 16;
         private const int IconDragThreshold = 4;
-        private const int ContextMenuItemHeight = 36;
-        private const int ContextMenuPadding = 14;
 
         private const float IconSelectRadius = 8f;
-        private const float MenuRadius = 10f;
-        private const float MenuHoverRadius = 6f;
-
-        private const int MenuShadowPadX = 4;
-        private const int MenuShadowPadTop = 2;
-        private const int MenuShadowPadBottom = 6;
 
         private static readonly Color DesktopTextColor = Color.FromArgb(246, 245, 244);
         private static readonly Color DesktopTextShadow = Color.FromArgb(140, 0, 0, 0);
-
-        private static readonly Color MenuBackground = Color.FromArgb(35, 35, 39);
-        private static readonly Color MenuBorder = Color.FromArgb(85, 85, 94);
-        private static readonly Color MenuText = Color.FromArgb(246, 245, 244);
-        private static readonly Color MenuHover = Color.FromArgb(58, 58, 65);
-        private static readonly Color MenuShadow = Color.FromArgb(100, 0, 0, 0);
 
         private static readonly Color SelectionBoxFill = Color.FromArgb(55, 53, 132, 228);
         private static readonly Color SelectionBoxBorder = Color.FromArgb(96, 205, 255);
@@ -109,13 +83,12 @@ namespace HolmiumOS.GUI
         private static Canvas? _folderCache;
         private static Canvas? _fileCache;
         private static Canvas? _iconSelectCache;
-        private static Canvas? _menuCache;
-        private static int _lastMenuWidth = -1;
-        private static int _lastMenuHeight = -1;
 
         private static Canvas? _selectionCache;
         private static int _lastSelectionW = -1;
         private static int _lastSelectionH = -1;
+
+        private static readonly HolmiumOS.GUI.Controls.ContextMenu contextMenu = new HolmiumOS.GUI.Controls.ContextMenu();
 
         private static void OnFileSystemChanged()
         {
@@ -159,14 +132,6 @@ namespace HolmiumOS.GUI
                 return trueTypeFont.MeasureString(text ?? "", FontManager.UiFontSize);
 
             return font.MeasureString(text ?? "");
-        }
-
-        private static int GetFontHeight(Font font)
-        {
-            if (font is TrueTypeFont trueTypeFont)
-                return trueTypeFont.GetLineHeight(FontManager.UiFontSize);
-
-            return font.Height;
         }
 
         private static void DrawText(Canvas canvas, string text, Font font, Color color, int x, int y)
@@ -213,27 +178,6 @@ namespace HolmiumOS.GUI
             }
         }
 
-        private static void RebuildMenuCache(int width, int height)
-        {
-            int cacheW = width + MenuShadowPadX * 2;
-            int cacheH = height + MenuShadowPadTop + MenuShadowPadBottom;
-
-            if (_menuCache == null || _lastMenuWidth != width || _lastMenuHeight != height)
-                _menuCache = new Canvas(cacheW, cacheH);
-
-            _menuCache.Clear(Color.Transparent);
-
-            int mx = MenuShadowPadX;
-            int my = MenuShadowPadTop;
-
-            ControlVisuals.FillRoundedRectAA(_menuCache, MenuShadow, mx, my + 3, width, height, MenuRadius);
-            ControlVisuals.FillRoundedRectAA(_menuCache, MenuBackground, mx, my, width, height, MenuRadius);
-            ControlVisuals.DrawRoundedOutlineAA(_menuCache, MenuBorder, mx, my, width, height, MenuRadius);
-
-            _lastMenuWidth = width;
-            _lastMenuHeight = height;
-        }
-
         public static void RefreshIcons()
         {
             icons.Clear();
@@ -241,8 +185,7 @@ namespace HolmiumOS.GUI
             selectedIcon = null;
             lastClickedIcon = null;
             contextIcon = null;
-            contextMenuVisible = false;
-            hoveredMenuItem = -1;
+            contextMenu.Close();
             isSelecting = false;
             draggedIcon = null;
             isDraggingIcon = false;
@@ -341,6 +284,7 @@ namespace HolmiumOS.GUI
                         positionedIcon.Icon,
                         screenWidth,
                         screenHeight);
+
                     positionedIcon.Icon.X = position.X;
                     positionedIcon.Icon.Y = position.Y;
                     icons.Add(positionedIcon.Icon);
@@ -356,6 +300,7 @@ namespace HolmiumOS.GUI
                         positionedIcon.Icon.Height,
                         screenWidth,
                         screenHeight);
+
                     positionedIcon.Icon.X = position.X;
                     positionedIcon.Icon.Y = position.Y;
                     icons.Add(positionedIcon.Icon);
@@ -399,10 +344,8 @@ namespace HolmiumOS.GUI
                 RefreshIcons();
             }
 
-            if (iconRefreshPending && !isSelecting && !contextMenuVisible)
-            {
+            if (iconRefreshPending && !isSelecting && !contextMenu.IsOpen)
                 iconRefreshPending = false;
-            }
 
             EnsureIconCaches();
 
@@ -412,8 +355,8 @@ namespace HolmiumOS.GUI
             foreach (DesktopIcon icon in icons)
                 DrawIcon(canvas, icon);
 
-            if (contextMenuVisible)
-                DrawContextMenu(canvas);
+            if (contextMenu.IsOpen)
+                contextMenu.Draw(canvas);
         }
 
         private static void DrawIcon(Canvas canvas, DesktopIcon icon)
@@ -503,6 +446,14 @@ namespace HolmiumOS.GUI
                 return;
             }
 
+            if (contextMenu.IsOpen)
+            {
+                contextMenu.Update();
+                wasLeftPressed = leftPressed;
+                wasRightPressed = rightPressed;
+                return;
+            }
+
             if (draggedIcon != null)
             {
                 if (leftPressed)
@@ -524,6 +475,7 @@ namespace HolmiumOS.GUI
                             draggedIcon.Height,
                             canvas.Width,
                             canvas.Height);
+
                         if (position.X != draggedIcon.X || position.Y != draggedIcon.Y)
                         {
                             draggedIcon.X = position.X;
@@ -552,6 +504,7 @@ namespace HolmiumOS.GUI
                             releasedIcon,
                             canvas.Width,
                             canvas.Height);
+
                         releasedIcon.X = position.X;
                         releasedIcon.Y = position.Y;
                         lastClickedIcon = null;
@@ -581,6 +534,7 @@ namespace HolmiumOS.GUI
                 wasRightPressed = MouseManager.RightButton;
                 return;
             }
+
             if (!UserManager.IsLoggedIn)
                 return;
 
@@ -599,28 +553,22 @@ namespace HolmiumOS.GUI
             }
 
             DesktopIcon? nextHover = GetIconAt(mouseX, mouseY);
+
             if (nextHover != hoveredIcon)
             {
-                if (hoveredIcon != null) hoveredIcon.Hovered = false;
+                if (hoveredIcon != null)
+                    hoveredIcon.Hovered = false;
+
                 hoveredIcon = nextHover;
-                if (hoveredIcon != null) hoveredIcon.Hovered = true;
+
+                if (hoveredIcon != null)
+                    hoveredIcon.Hovered = true;
+
                 Init.MarkSceneDirty();
             }
 
             if (WindowManager.GetWindowAtPointer(mouseX, mouseY) != null)
             {
-                wasLeftPressed = leftPressed;
-                wasRightPressed = rightPressed;
-                return;
-            }
-
-            if (contextMenuVisible)
-            {
-                hoveredMenuItem = GetContextMenuItemAt(mouseX, mouseY);
-
-                if (leftPressed && !wasLeftPressed)
-                    HandleContextMenuClick(canvas, mouseX, mouseY);
-
                 wasLeftPressed = leftPressed;
                 wasRightPressed = rightPressed;
                 return;
@@ -638,8 +586,10 @@ namespace HolmiumOS.GUI
                         SelectIcon(clickedIcon);
 
                     foreach (DesktopIcon icon in icons)
+                    {
                         if (icon.Selected)
                             contextSelection.Add(icon);
+                    }
 
                     WindowManager.ClearFocus();
                 }
@@ -744,6 +694,7 @@ namespace HolmiumOS.GUI
         public static bool TryGetToolTipAt(int mouseX, int mouseY, out object? target, out string? text)
         {
             DesktopIcon? icon = GetIconAt(mouseX, mouseY);
+
             if (icon == null || icon != hoveredIcon || isDraggingIcon)
             {
                 target = null;
@@ -809,143 +760,40 @@ namespace HolmiumOS.GUI
             selectedIcon = null;
         }
 
-        private static int GetContextMenuWidth()
-        {
-            Font font = FontManager.UiFont;
-            int maxWidth = 0;
-
-            foreach (DesktopMenuItem item in contextMenu)
-            {
-                int textWidth = MeasureText(font, item.Text);
-
-                if (textWidth > maxWidth)
-                    maxWidth = textWidth;
-            }
-
-            return maxWidth + ContextMenuPadding * 2;
-        }
-
         private static void ShowContextMenu(Canvas canvas, int x, int y)
         {
-            contextMenu.Clear();
-            hoveredMenuItem = -1;
-
-            void Add(string text)
-            {
-                contextMenu.Add(new DesktopMenuItem { Text = text, Y = contextMenu.Count * ContextMenuItemHeight });
-            }
+            contextMenu.ClearItems();
 
             if (contextSelection.Count > 1)
             {
-                Add("Sil");
-                Add("Yenile");
+                contextMenu.AddItem("Sil", () => HandleContextMenuAction("Sil"));
+                contextMenu.AddItem("Yenile", () => HandleContextMenuAction("Yenile"));
             }
             else if (contextIcon != null)
             {
-                Add("Aç");
+                contextMenu.AddItem("Aç", () => HandleContextMenuAction("Aç"));
+
                 if (contextIcon.IsDirectory)
-                    Add("Terminalde Aç");
-                Add("Sil");
-                Add("Özellikler");
-                Add("Yenile");
+                    contextMenu.AddItem("Terminalde Aç", () => HandleContextMenuAction("Terminalde Aç"));
+
+                contextMenu.AddItem("Sil", () => HandleContextMenuAction("Sil"));
+                contextMenu.AddItem("Özellikler", () => HandleContextMenuAction("Özellikler"));
+                contextMenu.AddItem("Yenile", () => HandleContextMenuAction("Yenile"));
             }
             else
             {
-                Add("Yeni Klasör");
-                Add("Yeni Dosya");
-                Add("Terminalde Aç");
-                Add("Arka Planı Değiştir");
-                Add("Yenile");
+                contextMenu.AddItem("Yeni Klasör", () => HandleContextMenuAction("Yeni Klasör"));
+                contextMenu.AddItem("Yeni Dosya", () => HandleContextMenuAction("Yeni Dosya"));
+                contextMenu.AddItem("Terminalde Aç", () => HandleContextMenuAction("Terminalde Aç"));
+                contextMenu.AddItem("Arka Planı Değiştir", () => HandleContextMenuAction("Arka Planı Değiştir"));
+                contextMenu.AddItem("Yenile", () => HandleContextMenuAction("Yenile"));
             }
 
-            contextMenuX = x;
-            contextMenuY = y;
-
-            int screenWidth = canvas.Mode.Width;
-            int screenHeight = canvas.Mode.Height;
-            int menuWidth = GetContextMenuWidth();
-            int menuHeight = contextMenu.Count * ContextMenuItemHeight;
-
-            if (contextMenuX + menuWidth > screenWidth)
-                contextMenuX = screenWidth - menuWidth;
-
-            if (contextMenuY + menuHeight > screenHeight)
-                contextMenuY = screenHeight - menuHeight;
-
-            contextMenuX = Math.Max(0, contextMenuX);
-            contextMenuY = Math.Max(0, contextMenuY);
-            contextMenuVisible = true;
+            contextMenu.Show(x, y, canvas.Mode.Width, canvas.Mode.Height);
         }
 
-        private static void DrawContextMenu(Canvas canvas)
+        private static void HandleContextMenuAction(string action)
         {
-            int width = GetContextMenuWidth();
-            int itemHeight = ContextMenuItemHeight;
-            int height = contextMenu.Count * itemHeight;
-
-            if (width <= 0 || height <= 0)
-                return;
-
-            RebuildMenuCache(width, height);
-
-            if (_menuCache != null)
-                canvas.DrawCanvas(_menuCache, contextMenuX - MenuShadowPadX, contextMenuY - MenuShadowPadTop);
-
-            Font font = FontManager.UiFont;
-            int fontHeight = GetFontHeight(font);
-
-            for (int i = 0; i < contextMenu.Count; i++)
-            {
-                DesktopMenuItem item = contextMenu[i];
-                int itemY = contextMenuY + item.Y;
-                int textX = contextMenuX + ContextMenuPadding;
-                int textY = itemY + (itemHeight - fontHeight) / 2;
-
-                if (i == hoveredMenuItem && width > 8 && itemHeight > 4)
-                    ControlVisuals.FillRoundedRectAA(canvas, MenuHover, contextMenuX + 4, itemY + 2, width - 8, itemHeight - 4, MenuHoverRadius);
-
-                DrawText(canvas, item.Text, font, MenuText, textX, textY);
-            }
-        }
-
-        private static int GetContextMenuItemAt(int x, int y)
-        {
-            int width = GetContextMenuWidth();
-            int height = contextMenu.Count * ContextMenuItemHeight;
-
-            if (x < contextMenuX || x >= contextMenuX + width || y < contextMenuY || y >= contextMenuY + height)
-                return -1;
-
-            int index = (y - contextMenuY) / ContextMenuItemHeight;
-
-            if (index < 0 || index >= contextMenu.Count)
-                return -1;
-
-            return index;
-        }
-
-        private static void HandleContextMenuClick(Canvas canvas, int x, int y)
-        {
-            int width = GetContextMenuWidth();
-            int height = contextMenu.Count * ContextMenuItemHeight;
-
-            if (x < contextMenuX || x >= contextMenuX + width || y < contextMenuY || y >= contextMenuY + height)
-            {
-                contextMenuVisible = false;
-                contextIcon = null;
-                hoveredMenuItem = -1;
-                return;
-            }
-
-            int index = (y - contextMenuY) / ContextMenuItemHeight;
-
-            if (index < 0 || index >= contextMenu.Count)
-                return;
-
-            string action = contextMenu[index].Text;
-            contextMenuVisible = false;
-            hoveredMenuItem = -1;
-
             if (action == "Terminalde Aç")
             {
                 string terminalPath = contextIcon != null && contextIcon.IsDirectory
@@ -1061,6 +909,7 @@ namespace HolmiumOS.GUI
         private static Dictionary<string, Point> LoadIconPositions()
         {
             var positions = UserConfig.LoadDesktopIconPositions(out string? error);
+
             if (error == null)
             {
                 layoutReadFailureReported = false;
@@ -1072,6 +921,7 @@ namespace HolmiumOS.GUI
                     "Ikon yerlesimleri okunamadi: " + error,
                     NotificationType.Error,
                     4);
+
                 layoutReadFailureReported = true;
             }
 
@@ -1084,6 +934,7 @@ namespace HolmiumOS.GUI
                 return;
 
             var iconPositions = new List<(int X, int Y, string Path)>(icons.Count);
+
             foreach (DesktopIcon icon in icons)
                 iconPositions.Add((icon.X, icon.Y, icon.Path));
 
@@ -1105,20 +956,25 @@ namespace HolmiumOS.GUI
             DesktopIcon? ignoredIcon = null)
         {
             var grid = CalculateGridMetrics(screenWidth, screenHeight);
+
             for (int column = 0; column < grid.Columns; column++)
             {
                 int bottomRow = -1;
+
                 for (int row = 0; row < grid.Rows; row++)
                 {
                     Point position = GetGridCellPosition(column, row, grid, width, height, screenWidth, screenHeight);
+
                     if (HasIconOverlap(position.X, position.Y, width, height, ignoredIcon))
                         bottomRow = row;
                 }
 
                 int nextRow = bottomRow + 1;
+
                 for (int row = nextRow; row < grid.Rows; row++)
                 {
                     Point position = GetGridCellPosition(column, row, grid, width, height, screenWidth, screenHeight);
+
                     if (!HasIconOverlap(position.X, position.Y, width, height, ignoredIcon))
                         return position;
                 }
@@ -1129,6 +985,7 @@ namespace HolmiumOS.GUI
                 for (int row = 0; row < grid.Rows; row++)
                 {
                     Point position = GetGridCellPosition(column, row, grid, width, height, screenWidth, screenHeight);
+
                     if (!HasIconOverlap(position.X, position.Y, width, height, ignoredIcon))
                         return position;
                 }
@@ -1152,12 +1009,14 @@ namespace HolmiumOS.GUI
             int screenHeight)
         {
             var grid = CalculateGridMetrics(screenWidth, screenHeight);
+
             Point nearest = FindFirstAvailablePosition(
                 ignoredIcon.Width,
                 ignoredIcon.Height,
                 screenWidth,
                 screenHeight,
                 ignoredIcon);
+
             long nearestDistance = long.MaxValue;
 
             for (int column = 0; column < grid.Columns; column++)
@@ -1172,12 +1031,14 @@ namespace HolmiumOS.GUI
                         ignoredIcon.Height,
                         screenWidth,
                         screenHeight);
+
                     if (HasIconOverlap(position.X, position.Y, ignoredIcon.Width, ignoredIcon.Height, ignoredIcon))
                         continue;
 
                     long dx = position.X - x;
                     long dy = position.Y - y;
                     long distance = dx * dx + dy * dy;
+
                     if (distance < nearestDistance)
                     {
                         nearest = position;
@@ -1194,13 +1055,17 @@ namespace HolmiumOS.GUI
             int screenHeight)
         {
             int availableWidth = Math.Max(IconWidth, screenWidth - IconStartX * 2);
+
             int availableHeight = Math.Max(
                 IconHeight,
                 screenHeight - Taskbar.Height - IconStartY - 16);
+
             int columnSlots = Math.Max(1, availableWidth / IconSpacingX);
             int rowSlots = Math.Max(1, availableHeight / IconSpacingY);
+
             int spacingX = Math.Max(IconWidth, Math.Min(IconWidth + 32, availableWidth / columnSlots));
             int spacingY = Math.Max(IconHeight, Math.Min(IconHeight + 32, availableHeight / rowSlots));
+
             int columns = Math.Max(1, (availableWidth - IconWidth) / spacingX + 1);
             int rows = Math.Max(1, (availableHeight - IconHeight) / spacingY + 1);
 
@@ -1218,6 +1083,7 @@ namespace HolmiumOS.GUI
         {
             int x = IconStartX + column * grid.SpacingX;
             int y = IconStartY + row * grid.SpacingY;
+
             return ClampIconPosition(x, y, width, height, screenWidth, screenHeight);
         }
 
@@ -1253,6 +1119,7 @@ namespace HolmiumOS.GUI
         {
             int maxX = Math.Max(0, screenWidth - width);
             int maxY = Math.Max(0, screenHeight - Taskbar.Height - height);
+
             return new Point(Math.Clamp(x, 0, maxX), Math.Clamp(y, 0, maxY));
         }
     }
