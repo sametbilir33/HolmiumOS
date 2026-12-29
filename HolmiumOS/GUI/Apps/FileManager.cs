@@ -158,6 +158,7 @@ namespace HolmiumOS.GUI.Apps
                 FileSystemManager.Subscribe(fsChangedHandler);
 
                 LoadDirectory(currentPath);
+                BuildContextMenu();
                 Window.UpdateSize();
                 Init.MarkSceneDirty();
             }
@@ -932,6 +933,28 @@ namespace HolmiumOS.GUI.Apps
             return cleaned;
         }
 
+        private string GetCopyName(string sourcePath, bool isDirectory)
+        {
+            string name = ExtractName(sourcePath);
+
+            // Hedef dizin currentPath ise aynı isimde dosya/klasör yoksa ek ekleme
+            string candidatePath = CombinePath(currentPath, name);
+            bool exists = FileSystemManager.DirectoryExists(candidatePath) ||
+                          FileSystemManager.FileExists(candidatePath);
+
+            if (!exists)
+                return name;
+
+            if (isDirectory)
+                return GetUniqueName(name + " - Kopya", "");
+
+            int extensionStart = name.LastIndexOf('.');
+            string extension = extensionStart > 0 ? name.Substring(extensionStart) : "";
+            string baseName = extension.Length == 0 ? name : name.Substring(0, extensionStart);
+
+            return GetUniqueName(baseName + " - Kopya", extension);
+        }
+
         private string GetUniqueName(string baseName, string extension)
         {
             string candidate = baseName + extension;
@@ -945,27 +968,61 @@ namespace HolmiumOS.GUI.Apps
                 if (!exists)
                     return candidate;
 
-                candidate = $"{baseName}{counter}{extension}";
+                candidate = $"{baseName} ({counter}){extension}";
                 counter++;
             }
-        }
-
-        private string GetCopyName(string sourcePath, bool isDirectory)
-        {
-            string name = ExtractName(sourcePath);
-            if (isDirectory)
-                return GetUniqueName(name + " - Kopya", "");
-
-            int extensionStart = name.LastIndexOf('.');
-            string extension = extensionStart > 0 ? name.Substring(extensionStart) : "";
-            string baseName = extension.Length == 0 ? name : name.Substring(0, extensionStart);
-            return GetUniqueName(baseName + " - Kopya", extension);
         }
 
         private void AttachFilesListBox()
         {
             if (Window != null && lstFiles != null && !Window.Controls.Contains(lstFiles))
                 Window.AddControl(lstFiles);
+        }
+
+        private void BuildContextMenu()
+        {
+            if (Window == null) return;
+            var menu = new ContextMenu();
+            Window.SetContextMenu(menu);
+            Window.ContextMenuOpening = (mx, my) =>
+            {
+                if (lstFiles == null || fileSelected != null)
+                {
+                    menu.ClearItems();
+                    menu.AddItem("Yeni Klasor", CreateNewFolder);
+                    menu.AddItem("Yeni Dosya", CreateNewFile);
+                    menu.AddSeparator();
+                    menu.AddItem("Yenile", () => LoadDirectory(currentPath));
+                    return;
+                }
+                int listX = Window.X + lstFiles.X;
+                int listY = Window.Y + Window.TitleBarHeight + Window.ContentTop + lstFiles.Y;
+                int index = lstFiles.GetRowIndexAtAbsolute(mx, my, listX, listY);
+                menu.ClearItems();
+                if (index >= 0 && index < visibleItems.Count)
+                {
+                    selectedIndex = index;
+                    lastClickTicks = 0;
+                    lstFiles.SelectIndex(index);
+                    lastClickTicks = 0;
+                    ItemEntry entry = visibleItems[index];
+                    menu.AddItem(entry.IsDirectory ? "Klasoru Ac" : "Dosyayi Ac", OpenSelectedItem);
+                    menu.AddItem("Kopyala", CopySelectedItem);
+                    menu.AddSeparator();
+                    menu.AddItem("Yeniden Adlandir", RenameSelectedItem);
+                    menu.AddItem("Sil", DeleteSelectedItem);
+                }
+                else
+                {
+                    selectedIndex = -1;
+                    lstFiles.SelectIndex(-1);
+                    menu.AddItem("Yeni Klasor", CreateNewFolder);
+                    menu.AddItem("Yeni Dosya", CreateNewFile);
+                    menu.AddItem("Yapistir", PasteCopiedItem, enabled: !string.IsNullOrEmpty(copiedItemPath));
+                    menu.AddSeparator();
+                    menu.AddItem("Yenile", () => LoadDirectory(currentPath));
+                }
+            };
         }
 
         private void SyncMaximizedLayout()

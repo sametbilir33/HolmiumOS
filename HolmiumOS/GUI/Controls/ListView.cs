@@ -168,6 +168,16 @@ namespace HolmiumOS.GUI.Controls
             SelectAt(mouseX - absoluteListX, mouseY - absoluteListY);
         }
 
+        public int GetRowIndexAtAbsolute(int mouseX, int mouseY, int absoluteListX, int absoluteListY)
+        {
+            int relativeX = mouseX - absoluteListX;
+            int relativeY = mouseY - absoluteListY;
+            if (relativeX < 0 || relativeX >= Width || relativeY < HeaderHeight + 2 || relativeY >= Height) return -1;
+            if (HasVerticalScroll && relativeX >= Width - 9) return -1;
+            int row = _scrollOffset + (relativeY - HeaderHeight - 2) / RowHeight;
+            return row >= 0 && row < _rows.Count && row - _scrollOffset < VisibleRowCount ? row : -1;
+        }
+
         private void SelectAt(int relativeX, int relativeY)
         {
             if (relativeX < 0 || relativeX >= Width ||

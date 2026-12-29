@@ -69,6 +69,7 @@ namespace HolmiumOS.GUI
         private Rectangle _snapPreviewRect = Rectangle.Empty;
 
         private ContextMenu? _systemMenu;
+        public Action<int, int>? ContextMenuOpening;
         private long _lastIconClickAt = -1;
         public bool SystemMenuOpen => _systemMenu?.IsOpen == true;
 
@@ -699,23 +700,19 @@ namespace HolmiumOS.GUI
         public bool HandleRightClick(int mx, int my, int screenW, int screenH)
         {
             _systemMenu?.Close();
-
-            if (ContextMenu == null)
-                return false;
-
+            if (ContextMenu == null) return false;
             int clientLeft = X + 1;
             int clientTop = Y + TitleBarHeight + ContentTop;
             int clientRight = X + Width - 1;
             int clientBottom = Y + Height - 1;
-
             bool inClient = mx >= clientLeft && mx < clientRight && my >= clientTop && my < clientBottom;
             if (inClient)
             {
                 Taskbar.MenuOpen = false;
+                ContextMenuOpening?.Invoke(mx, my);
                 ContextMenu.Show(mx, my, screenW, screenH);
                 return true;
             }
-
             ContextMenu.Close();
             return false;
         }
